@@ -9,6 +9,7 @@ import {
   Building2,
   ClipboardCheck,
   FileBarChart2,
+  FolderOpen,
   Fingerprint,
   GlobeLock,
   GraduationCap,
@@ -116,6 +117,9 @@ export function AppSidebar({
   if (appRole === "DIRECCAO") {
     coordinationItems.push({ label: "Controlo", href: "/controlo", icon: ClipboardCheck });
     managementItems.push({ label: "Relatórios", href: "/admin/relatorios", icon: FileBarChart2 });
+  }
+  if (appRole === "ADMIN" || appRole === "DIRECCAO") {
+    mainItems.push({ label: "Documentos", href: "/documentos", icon: FolderOpen });
   }
   if (isRoot) managementItems.push({ label: "Administração global", href: "/root", icon: GlobeLock });
   managementItems.push({ label: "Definições", href: "/settings", icon: Settings });

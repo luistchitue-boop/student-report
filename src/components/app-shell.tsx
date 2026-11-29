@@ -11,6 +11,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 const sectionTitles = {
   inicio: "Início",
   turmas: "Turmas e alunos",
+  documentos: "Documentos",
   settings: "Definições da conta",
   admin: "Administração",
   direccao: "Gestão da direção",
