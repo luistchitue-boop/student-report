@@ -96,7 +96,7 @@ export default async function TurmaDetailPage({
             <TurmaDisciplinasClient turmaId={turma.id} initialSubjects={turma.subjects} isAdmin={role === "ADMIN"} />
             {role === "ADMIN" && <StudentImportClient turmaId={turma.id} />}
             <Button className="ml-auto" render={<Link href={`/turmas/${turma.id}/novo_aluno`} />}><UserPlus /> Novo aluno</Button>
-            {role === "ADMIN" && <GradeScaleClient turmaId={turma.id} initialScale={turma.gradeScale} initialEducationType={turma.educationType} />}
+            {role === "ADMIN" && <GradeScaleClient turmaId={turma.id} initialScale={turma.gradeScale} initialEducationType={turma.educationType} initialIsExamClass={turma.isExamClass} />}
           </CardContent>
         </Card>
 

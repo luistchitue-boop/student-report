@@ -36,6 +36,7 @@ type CoordinatorTurmaRecord = {
   schedule: string | null;
   gradeScale: number;
   educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
+  isExamClass: boolean;
   _count: { students: number };
   subjects: Array<{ name: string }>;
   students: TurmaStudent[];
@@ -49,6 +50,7 @@ function mapTurmaForCoordinator(turma: CoordinatorTurmaRecord) {
     schedule: turma.schedule ?? "Sem horário definido",
     gradeScale: turma.gradeScale === 10 ? 10 : 20,
     educationType: turma.educationType,
+    isExamClass: turma.isExamClass,
     students: turma._count.students,
     avatarCoverage: turma._count.students ? Math.round((studentsWithAvatars / turma._count.students) * 100) : 0,
     subjects: turma.subjects.map((subject: { name: string }) => subject.name),
@@ -71,6 +73,7 @@ const turmaSelect = {
   _count: { select: { students: true } },
   gradeScale: true,
   educationType: true,
+  isExamClass: true,
   subjects: { orderBy: { name: "asc" as const }, select: { name: true } },
   students: {
     orderBy: { name: "asc" as const },

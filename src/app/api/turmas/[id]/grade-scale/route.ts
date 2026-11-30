@@ -13,7 +13,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   try {
     const { id } = await params;
     const body = await request.json();
-    const data: { gradeScale?: number; educationType?: "ENSINO_GERAL" | "ENSINO_TECNICO" | null } = {};
+    const data: { gradeScale?: number; educationType?: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass?: boolean } = {};
     if (Object.prototype.hasOwnProperty.call(body, "gradeScale")) {
       const gradeScale = Number(body.gradeScale);
       if (gradeScale !== 10 && gradeScale !== 20) return Response.json({ error: "A escala deve ser 0-10 ou 0-20." }, { status: 400 });
@@ -25,11 +25,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       }
       data.educationType = body.educationType;
     }
+    if (Object.prototype.hasOwnProperty.call(body, "isExamClass")) {
+      if (typeof body.isExamClass !== "boolean") return Response.json({ error: "Indique se a turma é uma classe de exame." }, { status: 400 });
+      data.isExamClass = body.isExamClass;
+    }
     if (!Object.keys(data).length) return Response.json({ error: "Nenhuma classificação da turma foi indicada." }, { status: 400 });
 
     const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId }, select: { id: true } });
     if (!turma) return Response.json({ error: "Turma não encontrada." }, { status: 404 });
-    const updatedTurma = await prisma.turma.update({ where: { id }, data, select: { id: true, gradeScale: true, educationType: true } });
+    const updatedTurma = await prisma.turma.update({ where: { id }, data, select: { id: true, gradeScale: true, educationType: true, isExamClass: true } });
     return Response.json(updatedTurma);
   } catch (error) {
     console.error("Grade scale update error:", error);

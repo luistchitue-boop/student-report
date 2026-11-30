@@ -1,0 +1,1 @@
+ALTER TABLE "Turma" ADD COLUMN "isExamClass" BOOLEAN NOT NULL DEFAULT false;

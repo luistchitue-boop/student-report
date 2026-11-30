@@ -242,6 +242,7 @@ model Turma {
   schedule     String?
   gradeScale   Int      @default(20)
   educationType TurmaEducationType?
+  isExamClass  Boolean  @default(false)
   isInternship Boolean  @default(false)
   coordinatorId String?
   createdAt    DateTime @default(now())
