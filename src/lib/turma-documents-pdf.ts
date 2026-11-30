@@ -98,7 +98,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     if (type === "presenca-provas") {
       const educationLabel = turma.educationType === "ENSINO_GERAL" ? "Ensino geral" : turma.educationType === "ENSINO_TECNICO" ? "Ensino técnico" : "Tipo de ensino não definido";
       const options = turma.educationType === "ENSINO_GERAL" ? ["Pro.Ava", "Pro.Trim"] : turma.educationType === "ENSINO_TECNICO" ? ["P. Prof", "P.Trim"] : [];
-      if (turma.isExamClass) options.push("P.Global");
+      if (turma.isExamClass) options.push("P.Exame");
       line(`${educationLabel}: ${options.map((option) => `[   ] ${option}`).join("     ")}`, margin, 64, tableWidth);
     } else if (type === "folha-presenca") {
       line("Assinale a presença de cada aluno(a) nas datas indicadas.", margin, 64, tableWidth);
