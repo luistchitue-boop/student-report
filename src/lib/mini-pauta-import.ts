@@ -15,6 +15,7 @@ export type ImportedGrade = { studentId: string; value: number };
 
 export type MiniPautaImportResult = {
   grades: ImportedGrade[];
+  orderedStudentIds: string[];
   source: string;
   unmatched: number;
   invalid: number;
@@ -113,6 +114,7 @@ function mapGrades(
   });
 
   const grades = new Map<string, number>();
+  const orderedStudentIds: string[] = [];
   const sourceNames = new Set<string>();
   let unmatched = 0;
   let invalid = 0;
@@ -133,6 +135,8 @@ function mapGrades(
       continue;
     }
 
+    orderedStudentIds.push(studentIds[0]);
+
     const value = valueForRow(row);
     if (value === null || value < 0 || value > options.gradeScale) {
       invalid += 1;
@@ -141,7 +145,7 @@ function mapGrades(
     grades.set(studentIds[0], value);
   }
 
-  return { grades: [...grades].map(([studentId, value]) => ({ studentId, value })), source, unmatched, invalid, ambiguous };
+  return { grades: [...grades].map(([studentId, value]) => ({ studentId, value })), orderedStudentIds, source, unmatched, invalid, ambiguous };
 }
 
 function getGeneralImport(

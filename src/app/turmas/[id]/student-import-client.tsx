@@ -25,7 +25,7 @@ export function StudentImportClient({ turmaId }: { turmaId: string }) {
       const response = await fetch(`/api/turmas/${turmaId}/students/import`, { method: "POST", body: formData });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível importar o ficheiro.");
-      setStatus(`${result.imported} aluno(s) importado(s), ${result.skipped} já existente(s) ignorado(s).${result.invalid ? ` ${result.invalid} linha(s) inválida(s) ignorada(s).` : ""}`);
+      setStatus(`${result.imported} aluno(s) importado(s), ${result.skipped} já existente(s). Ordem dos documentos atualizada para ${result.ordered} aluno(s); os restantes mantêm-se no fim.${result.invalid ? ` ${result.invalid} linha(s) sem dados completos para criar alunos.` : ""}${result.unmatched ? ` ${result.unmatched} aluno(s) sem correspondência.` : ""}${result.ambiguous ? ` ${result.ambiguous} nome(s) com correspondência ambígua, não ordenados.` : ""}`);
       setStatusType("success");
       router.refresh();
     } catch (error) {

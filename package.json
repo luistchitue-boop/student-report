@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "prisma generate && next dev",
     "build": "prisma generate && next build",
+    "build:vercel": "node scripts/prepare-vercel-build.mjs && npm run build",
     "start": "next start",
     "db:deploy": "node scripts/deploy-migrations.mjs",
     "lint": "eslint",

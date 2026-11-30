@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { getSchoolContext } from "@/lib/school-context";
+import { saveStudentRosterOrder } from "@/lib/student-roster-order";
 
 const prisma = new PrismaClient();
 
@@ -41,10 +42,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!rows.length) return Response.json({ error: "A folha de cálculo não contém linhas de dados." }, { status: 400 });
 
     const students = new Map<string, { name: string; parents: Map<string, { name: string; phone: string; email: string }> }>();
+    const orderedNames = new Map<string, string>();
+    const ambiguousNames = new Set<string>();
     let invalid = 0;
     rows.forEach((row) => {
       const values = new Map(Object.entries(row).map(([key, value]) => [normalizeKey(key), String(value ?? "").trim()]));
       const studentName = normalizeName(values.get("aluno") ?? "");
+      if (studentName) {
+        const key = normalizeKey(studentName);
+        const previous = orderedNames.get(key);
+        if (previous && previous.toLocaleLowerCase() !== studentName.toLocaleLowerCase()) ambiguousNames.add(key);
+        else if (!previous) orderedNames.set(key, studentName);
+      }
       const parentName = normalizeName(values.get("nomedoencarregado") ?? "");
       const phone = values.get("telefone") ?? "";
       const email = values.get("email") ?? "";
@@ -60,26 +69,44 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       students.set(studentKey, student);
     });
 
-    if (!students.size) return Response.json({ error: "Não existem linhas válidas para importar.", invalid }, { status: 400 });
+    if (!orderedNames.size) return Response.json({ error: "Não existem nomes de alunos válidos para importar.", invalid }, { status: 400 });
 
     const result = await prisma.$transaction(async (transaction) => {
-      const existing = await transaction.student.findMany({ where: { turmaId }, select: { name: true } });
-      const existingNames = new Set(existing.map((student) => normalizeKey(student.name)));
+      await transaction.$queryRaw`SELECT id FROM "Turma" WHERE id = ${turmaId} FOR UPDATE`;
+      const existing = await transaction.student.findMany({ where: { turmaId }, select: { id: true, name: true } });
+      const existingByName = new Map<string, string[]>();
+      for (const student of existing) {
+        const key = normalizeKey(student.name);
+        existingByName.set(key, [...(existingByName.get(key) ?? []), student.id]);
+      }
       let imported = 0;
       let skipped = 0;
 
       for (const [studentKey, student] of students) {
-        if (existingNames.has(studentKey)) {
+        if (ambiguousNames.has(studentKey)) continue;
+        if (existingByName.has(studentKey)) {
           skipped += 1;
           continue;
         }
-        await transaction.student.create({
+        const created = await transaction.student.create({
           data: { turmaId, name: student.name, parents: { create: Array.from(student.parents.values()) } },
+          select: { id: true },
         });
-        existingNames.add(studentKey);
+        existingByName.set(studentKey, [created.id]);
         imported += 1;
       }
-      return { imported, skipped };
+      const orderedIds: string[] = [];
+      let unmatched = 0;
+      let ambiguous = 0;
+      for (const key of orderedNames.keys()) {
+        if (ambiguousNames.has(key)) { ambiguous += 1; continue; }
+        const ids = existingByName.get(key) ?? [];
+        if (ids.length === 1) orderedIds.push(ids[0]);
+        else if (ids.length > 1) ambiguous += 1;
+        else unmatched += 1;
+      }
+      const ordered = orderedIds.length ? await saveStudentRosterOrder(transaction, turmaId, orderedIds) : 0;
+      return { imported, skipped, ordered, unmatched, ambiguous };
     }, { maxWait: 10000, timeout: 60000 });
 
     return Response.json({ ...result, invalid });

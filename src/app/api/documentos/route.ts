@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { isTurmaDocumentType } from "@/lib/turma-documents";
 import { generateTurmaDocumentPdf } from "@/lib/turma-documents-pdf";
+import { studentRosterOrderBy } from "@/lib/student-roster-order";
 
 const prisma = new PrismaClient();
 
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   try {
     const turma = await prisma.turma.findFirst({
       where: { id: turmaId, schoolId: school.schoolId },
-      select: { name: true, educationType: true, isExamClass: true, students: { where: { active: true }, orderBy: { name: "asc" }, select: { name: true } } },
+      select: { name: true, educationType: true, isExamClass: true, students: { where: { active: true }, orderBy: studentRosterOrderBy, select: { name: true } } },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada na escola ativa." }, { status: 404 });
     if (type === "presenca-provas" && !turma.educationType) {

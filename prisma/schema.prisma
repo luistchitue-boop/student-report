@@ -305,6 +305,7 @@ model Student {
   attendance  String?  @default("P")
   active      Boolean  @default(true)
   avatarUrl   String?
+  rosterOrder Int?
   createdAt   DateTime @default(now())
 
   turma       Turma         @relation(fields: [turmaId], references: [id], onDelete: Cascade)
@@ -316,6 +317,8 @@ model Student {
   reportDeliveries ReportDelivery[]
   internshipAssignments InternshipStudentAssignment[]
   internshipPerformanceReports InternshipPerformanceReport[]
+
+  @@index([turmaId, rosterOrder])
 }
 
 model InternshipStudentAssignment {

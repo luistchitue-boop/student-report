@@ -43,11 +43,17 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+Production Vercel deployments automatically run pending Prisma migrations against the production `DATABASE_URL` before building. A migration failure stops the deployment. Enable **Access to System Environment Variables** in Vercel so `VERCEL_ENV` is available, set `DATABASE_URL` for the production environment, and ensure the project uses the repository's build command (not a dashboard override). Preview and development Vercel builds do not run migrations; use a separate database for previews. Local `npm run build` also does not migrate.
+
+Migrations run before the new application is built, so they can be applied even if the build later fails; database changes are not automatically rolled back on a failed deployment or app rollback. Maintain verified backups, rehearse migrations on a disposable copy before pushing, and use backward-compatible expand/contract migrations while old application instances may still be running. Never use `prisma db push` or seed scripts to deploy production schema changes.
+
 ## Multi-school rollout
 
-The schema includes school memberships and assigns existing classes, activity logs, weekly closures, and users to the legacy school in a forward migration. A normal build does **not** apply database migrations. After taking and verifying a restorable backup and rehearsing pending migrations against a disposable copy, apply them as an explicit deployment step with `npm run db:deploy`; do not use `prisma db push` or run the seed script against production.
+The schema includes school memberships and assigns existing classes, activity logs, weekly closures, and users to the legacy school in a forward migration. Production Vercel builds apply pending migrations automatically as described above; for other deployment environments, apply them as an explicit deployment step with `npm run db:deploy` after taking and verifying a restorable backup and rehearsing the migrations on a disposable copy.
 
 After the migration, existing users keep their current login and receive a membership in the legacy school. School administrators can add schools from the application and switch only between schools where they have a membership. Creating a school does not copy any student, class, or report data. Public guardian lookup requires choosing a school, and the seed script requires explicit `SEED_SCHOOL_ID`, `SEED_COORDINATOR_EMAIL`, and `SEED_COORDINATOR_PASSWORD` values; it never resets an existing account's password.
+
+Student roster and mini-pauta XLSX imports save the order of matched students for documents in the Documentos section. Other lists remain alphabetical. Existing students can be reordered by re-uploading a roster with an `Aluno` column; creating new students still requires guardian details. Unmatched or ambiguous students are not assigned a spreadsheet position, and students not included in an upload retain their relative order at the end. Mini-pauta imports save the document order immediately, even though grades still require a separate save. Documents remain alphabetical until an XLSX is imported.
 
 ### School activation codes
 

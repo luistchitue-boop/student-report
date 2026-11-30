@@ -37,7 +37,7 @@ export async function PATCH(
 
     await prisma.student.update({
       where: { id: studentId },
-      data: { turmaId: destinationTurmaId },
+      data: { turmaId: destinationTurmaId, rosterOrder: null },
     });
 
     return Response.json({ success: true, turmaId: destinationTurmaId });
