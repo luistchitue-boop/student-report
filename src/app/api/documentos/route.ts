@@ -20,9 +20,12 @@ export async function GET(request: Request) {
   try {
     const turma = await prisma.turma.findFirst({
       where: { id: turmaId, schoolId: school.schoolId },
-      select: { name: true, students: { where: { active: true }, orderBy: { name: "asc" }, select: { name: true } } },
+      select: { name: true, educationType: true, isExamClass: true, students: { where: { active: true }, orderBy: { name: "asc" }, select: { name: true } } },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada na escola ativa." }, { status: 404 });
+    if (type === "presenca-provas" && !turma.educationType) {
+      return Response.json({ error: "O tipo de ensino desta turma ainda não está definido. Peça a um administrador para o configurar na classificação da turma." }, { status: 400 });
+    }
     const pdf = await generateTurmaDocumentPdf(school.school, turma, type);
     return new Response(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${type}.pdf"`, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
   } catch (error) {

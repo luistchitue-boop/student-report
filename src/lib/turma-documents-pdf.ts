@@ -7,7 +7,7 @@ import { makeSchoolWebsiteQrTarget } from "@/lib/school-report-email";
 import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type School = { id: string; name: string; logoUrl: string | null; website: string | null };
-type Turma = { name: string; students: Array<{ name: string }> };
+type Turma = { name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass: boolean; students: Array<{ name: string }> };
 
 async function loadLogo(school: School) {
   try {
@@ -96,8 +96,10 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     line("Disciplina: __________________________________", margin, 54, 100);
     line("Professor(a): ________________________________", 112, 54, 85);
     if (type === "presenca-provas") {
-      line("Ensino geral:   [   ] P. Aval.     [   ] P. Prof.     [   ] P. Escola     [   ] P. Exame", margin, 61, tableWidth);
-      line("Ensino técnico: [   ] 1.ª P. Prof.     [   ] 2.ª P. Prof.     [   ] P. Global", margin, 67, tableWidth);
+      const educationLabel = turma.educationType === "ENSINO_GERAL" ? "Ensino geral" : turma.educationType === "ENSINO_TECNICO" ? "Ensino técnico" : "Tipo de ensino não definido";
+      const options = turma.educationType === "ENSINO_GERAL" ? ["Pro.Ava", "Pro.Trim"] : turma.educationType === "ENSINO_TECNICO" ? ["P. Prof", "P.Trim"] : [];
+      if (turma.isExamClass) options.push("P.Global");
+      line(`${educationLabel}: ${options.map((option) => `[   ] ${option}`).join("     ")}`, margin, 64, tableWidth);
     } else if (type === "folha-presenca") {
       line("Assinale a presença de cada aluno(a) nas datas indicadas.", margin, 64, tableWidth);
     } else {
