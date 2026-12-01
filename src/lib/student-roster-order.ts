@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-// Unordered students follow the spreadsheet roster in alphabetical order.
+// Unordered students follow the saved document roster in alphabetical order.
 export const studentRosterOrderBy: Prisma.StudentOrderByWithRelationInput[] = [
   { rosterOrder: { sort: "asc", nulls: "last" } },
   { name: "asc" },

@@ -18,14 +18,14 @@ export default async function DocumentsPage() {
   const turmas = await prisma.turma.findMany({
     where: { schoolId: school.schoolId },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, _count: { select: { students: { where: { active: true } } } } },
+    select: { id: true, name: true, students: { where: { rosterOrder: { not: null } }, select: { id: true }, take: 1 }, _count: { select: { students: { where: { active: true } } } } },
   });
 
   return (
     <AppShell active="documentos">
       <main className="main-content mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 sm:px-6 lg:gap-8 lg:px-8">
         <PageHeaderCard badge="Gestão escolar" title="Documentos" description="Encontre e imprima documentos preparados para cada turma da escola." icon={FolderOpen} />
-        <DocumentsClient turmas={turmas.map((turma) => ({ id: turma.id, name: turma.name, studentCount: turma._count.students }))} />
+        <DocumentsClient turmas={turmas.map((turma) => ({ id: turma.id, name: turma.name, studentCount: turma._count.students, hasSavedOrder: turma.students.length > 0 }))} />
       </main>
     </AppShell>
   );

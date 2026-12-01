@@ -66,12 +66,12 @@ test("grade spreadsheets record all matched names in file order, even with missi
 });
 
 test("student spreadsheet does not change document ordering", async () => {
-  const students = [{ id: "a", name: "Ana" }, { id: "b", name: "Bruno" }, { id: "c", name: "Carla" }];
+  const students = [{ id: "a", name: "Ana", rosterOrder: 0 }, { id: "b", name: "Bruno", rosterOrder: 1 }, { id: "c", name: "Carla", rosterOrder: 2 }];
   let update;
   const transaction = {
     $queryRaw: async () => [],
     student: {
-      findMany: async (query) => query.orderBy ? students.map(({ id }) => ({ id })) : students,
+      findMany: async () => students,
       create: async () => { throw new Error("Existing students must not be created again"); },
     },
     $executeRaw: async (strings, ...values) => { update = Prisma.sql(strings, ...values); },
@@ -87,7 +87,7 @@ test("student spreadsheet does not change document ordering", async () => {
       if (id === "@prisma/client") return { PrismaClient: class { constructor() { return prisma; } } };
       if (id === "@/auth") return { auth: async () => ({ user: { id: "admin" } }) };
       if (id === "@/lib/school-context") return { getSchoolContext: async () => ({ role: "ADMIN", schoolId: "school" }) };
-      if (id === "@/lib/student-roster-order") return { saveStudentRosterOrder };
+      if (id === "@/lib/student-roster-order") return { saveStudentRosterOrder, studentRosterOrderBy };
       return originalRequire.call(this, id);
     };
     route = loadTypeScript("src/app/api/turmas/[id]/students/import/route.ts");
@@ -105,3 +105,41 @@ test("student spreadsheet does not change document ordering", async () => {
   assert.deepEqual(await response.json(), { imported: 0, skipped: 0, unmatched: 0, ambiguous: 0, invalid: 2 });
   assert.equal(update, undefined);
 });
+
+for (const hasSavedOrder of [true, false]) {
+  test(`new spreadsheet students ${hasSavedOrder ? "append to saved order" : "remain unordered if no order exists"}`, async () => {
+    const existing = [{ id: "b", name: "Bruno", rosterOrder: hasSavedOrder ? 0 : null }, { id: "a", name: "Ana", rosterOrder: hasSavedOrder ? 1 : null }];
+    const created = [];
+    let order;
+    const transaction = {
+      $queryRaw: async () => [],
+      student: {
+        findMany: async () => existing,
+        create: async ({ data }) => { created.push(data.name); return { id: `new-${data.name}` }; },
+      },
+    };
+    const prisma = { turma: { findFirst: async () => ({ id: "turma" }) }, $transaction: async (callback) => callback(transaction) };
+    const originalRequire = Module.prototype.require;
+    let route;
+    try {
+      Module.prototype.require = function (id) {
+        if (id === "@prisma/client") return { PrismaClient: class { constructor() { return prisma; } } };
+        if (id === "@/auth") return { auth: async () => ({ user: { id: "admin" } }) };
+        if (id === "@/lib/school-context") return { getSchoolContext: async () => ({ role: "ADMIN", schoolId: "school" }) };
+        if (id === "@/lib/student-roster-order") return { studentRosterOrderBy, saveStudentRosterOrder: async (tx, turmaId, ids) => { assert.equal(tx, transaction); assert.equal(turmaId, "turma"); order = ids; } };
+        return originalRequire.call(this, id);
+      };
+      route = loadTypeScript("src/app/api/turmas/[id]/students/import/route.ts");
+    } finally { Module.prototype.require = originalRequire; }
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+      ["Aluno", "Nome do Encarregado", "Telefone", "Email"], ["Zoe", "Pai", "123", ""], ["Bruno", "Pai", "123", ""], ["Alice", "Pai", "123", ""],
+    ]), "Alunos");
+    const form = new FormData();
+    form.append("file", new File([XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })], "alunos.xlsx"));
+    const response = await route.POST(new Request("http://localhost", { method: "POST", body: form }), { params: Promise.resolve({ id: "turma" }) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(created, ["Zoe", "Alice"]);
+    assert.deepEqual(order, hasSavedOrder ? ["b", "a", "new-Zoe", "new-Alice"] : undefined);
+  });
+}

@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ChevronRight, FileText, FolderOpen, Search, Upload, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowDownToLine, CheckCircle2, ChevronRight, FileText, FolderOpen, Search, Upload, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
-type Turma = { id: string; name: string; studentCount: number };
+type Turma = { id: string; name: string; studentCount: number; hasSavedOrder: boolean };
 type RosterReview = { matched: Array<{ id: string; name: string }>; missing: Array<{ id: string; name: string }>; ignored: Array<{ id: string; name: string }>; conflicts: string[]; unknown: string[] };
 
 function normalized(value: string) {
@@ -16,6 +17,7 @@ function normalized(value: string) {
 }
 
 export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
+  const router = useRouter();
   const [selected, setSelected] = useState<Turma | null>(null);
   const [turmaQuery, setTurmaQuery] = useState("");
   const [documentQuery, setDocumentQuery] = useState("");
@@ -79,7 +81,7 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
       const response = await fetch(`/api/turmas/${encodeURIComponent(selected.id)}/roster-order`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studentIds: rosterReview.matched.map((student) => student.id) }), signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível guardar a ordem.");
-      if (!controller.signal.aborted) { setRosterStatus(`Ordem guardada para ${data.ordered} aluno(s). Gere novamente os documentos para a aplicar.`); setRosterReview(null); setPreview(null); }
+      if (!controller.signal.aborted) { setRosterStatus(`Ordem guardada para ${data.ordered} aluno(s). Gere novamente os documentos para a aplicar.`); setRosterReview(null); setPreview(null); router.refresh(); }
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível guardar a ordem.");
     } finally {
@@ -123,7 +125,7 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
       {matchingTurmas.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {matchingTurmas.map((turma) => <button key={turma.id} type="button" onClick={() => setSelected(turma)} className="group flex min-h-24 items-center gap-4 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><FolderOpen className="size-5" /></span>
-          <span className="grid min-w-0 flex-1 gap-1"><span className="truncate font-semibold">{turma.name}</span><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Users className="size-3.5" /> {turma.studentCount} {turma.studentCount === 1 ? "aluno ativo" : "alunos ativos"}</span></span>
+          <span className="grid min-w-0 flex-1 gap-1"><span className="truncate font-semibold">{turma.name}</span><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Users className="size-3.5" /> {turma.studentCount} {turma.studentCount === 1 ? "aluno ativo" : "alunos ativos"}</span>{turma.hasSavedOrder && <span className="flex items-center gap-1.5 text-xs font-medium text-primary"><CheckCircle2 className="size-3.5" aria-hidden="true" /> Ordem guardada</span>}</span>
           <ChevronRight className="size-4 text-muted-foreground transition group-hover:translate-x-1 group-hover:text-primary" />
         </button>)}
       </div> : <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{turmas.length ? "Nenhuma turma corresponde à pesquisa." : "Ainda não existem turmas nesta escola."}</div>}

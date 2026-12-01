@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { getSchoolContext } from "@/lib/school-context";
+import { saveStudentRosterOrder, studentRosterOrderBy } from "@/lib/student-roster-order";
 
 const prisma = new PrismaClient();
 
@@ -72,7 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const result = await prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM "Turma" WHERE id = ${turmaId} FOR UPDATE`;
-      const existing = await transaction.student.findMany({ where: { turmaId }, select: { id: true, name: true } });
+      const existing = await transaction.student.findMany({ where: { turmaId }, orderBy: studentRosterOrderBy, select: { id: true, name: true, rosterOrder: true } });
+      const hasSavedOrder = existing.some((student) => student.rosterOrder !== null);
+      const newStudentIds: string[] = [];
       const existingByName = new Map<string, string[]>();
       for (const student of existing) {
         const key = normalizeKey(student.name);
@@ -92,7 +95,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           select: { id: true },
         });
         existingByName.set(studentKey, [created.id]);
+        newStudentIds.push(created.id);
         imported += 1;
+      }
+      if (hasSavedOrder && newStudentIds.length) {
+        await saveStudentRosterOrder(transaction, turmaId, [...existing.map((student) => student.id), ...newStudentIds]);
       }
       let unmatched = 0;
       let ambiguous = 0;
