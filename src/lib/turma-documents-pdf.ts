@@ -47,7 +47,8 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
   const tableWidth = 186;
   const rowHeight = 5.6;
   const perPage = 30;
-  const pages = Math.max(1, Math.ceil(turma.students.length / perPage));
+  const rosterPages = Math.max(1, Math.ceil(turma.students.length / perPage));
+  const pages = rosterPages + (type === "presenca-provas" ? 1 : 0);
   const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const match = turma.name.trim().match(/^(\d+)\s*(\p{L}+)$/u);
   const className = match ? `${match[1]}.ª` : "________________";
@@ -68,7 +69,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     return result;
   }
 
-  function header(page: number) {
+  function header(page: number, occurrences = false) {
     pdf.setFillColor(...blue);
     pdf.rect(0, 0, 210, 297, "F");
     pdf.setFillColor(...yellow);
@@ -88,22 +89,24 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     pdf.setFillColor(...red);
     pdf.rect(margin, 26, tableWidth, 0.9, "F");
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(type === "presenca-provas" ? 12 : 14);
-    pdf.text(title.toLocaleUpperCase(), 105, 34, { align: "center", maxWidth: 180 });
-    line(`Ano lectivo: ${startYear}/${startYear + 1}     Trimestre: __________`, margin, 42, 110);
-    line(`Classe: ${className}     Turma: ${turmaName}`, margin, 48, 100);
-    line("Curso: ______________________________", 112, 48, 84);
-    line("Disciplina: __________________________________", margin, 54, 100);
-    line("Professor(a): ________________________________", 112, 54, 85);
-    if (type === "presenca-provas") {
-      const educationLabel = turma.educationType === "ENSINO_GERAL" ? "Ensino geral" : turma.educationType === "ENSINO_TECNICO" ? "Ensino técnico" : "Tipo de ensino não definido";
-      const options = turma.educationType === "ENSINO_GERAL" ? ["Pro.Ava", "Pro.Trim"] : turma.educationType === "ENSINO_TECNICO" ? ["P. Prof", "P.Trim"] : [];
-      if (turma.isExamClass) options.push("P.Exame");
-      line(`${educationLabel}: ${options.map((option) => `[   ] ${option}`).join("     ")}`, margin, 64, tableWidth);
-    } else if (type === "folha-presenca") {
-      line("Assinale a presença de cada aluno(a) nas datas indicadas.", margin, 64, tableWidth);
-    } else {
-      line(`Alunos ativos: ${turma.students.length}`, margin, 64, tableWidth);
+    pdf.setFontSize(occurrences ? 14 : type === "presenca-provas" ? 12 : 14);
+    pdf.text(occurrences ? "REGISTO DE OCORRÊNCIAS" : title.toLocaleUpperCase(), 105, 34, { align: "center", maxWidth: 180 });
+    if (!occurrences) {
+      line(`Ano lectivo: ${startYear}/${startYear + 1}     Trimestre: __________`, margin, 42, 110);
+      line(`Classe: ${className}     Turma: ${turmaName}`, margin, 48, 100);
+      line("Curso: ______________________________", 112, 48, 84);
+      line("Disciplina: __________________________________", margin, 54, 100);
+      line("Professor(a): ________________________________", 112, 54, 85);
+      if (type === "presenca-provas") {
+        const educationLabel = turma.educationType === "ENSINO_GERAL" ? "Ensino geral" : turma.educationType === "ENSINO_TECNICO" ? "Ensino técnico" : "Tipo de ensino não definido";
+        const options = turma.educationType === "ENSINO_GERAL" ? ["Pro.Ava", "Pro.Trim"] : turma.educationType === "ENSINO_TECNICO" ? ["P. Prof", "P.Trim"] : [];
+        if (turma.isExamClass) options.push("P.Exame");
+        line(`${educationLabel}: ${options.map((option) => `[   ] ${option}`).join("     ")}`, margin, 64, tableWidth);
+      } else if (type === "folha-presenca") {
+        line("Assinale a presença de cada aluno(a) nas datas indicadas.", margin, 64, tableWidth);
+      } else {
+        line(`Alunos ativos: ${turma.students.length}`, margin, 64, tableWidth);
+      }
     }
     pdf.setFillColor(...red);
     pdf.rect(margin, 286, tableWidth, 0.7, "F");
@@ -128,7 +131,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     pdf.text(text, x + width / 2, y, { align: "center", maxWidth: width - 2 });
   }
 
-  for (let page = 0; page < pages; page += 1) {
+  for (let page = 0; page < rosterPages; page += 1) {
     if (page) pdf.addPage();
     header(page + 1);
     const top = 72;
@@ -182,6 +185,41 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
         pdf.text(name, margin + numberWidth + 2, y + 3.8);
       }
     }
+  }
+  if (type === "presenca-provas") {
+    pdf.addPage();
+    header(pages, true);
+
+    function occurrenceSection(top: number, secondCall: boolean) {
+      const height = 116;
+      pdf.setFillColor(255, 255, 255);
+      pdf.setDrawColor(...border);
+      pdf.setLineWidth(0.25);
+      pdf.roundedRect(margin, top, tableWidth, height, 2, 2, "FD");
+      pdf.setFillColor(225, 237, 247);
+      pdf.roundedRect(margin + 1, top + 1, tableWidth - 2, 12, 1.5, 1.5, "F");
+      centered(secondCall ? "2.ª Chamada" : "1.ª Chamada", margin, top + 6, tableWidth, 10);
+      if (secondCall) {
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.text("Apenas para casos de falta justificada e com autorização da direção", 105, top + 10.5, { align: "center" });
+      }
+
+      line("N.º de alunos presentes: __________________", margin + 5, top + 20, 85);
+      line("N.º de alunos ausentes: __________________", margin + 100, top + 20, 80);
+      line(secondCall ? "Descrição detalhada das ocorrências a registar:" : "Descrição detalhada das ocorrências a registar (ausências, cábulas, uso de telemóveis, etc.):", margin + 5, top + 29, tableWidth - 10);
+      pdf.setDrawColor(...border);
+      pdf.setLineWidth(0.2);
+      for (let i = 0; i < 9; i += 1) pdf.line(margin + 5, top + 35 + i * 6, margin + tableWidth - 5, top + 35 + i * 6);
+      line("Vigilância assumida por (assinatura dos professores):", margin + 5, top + 91, tableWidth - 10);
+      for (let i = 0; i < 4; i += 1) {
+        const start = margin + 5 + i * 45;
+        pdf.line(start, top + 109, start + 40, top + 109);
+      }
+    }
+
+    occurrenceSection(42, false);
+    occurrenceSection(164, true);
   }
   return pdf.output("arraybuffer");
 }
