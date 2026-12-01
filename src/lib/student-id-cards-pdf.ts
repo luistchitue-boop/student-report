@@ -54,7 +54,7 @@ async function prepareImage(bytes: Buffer, circular: boolean) {
   return `data:image/png;base64,${(await image.png().toBuffer()).toString("base64")}`;
 }
 
-export async function generateStudentIdCardsPdf(school: CardSchool, students: CardStudent[]) {
+export async function loadCardSchoolBranding(school: CardSchool) {
   let logo = await imageData(school.logoUrl);
   if (!school.logoUrl && school.id === "legacy-neph-school") {
     try { logo = await prepareImage(await readFile(path.join(process.cwd(), "public", "school-logo.png")), false); } catch { /* Logo is optional. */ }
@@ -63,6 +63,11 @@ export async function generateStudentIdCardsPdf(school: CardSchool, students: Ca
   const qrCode = qrTarget
     ? await QRCode.toDataURL(qrTarget, { errorCorrectionLevel: "M", margin: 4, width: 256 }).catch(() => null)
     : null;
+  return { logo, qrCode };
+}
+
+export async function generateStudentIdCardsPdf(school: CardSchool, students: CardStudent[]) {
+  const { logo, qrCode } = await loadCardSchoolBranding(school);
 
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const width = 85.6;
