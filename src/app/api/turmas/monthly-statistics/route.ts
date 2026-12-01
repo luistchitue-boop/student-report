@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { getSubjectPerformance } from "@/lib/turma-subject-performance";
 
 const prisma = new PrismaClient();
 
@@ -121,7 +122,9 @@ export async function GET(request: NextRequest) {
       negativeSubjects: student.subjectAverageEntries.filter(({ average }) => average < negativeThreshold),
     }));
     const highSubjectAverageStudents = students.filter((student) => student.subjectAverageEntries.length > 0 && student.subjectAverageEntries.every(({ average }) => average > highAverageThreshold));
+    const subjectPerformance = getSubjectPerformance(turma.students, monthSet);
     const generalStatistics = {
+      subjectPerformance,
       highSubjectAverageStudentCount: highSubjectAverageStudents.length,
       highSubjectAverageStudents: highSubjectAverageStudents.map(({ id, name, avatarUrl, subjectAverageEntries }) => ({ id, name, avatarUrl, subjects: subjectAverageEntries })),
       oneOrMoreNegativeSubjectAverageStudentCount: studentsWithNegativeSubjectCounts.filter(({ negativeSubjects }) => negativeSubjects.length >= 1).length,

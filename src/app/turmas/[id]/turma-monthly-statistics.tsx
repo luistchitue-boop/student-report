@@ -5,6 +5,7 @@ import { useId } from "react";
 import Link from "next/link";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { getMonthlyCoordinationPeriods, getPeriodLabel } from "@/lib/weekly-coordination";
+import type { SubjectPerformance } from "@/lib/turma-subject-performance";
 import { AlertCircle, Award, BarChart3, CircleAlert, TrendingDown, TrendingUp } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +46,7 @@ type RankedStudent = {
 type SubjectAverage = { subject: string; average: number };
 type GeneralStatisticStudent = { id: string; name: string; avatarUrl: string | null; subjects: SubjectAverage[] };
 type GeneralStatistics = {
+  subjectPerformance: { highest: SubjectPerformance | null; lowest: SubjectPerformance | null };
   highSubjectAverageStudentCount: number;
   highSubjectAverageStudents: GeneralStatisticStudent[];
   oneOrMoreNegativeSubjectAverageStudentCount: number;
@@ -107,6 +109,21 @@ function GeneralStatisticCard({ card, statistics, threshold, onOpen }: { card: t
         <p className="text-sm font-medium text-muted-foreground">{card.title}</p>
         <p className="text-3xl font-semibold tabular-nums tracking-tight">{students.length}</p>
         <p className="text-xs text-muted-foreground">{card.key === "high" ? `Acima de ${threshold} em todas as disciplinas avaliadas` : `Abaixo de ${threshold / 2}`}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SubjectPerformanceCard({ title, performance, gradeScale }: { title: string; performance: SubjectPerformance | null; gradeScale: number }) {
+  return (
+    <Card className="min-w-0 border-border/70 bg-muted/20 shadow-none">
+      <CardContent className="space-y-2 pt-4">
+        <p className="text-sm font-medium text-muted-foreground">{title}</p>
+        {performance ? <>
+          <p className="break-words text-lg font-semibold">{performance.subjects.join(" · ")}</p>
+          <p className="text-2xl font-semibold tabular-nums">{performance.average.toFixed(1)} <span className="text-sm font-normal text-muted-foreground">/ {gradeScale}</span></p>
+          <p className="text-xs text-muted-foreground">{performance.subjects.map((subject, index) => `${subject}: ${performance.studentCounts[index]} aluno(s) avaliado(s)`).join(" · ")}</p>
+        </> : <p className="text-sm text-muted-foreground">Sem notas semanais nos meses selecionados.</p>}
       </CardContent>
     </Card>
   );
@@ -364,8 +381,15 @@ export function TurmaMonthlyStatistics({ turmaId }: { turmaId: string }) {
               </p>
             </div>
 
-            {classification === "general" ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {generalStatisticCards.map((card) => <GeneralStatisticCard key={card.key} card={card} statistics={statistics.generalStatistics} threshold={statistics.gradeScale === 20 ? 14 : 7} onOpen={() => setSelectedGeneralStatistic(card.key)} />)}
+            {classification === "general" ? <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {generalStatisticCards.map((card) => <GeneralStatisticCard key={card.key} card={card} statistics={statistics.generalStatistics} threshold={statistics.gradeScale === 20 ? 14 : 7} onOpen={() => setSelectedGeneralStatistic(card.key)} />)}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SubjectPerformanceCard title="Disciplina com melhor desempenho" performance={statistics.generalStatistics.subjectPerformance.highest} gradeScale={statistics.gradeScale} />
+                <SubjectPerformanceCard title="Disciplina com menor desempenho" performance={statistics.generalStatistics.subjectPerformance.lowest} gradeScale={statistics.gradeScale} />
+              </div>
+              <p className="text-xs text-muted-foreground">Desempenho global: média das médias semanais AC1 de cada aluno ativo em cada disciplina, nos meses selecionados. Cada aluno avaliado conta uma vez; avaliações trimestrais não têm mês associado e não entram neste cálculo.</p>
             </div> : <div className="grid gap-4 xl:grid-cols-2">
               {classification === "grades" ? <>
                 <StudentRanking title="Top 5 · melhores notas" students={statistics.bestGradeStudents} emptyText="Ainda não há alunos avaliados nos meses selecionados." criterion="grades" />
