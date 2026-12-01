@@ -2,7 +2,6 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { getSchoolContext } from "@/lib/school-context";
-import { saveStudentRosterOrder } from "@/lib/student-roster-order";
 
 const prisma = new PrismaClient();
 
@@ -95,18 +94,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         existingByName.set(studentKey, [created.id]);
         imported += 1;
       }
-      const orderedIds: string[] = [];
       let unmatched = 0;
       let ambiguous = 0;
       for (const key of orderedNames.keys()) {
         if (ambiguousNames.has(key)) { ambiguous += 1; continue; }
         const ids = existingByName.get(key) ?? [];
-        if (ids.length === 1) orderedIds.push(ids[0]);
-        else if (ids.length > 1) ambiguous += 1;
-        else unmatched += 1;
+        if (ids.length > 1) ambiguous += 1;
+        else if (!ids.length) unmatched += 1;
       }
-      const ordered = orderedIds.length ? await saveStudentRosterOrder(transaction, turmaId, orderedIds) : 0;
-      return { imported, skipped, ordered, unmatched, ambiguous };
+      return { imported, skipped, unmatched, ambiguous };
     }, { maxWait: 10000, timeout: 60000 });
 
     return Response.json({ ...result, invalid });

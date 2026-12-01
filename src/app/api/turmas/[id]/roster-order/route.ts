@@ -9,7 +9,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autorizado." }, { status: 401 });
   const context = await getSchoolContext(session.user.id);
-  if (!context || (context.role !== "ADMIN" && context.role !== "COORDENADOR")) return Response.json({ error: "Sem permissão para ordenar alunos." }, { status: 403 });
+  if (!context || (context.role !== "ADMIN" && context.role !== "DIRECCAO")) return Response.json({ error: "Sem permissão para ordenar alunos." }, { status: 403 });
   try {
     const { id } = await params;
     const body = await request.json();
@@ -18,16 +18,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return Response.json({ error: "A lista de alunos é inválida." }, { status: 400 });
     }
     const turma = await prisma.turma.findFirst({
-      where: { id, schoolId: context.schoolId, ...(context.role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId: session.user.id } } } } : {}) },
+      where: { id, schoolId: context.schoolId },
       select: { id: true },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });
     const ordered = await prisma.$transaction(async (transaction) => {
-      const count = await transaction.student.count({ where: { turmaId: id, active: true, id: { in: ids } } });
-      if (count !== ids.length) return null;
+      await transaction.$queryRaw`SELECT id FROM "Turma" WHERE id = ${id} FOR UPDATE`;
+      const active = await transaction.student.findMany({ where: { turmaId: id, active: true }, select: { id: true } });
+      const provided = new Set(ids);
+      if (active.length !== ids.length || active.some((student) => !provided.has(student.id))) return null;
       return saveStudentRosterOrder(transaction, id, ids);
     }, { maxWait: 10000, timeout: 60000 });
-    if (ordered === null) return Response.json({ error: "A lista contém alunos inativos ou que não pertencem à turma." }, { status: 400 });
+    if (ordered === null) return Response.json({ error: "A lista de alunos ativos mudou ou está incompleta. Carregue o PDF novamente." }, { status: 400 });
     return Response.json({ ordered });
   } catch (error) {
     console.error("Student roster order error:", error);

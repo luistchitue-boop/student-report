@@ -65,7 +65,7 @@ test("grade spreadsheets record all matched names in file order, even with missi
   assert.equal(result.ambiguous, 1);
 });
 
-test("student spreadsheet reorders existing students without requiring parent data", async () => {
+test("student spreadsheet does not change document ordering", async () => {
   const students = [{ id: "a", name: "Ana" }, { id: "b", name: "Bruno" }, { id: "c", name: "Carla" }];
   let update;
   const transaction = {
@@ -102,6 +102,6 @@ test("student spreadsheet reorders existing students without requiring parent da
   form.append("file", new File([XLSX.write(workbook, { type: "buffer", bookType: "xlsx" })], "alunos.xlsx"));
   const response = await route.POST(new Request("http://localhost", { method: "POST", body: form }), { params: Promise.resolve({ id: "turma" }) });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { imported: 0, skipped: 0, ordered: 2, unmatched: 0, ambiguous: 0, invalid: 2 });
-  assert.deepEqual(update.values, ["c", 0, "a", 1, "b", 2, "turma"]);
+  assert.deepEqual(await response.json(), { imported: 0, skipped: 0, unmatched: 0, ambiguous: 0, invalid: 2 });
+  assert.equal(update, undefined);
 });

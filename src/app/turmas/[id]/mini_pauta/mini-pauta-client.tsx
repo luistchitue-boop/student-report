@@ -216,17 +216,8 @@ export function MiniPautaClient({ turma }: { turma: Turma }) {
         gradeScale: turma.gradeScale,
         roster: turma.roster.map(({ id, name }) => ({ id, name })),
       });
-      if (result.orderedStudentIds.length) {
-        const orderResponse = await fetch(`/api/turmas/${turma.id}/roster-order`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ studentIds: result.orderedStudentIds }),
-        });
-        const orderResult = await orderResponse.json();
-        if (!orderResponse.ok) throw new Error(orderResult.error || "Não foi possível guardar a ordem dos alunos.");
-      }
       if (!result.grades.length) {
-        setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Ordem dos documentos atualizada para ${result.orderedStudentIds.length} aluno(s). Verifique os nomes, valores e limites da escala.`);
+        setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Verifique os nomes, valores e limites da escala.`);
         return;
       }
 
@@ -239,7 +230,7 @@ export function MiniPautaClient({ turma }: { turma: Turma }) {
         result.invalid ? `${result.invalid} valor(es) inválido(s) ou fora da escala` : "",
         result.ambiguous ? `${result.ambiguous} correspondência(s) ambígua(s)` : "",
       ].filter(Boolean);
-      setStatus(`${result.grades.length} nota(s) importada(s) de ${result.source}. Ordem dos documentos atualizada para ${result.orderedStudentIds.length} aluno(s); os restantes mantêm-se no fim. Revise os valores e clique em “Guardar notas” para os registar.${details.length ? ` ${details.join("; ")}.` : ""}`);
+      setStatus(`${result.grades.length} nota(s) importada(s) de ${result.source}. Revise os valores e clique em “Guardar notas” para os registar.${details.length ? ` ${details.join("; ")}.` : ""}`);
     } catch (error) {
       if (error instanceof MiniPautaImportValidationError) {
         setImportValidationError(error);

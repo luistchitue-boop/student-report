@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ChevronRight, FileText, FolderOpen, Search, Users } from "lucide-react";
+import { ArrowDownToLine, ChevronRight, FileText, FolderOpen, Search, Upload, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type Turma = { id: string; name: string; studentCount: number };
+type RosterReview = { matched: Array<{ id: string; name: string }>; missing: Array<{ id: string; name: string }>; ignored: Array<{ id: string; name: string }>; conflicts: string[]; unknown: string[] };
 
 function normalized(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
@@ -21,6 +22,10 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
   const [preview, setPreview] = useState<{ url: string; type: TurmaDocumentType; title: string } | null>(null);
   const [loading, setLoading] = useState<TurmaDocumentType | null>(null);
   const [error, setError] = useState("");
+  const [rosterReview, setRosterReview] = useState<RosterReview | null>(null);
+  const [rosterBusy, setRosterBusy] = useState(false);
+  const [rosterStatus, setRosterStatus] = useState("");
+  const pdfInput = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const matchingTurmas = turmas.filter((turma) => normalized(turma.name).includes(normalized(turmaQuery)));
   const matchingDocuments = turmaDocuments.filter((document) => normalized(`${document.title} ${document.description}`).includes(normalized(documentQuery)));
@@ -36,6 +41,50 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
     setLoading(null);
     setError("");
     setDocumentQuery("");
+    setRosterReview(null);
+    setRosterBusy(false);
+    setRosterStatus("");
+  }
+
+  async function uploadRoster(file?: File) {
+    if (!selected || !file) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setRosterBusy(true);
+    setRosterReview(null);
+    setRosterStatus("");
+    setError("");
+    try {
+      const body = new FormData();
+      body.set("file", file);
+      const response = await fetch(`/api/turmas/${encodeURIComponent(selected.id)}/roster-order/pdf`, { method: "POST", body, signal: controller.signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível ler o PDF.");
+      if (!controller.signal.aborted) setRosterReview(data as RosterReview);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível ler o PDF.");
+    } finally {
+      if (!controller.signal.aborted) { setRosterBusy(false); request.current = null; }
+    }
+  }
+
+  async function saveRoster() {
+    if (!selected || !rosterReview || rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setRosterBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/turmas/${encodeURIComponent(selected.id)}/roster-order`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ studentIds: rosterReview.matched.map((student) => student.id) }), signal: controller.signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível guardar a ordem.");
+      if (!controller.signal.aborted) { setRosterStatus(`Ordem guardada para ${data.ordered} aluno(s). Gere novamente os documentos para a aplicar.`); setRosterReview(null); setPreview(null); }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível guardar a ordem.");
+    } finally {
+      if (!controller.signal.aborted) { setRosterBusy(false); request.current = null; }
+    }
   }
 
   async function openDocument(document: (typeof turmaDocuments)[number]) {
@@ -85,8 +134,24 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
           <DialogHeader className="pr-8"><DialogTitle>Documentos · {selected?.name}</DialogTitle><DialogDescription>Pesquise e selecione um documento para pré-visualizar e imprimir. Os documentos usam os alunos ativos da turma.</DialogDescription></DialogHeader>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="search" className="pl-9" value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Pesquisar documento" aria-label="Pesquisar documento" /></div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+            <section className="grid gap-3 rounded-xl border bg-muted/20 p-4" aria-label="Ordem dos alunos nos documentos">
+              <div><h3 className="text-sm font-semibold">Ordenar alunos por PDF</h3><p className="mt-1 text-xs text-muted-foreground">Carregue um PDF com texto selecionável e os nomes completos de todos os alunos ativos, um por linha. Confira a ordem antes de guardar. PDFs digitalizados não são suportados.</p></div>
+              <input ref={pdfInput} className="sr-only" type="file" accept=".pdf,application/pdf" aria-label="Selecionar PDF com a lista de alunos" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadRoster(file); }} />
+              <Button type="button" variant="outline" className="w-fit" disabled={rosterBusy || loading !== null} onClick={() => pdfInput.current?.click()}><Upload /> {rosterBusy ? "A processar…" : "Carregar lista em PDF"}</Button>
+              {rosterStatus && <p role="status" className="text-sm text-primary">{rosterStatus}</p>}
+              {rosterReview && <div className="grid gap-3">
+                <p className="text-sm font-medium">Ordem identificada ({rosterReview.matched.length} aluno(s))</p>
+                <ol className="max-h-48 list-decimal space-y-1 overflow-y-auto rounded-lg border bg-background py-3 pl-10 pr-3 text-sm">{rosterReview.matched.map((student) => <li key={student.id}>{student.name}</li>)}</ol>
+                {rosterReview.ignored.length > 0 && <p className="text-sm text-muted-foreground">Alunos inativos encontrados no PDF (não incluídos nos documentos): {rosterReview.ignored.map((student) => student.name).join(", ")}.</p>}
+                {rosterReview.missing.length > 0 && <p className="text-sm text-destructive">Não encontrados: {rosterReview.missing.map((student) => student.name).join(", ")}.</p>}
+                {rosterReview.conflicts.length > 0 && <p className="text-sm text-destructive">Linhas repetidas ou ambíguas: {rosterReview.conflicts.join("; ")}.</p>}
+                {rosterReview.unknown.length > 0 && <p className="text-sm text-destructive">Linhas numeradas sem correspondência: {rosterReview.unknown.join("; ")}.</p>}
+                {(rosterReview.missing.length > 0 || rosterReview.conflicts.length > 0 || rosterReview.unknown.length > 0) && <p className="text-xs text-muted-foreground">Corrija a lista e volte a carregá-la. A ordem anterior não foi alterada.</p>}
+                <Button type="button" className="w-fit" disabled={rosterBusy || !rosterReview.matched.length || !!(rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length)} onClick={() => void saveRoster()}>Confirmar e guardar ordem</Button>
+              </div>}
+            </section>
             <div className="grid gap-2" aria-label="Documentos disponíveis">
-              {matchingDocuments.map((document) => <button key={document.id} type="button" onClick={() => void openDocument(document)} disabled={loading !== null} className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
+              {matchingDocuments.map((document) => <button key={document.id} type="button" onClick={() => void openDocument(document)} disabled={loading !== null || rosterBusy} className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileText className="size-5" /></span>
                 <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm font-semibold">{document.title}</span><span className="text-xs text-muted-foreground">{document.description}</span></span>
                 <span className="text-xs text-muted-foreground">{loading === document.id ? "A gerar…" : "PDF"}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
