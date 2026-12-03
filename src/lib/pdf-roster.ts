@@ -5,6 +5,7 @@ function normalize(text: string) {
 }
 
 export function matchPdfRoster(lines: string[], students: Student[], inactiveStudents: Student[] = []) {
+  const hasStatusColumn = lines.some((line) => /(?:^|\s)estado(?:\s|$)/i.test(normalize(line)));
   const keys = [
     ...students.map((student) => ({ ...student, active: true, key: normalize(student.name) })),
     ...inactiveStudents.map((student) => ({ ...student, active: false, key: normalize(student.name) })),
@@ -16,6 +17,7 @@ export function matchPdfRoster(lines: string[], students: Student[], inactiveStu
   const unknown: string[] = [];
   for (const line of lines) {
     const text = ` ${normalize(line)} `;
+    const statusIsEnrolled = /\bmatriculado\b/.test(text) && !/\bnao\s+matriculado\b/.test(text);
     const matches = keys.filter((student) => student.key && text.includes(` ${student.key} `));
     if (matches.length > 1) {
       conflicts.push(line);
@@ -26,7 +28,7 @@ export function matchPdfRoster(lines: string[], students: Student[], inactiveStu
       if (seen.has(student.id)) conflicts.push(line);
       else {
         seen.add(student.id);
-        (student.active ? matched : ignored).push({ id: student.id, name: student.name });
+        (student.active && !(hasStatusColumn && !statusIsEnrolled) ? matched : ignored).push({ id: student.id, name: student.name });
       }
     } else if (/^\s*\d{1,4}\s*[.)\-]?\s+\p{L}/u.test(line)) {
       unknown.push(line);

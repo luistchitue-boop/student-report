@@ -10,7 +10,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autenticado." }, { status: 401 });
   const context = await getSchoolContext(session.user.id);
-  if (!context || (context.role !== "ADMIN" && context.role !== "DIRECCAO")) return Response.json({ error: "Sem permissão para ordenar alunos." }, { status: 403 });
+  if (!context || context.role !== "ADMIN") return Response.json({ error: "Apenas administradores podem ordenar alunos." }, { status: 403 });
   const { id } = await params;
   const turma = await prisma.turma.findFirst({ where: { id, schoolId: context.schoolId }, select: { students: { select: { id: true, name: true, active: true }, orderBy: { name: "asc" } } } });
   if (!turma) return Response.json({ error: "Turma não encontrada." }, { status: 404 });

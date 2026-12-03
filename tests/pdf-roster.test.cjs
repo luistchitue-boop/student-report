@@ -46,6 +46,27 @@ test("inactive students in a numbered table are reported but omitted from docume
   assert.deepEqual(result.conflicts, []);
 });
 
+test("students whose ESTADO is not MATRICULADO are ignored and do not count as missing", () => {
+  const result = matchPdfRoster([
+    "Nº NOME DATA DE NASCIMENTO ESTADO",
+    "1 ANA MARIA 01/01/2010 MATRICULADO",
+    "2 BRUNO COSTA 01/01/2010 TRANSFERIDO",
+    "3 ZELIA DIAS 01/01/2010 DESISTENTE",
+  ], students);
+  assert.deepEqual(result.matched.map((student) => student.id), ["a"]);
+  assert.deepEqual(result.ignored.map((student) => student.id), ["b", "c"]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.conflicts, []);
+  assert.deepEqual(result.unknown, []);
+});
+
+test("a non-MATRICULADO status does not suppress names in PDFs without an ESTADO column", () => {
+  const result = matchPdfRoster(["1. Ana Maria transferido"], students);
+  assert.deepEqual(result.matched.map((student) => student.id), ["a"]);
+  assert.deepEqual(result.missing.map((student) => student.id), ["b", "c"]);
+  assert.deepEqual(result.ignored, []);
+});
+
 test("ambiguous active and inactive names are not silently ignored", () => {
   const result = matchPdfRoster(["1 Ana Maria"], [students[0]], [{ id: "other", name: "Ana Maria" }]);
   assert.equal(result.conflicts.length, 1);

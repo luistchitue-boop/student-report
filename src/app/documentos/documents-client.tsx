@@ -16,7 +16,7 @@ function normalized(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
 }
 
-export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
+export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]; canSetRosterOrder: boolean }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Turma | null>(null);
   const [turmaQuery, setTurmaQuery] = useState("");
@@ -49,7 +49,7 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
   }
 
   async function uploadRoster(file?: File) {
-    if (!selected || !file) return;
+    if (!canSetRosterOrder || !selected || !file) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -72,7 +72,7 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
   }
 
   async function saveRoster() {
-    if (!selected || !rosterReview || rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length) return;
+    if (!canSetRosterOrder || !selected || !rosterReview || rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length) return;
     const controller = new AbortController();
     request.current = controller;
     setRosterBusy(true);
@@ -136,7 +136,7 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
           <DialogHeader className="pr-8"><DialogTitle>Documentos · {selected?.name}</DialogTitle><DialogDescription>Pesquise e selecione um documento para pré-visualizar e imprimir. Os documentos usam os alunos ativos da turma.</DialogDescription></DialogHeader>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="search" className="pl-9" value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Pesquisar documento" aria-label="Pesquisar documento" /></div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-            <section className="grid gap-3 rounded-xl border bg-muted/20 p-4" aria-label="Ordem dos alunos nos documentos">
+            {canSetRosterOrder && <section className="grid gap-3 rounded-xl border bg-muted/20 p-4" aria-label="Ordem dos alunos nos documentos">
               <div><h3 className="text-sm font-semibold">Ordenar alunos por PDF</h3><p className="mt-1 text-xs text-muted-foreground">Carregue um PDF com texto selecionável e os nomes completos de todos os alunos ativos, um por linha. Confira a ordem antes de guardar. PDFs digitalizados não são suportados.</p></div>
               <input ref={pdfInput} className="sr-only" type="file" accept=".pdf,application/pdf" aria-label="Selecionar PDF com a lista de alunos" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void uploadRoster(file); }} />
               <Button type="button" variant="outline" className="w-fit" disabled={rosterBusy || loading !== null} onClick={() => pdfInput.current?.click()}><Upload /> {rosterBusy ? "A processar…" : "Carregar lista em PDF"}</Button>
@@ -144,14 +144,14 @@ export function DocumentsClient({ turmas }: { turmas: Turma[] }) {
               {rosterReview && <div className="grid gap-3">
                 <p className="text-sm font-medium">Ordem identificada ({rosterReview.matched.length} aluno(s))</p>
                 <ol className="max-h-48 list-decimal space-y-1 overflow-y-auto rounded-lg border bg-background py-3 pl-10 pr-3 text-sm">{rosterReview.matched.map((student) => <li key={student.id}>{student.name}</li>)}</ol>
-                {rosterReview.ignored.length > 0 && <p className="text-sm text-muted-foreground">Alunos inativos encontrados no PDF (não incluídos nos documentos): {rosterReview.ignored.map((student) => student.name).join(", ")}.</p>}
+                {rosterReview.ignored.length > 0 && <p className="text-sm text-muted-foreground">Ignorados na ordem por não estarem matriculados no PDF ou estarem inativos: {rosterReview.ignored.map((student) => student.name).join(", ")}.</p>}
                 {rosterReview.missing.length > 0 && <p className="text-sm text-destructive">Não encontrados: {rosterReview.missing.map((student) => student.name).join(", ")}.</p>}
                 {rosterReview.conflicts.length > 0 && <p className="text-sm text-destructive">Linhas repetidas ou ambíguas: {rosterReview.conflicts.join("; ")}.</p>}
                 {rosterReview.unknown.length > 0 && <p className="text-sm text-destructive">Linhas numeradas sem correspondência: {rosterReview.unknown.join("; ")}.</p>}
                 {(rosterReview.missing.length > 0 || rosterReview.conflicts.length > 0 || rosterReview.unknown.length > 0) && <p className="text-xs text-muted-foreground">Corrija a lista e volte a carregá-la. A ordem anterior não foi alterada.</p>}
-                <Button type="button" className="w-fit" disabled={rosterBusy || !rosterReview.matched.length || !!(rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length)} onClick={() => void saveRoster()}>Confirmar e guardar ordem</Button>
+                <Button type="button" className="w-fit" disabled={rosterBusy || !!(rosterReview.missing.length || rosterReview.conflicts.length || rosterReview.unknown.length)} onClick={() => void saveRoster()}>Confirmar e guardar ordem</Button>
               </div>}
-            </section>
+            </section>}
             <div className="grid gap-2" aria-label="Documentos disponíveis">
               {matchingDocuments.map((document) => <button key={document.id} type="button" onClick={() => void openDocument(document)} disabled={loading !== null || rosterBusy} className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileText className="size-5" /></span>
