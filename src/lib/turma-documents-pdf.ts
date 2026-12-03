@@ -8,7 +8,6 @@ import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type School = { id: string; name: string; logoUrl: string | null; website: string | null };
 type Turma = { name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass: boolean; students: Array<{ name: string }> };
-
 async function loadLogo(school: School) {
   try {
     let bytes: Buffer;
@@ -36,7 +35,8 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
       return target ? QRCode.toDataURL(target, { errorCorrectionLevel: "M", margin: 4, width: 256 }).catch(() => null) : null;
     })(),
   ]);
-  const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
+  const landscape = type === "avaliacoes-faltas" || type === "faltas-mensal" || type === "faltas-totais";
+  const pdf = new jsPDF({ unit: "mm", format: landscape ? "a3" : "a4", orientation: landscape ? "landscape" : "portrait", compress: true });
   const title = turmaDocuments.find((document) => document.id === type)!.title;
   const ink = [48, 69, 92] as const;
   const blue = [239, 247, 252] as const;
@@ -44,15 +44,19 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
   const red = [225, 165, 165] as const;
   const yellow = [233, 209, 147] as const;
   const margin = 12;
-  const tableWidth = 186;
+  const pageWidth = landscape ? 420 : 210;
+  const pageHeight = landscape ? 297 : 297;
+  const tableWidth = pageWidth - margin * 2;
   const rowHeight = 5.6;
   const perPage = 33;
-  const rosterPages = Math.max(1, Math.ceil(turma.students.length / perPage));
-  const pages = rosterPages + (type === "presenca-provas" ? 1 : 0);
+  const isSupplementary = !["presenca-provas", "lista-alunos", "folha-presenca"].includes(type);
+  const isStandaloneOccurrences = type === "registo-ocorrencias";
+  const rosterPages = isStandaloneOccurrences ? 0 : Math.max(1, Math.ceil(turma.students.length / perPage));
+  const pages = isStandaloneOccurrences ? 1 : rosterPages + (type === "presenca-provas" ? 1 : 0);
   const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
-  const match = turma.name.trim().match(/^(\d+)\s*(\p{L}+)$/u);
+  const match = turma.name.trim().match(/^(\d+)\s*(?:[.ºª°]\s*)*(.*)$/u);
   const className = match ? `${match[1]}.ª` : "________________";
-  const turmaName = match ? match[2] : turma.name;
+  const turmaName = match?.[2]?.trim().replace(/^turma\s*/i, "") || turma.name;
 
   function line(text: string, x: number, y: number, width: number) {
     pdf.setTextColor(...ink);
@@ -69,20 +73,20 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     return result;
   }
 
-  function header(page: number, occurrences = false) {
+  function header(page: number, occurrences = false, details?: string) {
     pdf.setFillColor(...blue);
-    pdf.rect(0, 0, 210, 297, "F");
+    pdf.rect(0, 0, pageWidth, pageHeight, "F");
     pdf.setFillColor(...yellow);
     for (let row = 0; row < 5; row += 1) {
       for (let col = 0; col < 12; col += 1) {
-        pdf.circle(175 + col * 2.4, 33 + row * 2.4, 0.14 + ((row * 3 + col * 5) % 4) * 0.07, "F");
+        pdf.circle(pageWidth - 35 + col * 2.4, 33 + row * 2.4, 0.14 + ((row * 3 + col * 5) % 4) * 0.07, "F");
       }
     }
     if (logo) pdf.addImage(logo, "PNG", margin, 9, 15, 15, "school-logo", "FAST");
-    if (qr) pdf.addImage(qr, "PNG", 182, 7, 16, 16, "school-qr", "FAST");
+    if (qr) pdf.addImage(qr, "PNG", pageWidth - 28, 7, 16, 16, "school-qr", "FAST");
     pdf.setFont("helvetica", "bold");
     pdf.setTextColor(...ink);
-    pdf.text(fitText(school.name, logo ? 145 : 160, 12, 8), logo ? 30 : margin, 14);
+    pdf.text(fitText(school.name, pageWidth - (logo ? 75 : 55), 12, 8), logo ? 30 : margin, 14);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.text("DOCUMENTOS DA TURMA", logo ? 30 : margin, 20);
@@ -90,7 +94,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     pdf.rect(margin, 26, tableWidth, 0.9, "F");
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(occurrences ? 14 : type === "presenca-provas" ? 12 : 14);
-    pdf.text(occurrences ? "REGISTO DE OCORRÊNCIAS" : title.toLocaleUpperCase(), 105, 34, { align: "center", maxWidth: 180 });
+    pdf.text(occurrences ? "REGISTO DE OCORRÊNCIAS" : title.toLocaleUpperCase(), pageWidth / 2, 34, { align: "center", maxWidth: pageWidth - 30 });
     if (!occurrences) {
       line(`Ano lectivo: ${startYear}/${startYear + 1}     Trimestre: __________`, margin, 42, 110);
       line(`Classe: ${className}     Turma: ${turmaName}`, margin, 48, 100);
@@ -104,16 +108,18 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
         line(`${educationLabel}: ${options.map((option) => `[   ] ${option}`).join("     ")}`, margin, 64, tableWidth);
       } else if (type === "folha-presenca") {
         line("Assinale a presença de cada aluno(a) nas datas indicadas.", margin, 64, tableWidth);
+      } else if (details) {
+        line(details, margin, 64, tableWidth);
       } else {
         line(`Alunos ativos: ${turma.students.length}`, margin, 64, tableWidth);
       }
     }
     pdf.setFillColor(...red);
-    pdf.rect(margin, 286, tableWidth, 0.7, "F");
+    pdf.rect(margin, pageHeight - 11, tableWidth, 0.7, "F");
     pdf.setFontSize(7);
     pdf.setTextColor(...ink);
-    pdf.text(`${school.name} · Turma ${turma.name}`, margin, 291, { maxWidth: 145 });
-    pdf.text(`Página ${page} / ${pages}`, 198, 291, { align: "right" });
+    pdf.text(`${school.name} · Turma ${turma.name}`, margin, pageHeight - 6, { maxWidth: tableWidth - 45 });
+    pdf.text(`Página ${page} / ${pages}`, pageWidth - margin, pageHeight - 6, { align: "right" });
   }
 
   function cell(x: number, y: number, width: number, height: number, fill = false) {
@@ -129,6 +135,104 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(size);
     pdf.text(text, x + width / 2, y, { align: "center", maxWidth: width - 2 });
+  }
+
+  if (isSupplementary && !isStandaloneOccurrences) {
+    const templateColumns: Array<{ label: string; width: number }> = [];
+    let details = "";
+
+    if (type === "presenca-entrega-provas") {
+      details = "Data: ____ / ____ / ______     Reunião: __________________________________";
+      templateColumns.push(
+        { label: "N.º", width: 9 }, { label: "Nome do(a) aluno(a)", width: 42 },
+        { label: "Assinatura do(a) encarregado(a)", width: 31 }, { label: "Data", width: 20 },
+        { label: "Levou as provas (Sim / Não)", width: 29 }, { label: "Observações", width: 27 },
+      );
+    } else if (type === "presenca-informacoes-gerais") {
+      details = "Data: ____ / ____ / ______     Reunião: __________________________________";
+      templateColumns.push(
+        { label: "N.º", width: 9 }, { label: "Nome do(a) aluno(a)", width: 75 },
+        { label: "Assinatura do(a) encarregado(a)", width: 69 }, { label: "Observações", width: 25 },
+      );
+    } else if (type === "presenca-visita-estudo") {
+      details = "Data: ____ / ____ / ______     Objecto: Visita de estudo (__________________)";
+      templateColumns.push({ label: "N.º", width: 10 }, { label: "Nome", width: 130 }, { label: "Assinatura", width: 46 });
+    } else if (type === "objectos-confiscados") {
+      details = "1.ª vez: entregar ao EdE na 6.ª-feira ou na 2.ª-feira seguinte · 2.ª vez: no fim do trimestre · 3.ª vez: no fim do ano";
+      templateColumns.push({ label: "N.º", width: 9 }, { label: "Nome", width: 39 });
+      for (let occurrence = 1; occurrence <= 3; occurrence += 1) {
+        templateColumns.push({ label: `Data ${occurrence}`, width: 18 }, { label: `Assinatura EdE ${occurrence}`, width: 40 });
+      }
+    } else if (type === "avaliacoes-faltas") {
+      details = "Aulas: registe a data em cada coluna · RT: tarefas · PA: prova de avaliação · TP: trabalhos práticos · OE: outras avaliações · F: faltas";
+      templateColumns.push({ label: "N.º", width: 10 }, { label: "Nome", width: 55 });
+      const lessonWidth = (tableWidth - 65) / 45;
+      for (let lesson = 1; lesson <= 9; lesson += 1) {
+        for (const mark of ["RT", "PA", "TP", "OE", "F"]) templateColumns.push({ label: `${lesson}-${mark}`, width: lessonWidth });
+      }
+    } else if (type === "faltas-mensal") {
+      details = "Mês: ____________________     F: faltas     J: justificadas     N: não justificadas";
+      templateColumns.push({ label: "N.º", width: 10 }, { label: "Nome", width: 52 });
+      const markWidth = (tableWidth - 62) / 45;
+      for (let week = 1; week <= 6; week += 1) {
+        for (const mark of ["1", "2", "3", "4", "F", "J", "N"]) templateColumns.push({ label: `${week}-${mark}`, width: markWidth });
+      }
+      for (const mark of ["F", "J", "N"]) templateColumns.push({ label: `M-${mark}`, width: markWidth });
+    } else if (type === "faltas-totais") {
+      details = "Disciplina: ____________________     F: faltas     N: não justificadas     J: justificadas";
+      templateColumns.push({ label: "N.º", width: 10 }, { label: "Nome", width: 55 });
+      const subjectWidth = (tableWidth - 65) / 24;
+      for (let subject = 1; subject <= 6; subject += 1) {
+        for (const period of ["1.º TRI", "2.º TRI", "3.º TRI", "TOTAL"]) {
+          templateColumns.push({ label: `${subject}-${period}`, width: subjectWidth });
+        }
+      }
+    }
+
+    const totalWidth = templateColumns.reduce((total, column) => total + column.width, 0);
+    const scale = tableWidth / totalWidth;
+    const columns = templateColumns.map((column) => ({ ...column, width: column.width * scale }));
+    const rowHeight = landscape ? 5.2 : 5.6;
+    const rowsPerPage = 33;
+    const templatePages = Math.max(1, Math.ceil(turma.students.length / rowsPerPage));
+    const headerY = 72;
+    const headerHeight = type === "avaliacoes-faltas" || type === "faltas-mensal" || type === "faltas-totais" ? 13 : 11;
+
+    for (let page = 0; page < templatePages; page += 1) {
+      if (page) pdf.addPage();
+      header(page + 1, false, details);
+      let x = margin;
+      for (const column of columns) {
+        cell(x, headerY, column.width, headerHeight, true);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(column.width < 8 ? 4.5 : column.width < 14 ? 5.5 : 6.5);
+        const labelLines = pdf.splitTextToSize(column.label, Math.max(2, column.width - 1));
+        pdf.text(labelLines.slice(0, 2), x + column.width / 2, headerY + (labelLines.length > 1 ? 5 : headerHeight / 2 + 1), { align: "center", maxWidth: column.width - 0.5 });
+        x += column.width;
+      }
+
+      for (let row = 0; row < rowsPerPage; row += 1) {
+        const y = headerY + headerHeight + row * rowHeight;
+        x = margin;
+        for (const column of columns) {
+          cell(x, y, column.width, rowHeight);
+          x += column.width;
+        }
+        const student = turma.students[page * rowsPerPage + row];
+        if (student) {
+          pdf.setFont("helvetica", "normal");
+          pdf.setTextColor(...ink);
+          pdf.setFontSize(7);
+          pdf.text(String(page * rowsPerPage + row + 1), margin + columns[0].width / 2, y + rowHeight * 0.72, { align: "center" });
+          const nameColumn = columns[1];
+          pdf.setFontSize(7);
+          let name = student.name;
+          while (name.length > 1 && pdf.getTextWidth(name) > nameColumn.width - 3) name = `${name.slice(0, -2).trimEnd()}…`;
+          pdf.text(name, margin + columns[0].width + 1.5, y + rowHeight * 0.72);
+        }
+      }
+    }
+    return pdf.output("arraybuffer");
   }
 
   for (let page = 0; page < rosterPages; page += 1) {
@@ -186,9 +290,13 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
       }
     }
   }
-  if (type === "presenca-provas") {
-    pdf.addPage();
-    header(pages, true);
+  if (type === "presenca-provas" || isStandaloneOccurrences) {
+    if (type === "presenca-provas") {
+      pdf.addPage();
+      header(pages, true);
+    } else {
+      header(1, true);
+    }
 
     function occurrenceSection(top: number, secondCall: boolean) {
       const height = 116;

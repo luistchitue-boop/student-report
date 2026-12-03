@@ -55,3 +55,34 @@ test("other turma documents paginate after 33 roster entries", async () => {
     assert.equal((await PDFDocument.load(bytes)).getPageCount(), 2);
   }
 });
+
+test("school map templates are generated with dynamic turma data and expected fields", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const templates = [
+    ["presenca-entrega-provas", ["Assinatura", "Levou as provas", "Observações"]],
+    ["presenca-informacoes-gerais", ["Assinatura", "Observações"]],
+    ["presenca-visita-estudo", ["Objecto", "Visita de estudo", "Assinatura"]],
+    ["objectos-confiscados", ["1.ª vez", "2.ª vez", "3.ª vez", "Assinatura EdE"]],
+    ["avaliacoes-faltas", ["AULAS", "RT", "PA", "TP", "OE", "F"]],
+    ["faltas-mensal", ["Mês", "F", "J", "N"]],
+    ["faltas-totais", ["Disciplina", "1.º TRI", "2.º TRI", "3.º TRI", "TOTAL"]],
+    ["registo-ocorrencias", ["REGISTO DE OCORRÊNCIAS", "1.ª Chamada", "2.ª Chamada", "Vigilância assumida"]],
+  ];
+
+  for (const [type, expectedText] of templates) {
+    const bytes = await generateTurmaDocumentPdf(school, { ...makeTurma(34), name: "7.ª Turma D" }, type);
+    const document = await PDFDocument.load(bytes);
+    assert.equal(document.getPageCount(), type === "registo-ocorrencias" ? 1 : 2, `${type} page count`);
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+    if (type !== "registo-ocorrencias") {
+      assert.ok(text.includes("Classe: 7.ª"), `${type} should use the current class`);
+      assert.ok(text.includes("Turma: D"), `${type} should use the current turma`);
+      assert.ok(!text.includes("Adail") && !text.includes("4ª"), `${type} should not include template placeholder data`);
+    }
+    for (const expected of expectedText) assert.ok(text.toLocaleUpperCase().includes(expected.toLocaleUpperCase()), `${type} missing ${expected}`);
+    await task.destroy();
+  }
+});
