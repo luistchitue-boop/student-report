@@ -46,7 +46,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
   const margin = 12;
   const tableWidth = 186;
   const rowHeight = 5.6;
-  const perPage = 30;
+  const perPage = 33;
   const rosterPages = Math.max(1, Math.ceil(turma.students.length / perPage));
   const pages = rosterPages + (type === "presenca-provas" ? 1 : 0);
   const startYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;

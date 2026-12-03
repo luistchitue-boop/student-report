@@ -36,9 +36,9 @@ const makeTurma = (count) => ({ name: "6A", educationType: "ENSINO_GERAL", isExa
 
 test("exam attendance includes one occurrence page after all roster pages", async () => {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  for (const count of [0, 30, 31, 65]) {
+  for (const count of [0, 33, 34, 65]) {
     const bytes = await generateTurmaDocumentPdf(school, makeTurma(count), "presenca-provas", new Date("2026-12-01T12:00:00Z"));
-    const expectedRosterPages = Math.max(1, Math.ceil(count / 30));
+    const expectedRosterPages = Math.max(1, Math.ceil(count / 33));
     assert.equal((await PDFDocument.load(bytes)).getPageCount(), expectedRosterPages + 1);
     const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
     const pdf = await task.promise;
@@ -49,9 +49,9 @@ test("exam attendance includes one occurrence page after all roster pages", asyn
   }
 });
 
-test("other turma documents retain their original page count", async () => {
+test("other turma documents paginate after 33 roster entries", async () => {
   for (const type of ["lista-alunos", "folha-presenca"]) {
-    const bytes = await generateTurmaDocumentPdf(school, makeTurma(31), type);
+    const bytes = await generateTurmaDocumentPdf(school, makeTurma(34), type);
     assert.equal((await PDFDocument.load(bytes)).getPageCount(), 2);
   }
 });
