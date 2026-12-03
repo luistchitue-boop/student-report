@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const { id: turmaId, studentId } = await params;
-    const student = await prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } }, select: { id: true } });
+    const student = await prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } });
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });
 
     const formData = await request.formData();

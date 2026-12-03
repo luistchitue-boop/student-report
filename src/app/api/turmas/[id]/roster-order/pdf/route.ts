@@ -12,7 +12,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const context = await getSchoolContext(session.user.id);
   if (!context || context.role !== "ADMIN") return Response.json({ error: "Apenas administradores podem ordenar alunos." }, { status: 403 });
   const { id } = await params;
-  const turma = await prisma.turma.findFirst({ where: { id, schoolId: context.schoolId }, select: { students: { select: { id: true, name: true, active: true }, orderBy: { name: "asc" } } } });
+  const turma = await prisma.turma.findFirst({ where: { id, schoolId: context.schoolId, academicYear: context.academicYear }, select: { students: { select: { id: true, name: true, active: true }, orderBy: { name: "asc" } } } });
   if (!turma) return Response.json({ error: "Turma não encontrada." }, { status: 404 });
   if (!turma.students.some((student) => student.active)) return Response.json({ error: "A turma não tem alunos ativos." }, { status: 400 });
   try {

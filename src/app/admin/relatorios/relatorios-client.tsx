@@ -28,8 +28,8 @@ type MonthlyDeliverySummary = { id: string; sentEmailCount: number; deliveredCou
 type FailedDelivery = { id: string; studentName: string; recipientName?: string | null; recipientEmail: string; error?: string | null; attemptedAt: string };
 type Completeness = { turmaId: string; turmaName: string; subjectCount: number; missingSubjects: string[]; activeStudentCount: number; missingBehaviorStudents: Array<{ id: string; name: string }>; complete: boolean };
 
-export function RelatoriosClient({ turmas, canSend }: { turmas: Turma[]; canSend: boolean }) {
-  const reportPeriods = getReportPeriods(new Date().getFullYear());
+export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Turma[]; canSend: boolean; academicYear: string }) {
+  const reportPeriods = getReportPeriods(Number(academicYear.slice(0, 4)));
   const currentPeriod = reportPeriods.find((period) => isDateInPeriod(new Date(), period));
   const [selectedPeriod, setSelectedPeriod] = useState(currentPeriod?.key ?? "");
   const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
@@ -278,7 +278,7 @@ export function RelatoriosClient({ turmas, canSend }: { turmas: Turma[]; canSend
 
   return (
     <section className="space-y-6">
-      {canSend && <DeliveryOverview />}
+      {canSend && <DeliveryOverview academicYear={academicYear} />}
 
       <Card className="shadow-sm">
         <CardHeader className="border-b bg-muted/20">

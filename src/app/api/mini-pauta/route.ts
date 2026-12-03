@@ -26,13 +26,13 @@ function parseGradeClassification(assessmentType: unknown, trimester: unknown, e
   return { assessmentType: normalizedType as GradeAssessmentType, trimester: normalizedTrimester as Trimester };
 }
 
-async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, userRole?: string) {
+async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string) {
   const isAdmin = userRole === "ADMIN";
 
   return prisma.turma.findFirst({
     where: isAdmin
-      ? { id: turmaId, schoolId }
-      : { id: turmaId, schoolId, teacherAssignments: { some: { teacher: { userId } } } },
+      ? { id: turmaId, schoolId, academicYear }
+      : { id: turmaId, schoolId, ...(academicYear ? { academicYear } : {}), teacherAssignments: { some: { teacher: { userId } } } },
     include: {
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, age: true } },
@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
   const trimester = searchParams.get("trimester");
   if (!turmaId || !subject) return NextResponse.json({ error: "Turma e disciplina são obrigatórias." }, { status: 400 });
 
-  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.role);
+  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
   const classification = parseGradeClassification(assessmentType, trimester, turma.educationType);
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     const grades = Array.isArray(body.grades) ? body.grades : [];
     if (!turmaId || !subject) return NextResponse.json({ error: "Turma e disciplina são obrigatórias." }, { status: 400 });
 
-    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.role);
+    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
     if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
     const classification = parseGradeClassification(body.assessmentType, body.trimester, turma.educationType);
     if (!classification) return NextResponse.json({ error: "O tipo de nota não corresponde ao ensino da turma ou falta selecionar o trimestre." }, { status: 400 });

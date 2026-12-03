@@ -15,8 +15,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ abs
   const isAdmin = schoolContext.role === "ADMIN";
   const absence = await prisma.absence.findFirst({
     where: isAdmin
-      ? { id: absenceId, student: { turma: { schoolId: schoolContext.schoolId } } }
-      : { id: absenceId, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+      ? { id: absenceId, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+      : { id: absenceId, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
     select: { attachmentUrl: true, attachmentName: true, attachmentContentType: true },
   });
 

@@ -112,7 +112,7 @@ export default async function ActivityLogsPage({
   const pageItems = getPaginationItems(currentPage, totalPages);
 
   const turmas = await prisma.turma.findMany({
-    where: { schoolId: schoolContext.schoolId },
+    where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027" },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
@@ -148,7 +148,7 @@ export default async function ActivityLogsPage({
 
   const turmaNames = Object.fromEntries(
     (await prisma.turma.findMany({
-      where: { id: { in: [...turmaIds] }, schoolId: schoolContext.schoolId },
+      where: { id: { in: [...turmaIds] }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027" },
       select: { id: true, name: true },
     })).map((turma) => [turma.id, turma.name])
   );

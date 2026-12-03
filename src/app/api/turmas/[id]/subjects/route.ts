@@ -23,8 +23,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 
   const turma = await prisma.turma.findFirst({
     where: isAdmin
-      ? { id, schoolId: schoolContext.schoolId }
-      : { id, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+      ? { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+      : { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
     select: { subjects: { orderBy: { name: "asc" }, select: { name: true } } },
   });
 
@@ -55,7 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "O nome da disciplina é obrigatório." }, { status: 400 });
   }
 
-  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId }, select: { id: true } });
+  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
 
   if (!turma) {
     return NextResponse.json({ error: "Turma not found" }, { status: 404 });
@@ -92,7 +92,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const body = await request.json();
   const oldName = normalizeSubjectName(body.oldName);
   const newName = normalizeSubjectName(body.newName);
-  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId }, select: { id: true } });
+  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
 
 
@@ -131,7 +131,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   const { id } = await params;
   const body = await request.json();
   const name = normalizeSubjectName(body.name);
-  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId }, select: { id: true } });
+  const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
 
 

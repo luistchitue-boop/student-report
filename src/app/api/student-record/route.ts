@@ -53,10 +53,10 @@ export async function GET(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
     const student = await prisma.student.findFirst({
       where: isAdmin
-        ? { id: studentId, turma: { schoolId: schoolContext.schoolId } }
+        ? { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }
         : {
             id: studentId,
-            turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+            turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
           },
       select: { id: true, turma: { select: { gradeScale: true } } },
     });
@@ -142,10 +142,10 @@ export async function POST(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
     const student = await prisma.student.findFirst({
       where: isAdmin
-        ? { id: studentId, turma: { schoolId: schoolContext.schoolId } }
+        ? { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }
         : {
             id: studentId,
-            turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+            turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
           },
       select: { turma: { select: { id: true, gradeScale: true, subjects: { select: { name: true } } } } },
     });
@@ -301,8 +301,8 @@ export async function PATCH(request: NextRequest) {
       if (!Number.isFinite(value) || value < 0) return NextResponse.json({ error: "Grade must be valid" }, { status: 400 });
       const grade = await prisma.grade.findFirst({
         where: isAdmin
-          ? { id, student: { turma: { schoolId: schoolContext.schoolId } } }
-          : { id, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+          ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+          : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
         include: { student: { include: { turma: { select: { id: true, gradeScale: true, subjects: { select: { name: true } } } } } } },
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
@@ -332,8 +332,8 @@ export async function PATCH(request: NextRequest) {
 
       const absence = await prisma.absence.findFirst({
         where: isAdmin
-          ? { id, student: { turma: { schoolId: schoolContext.schoolId } } }
-          : { id, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+          ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+          : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
         include: { student: { select: { turmaId: true } } },
       });
     if (!absence) return NextResponse.json({ error: "Absence not found" }, { status: 404 });
@@ -389,8 +389,8 @@ export async function DELETE(request: NextRequest) {
     if (type === "grade") {
       const grade = await prisma.grade.findFirst({
         where: isAdmin
-          ? { id, student: { turma: { schoolId: schoolContext.schoolId } } }
-          : { id, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+          ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+          : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
         include: { student: { select: { turmaId: true } } },
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
@@ -412,8 +412,8 @@ export async function DELETE(request: NextRequest) {
     } else {
       const absence = await prisma.absence.findFirst({
         where: isAdmin
-          ? { id, student: { turma: { schoolId: schoolContext.schoolId } } }
-          : { id, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+          ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+          : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
         include: { student: { select: { turmaId: true } } },
       });
       if (!absence) return NextResponse.json({ error: "Absence not found" }, { status: 404 });

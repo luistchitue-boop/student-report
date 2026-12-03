@@ -49,8 +49,8 @@ export async function POST(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
     const absences = await prisma.absence.findMany({
       where: isAdmin
-        ? { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId } } }
-        : { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+        ? { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+        : { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
       select: { id: true, dia: true, student: { select: { turmaId: true } } },
     });
 

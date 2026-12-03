@@ -69,9 +69,9 @@ function getShortStudentName(name: string) {
   return `${parts[0]} ${parts[parts.length - 1]}`;
 }
 
-export function StudentRecordClient({ turma, student, school, nextStudent, initialWeek, canEdit, canRenameStudent, canAddParent }: { turma: { id: string; name: string; schedule: string; students: number; gradeScale: number; subjects: string[] }; student: { id: string; name: string; age: number; attendance: string; avatarUrl?: string | null; parents: Array<{ id: string; name: string; phone: string; email: string }> }; school: { id: string; name: string; logoUrl: string | null; address: string | null; website: string | null; reportEmailTemplate: string | null }; nextStudent: { id: string; name: string } | null; initialWeek: string; canEdit: boolean; canRenameStudent: boolean; canAddParent: boolean }) {
+export function StudentRecordClient({ turma, student, school, academicYear, nextStudent, initialWeek, canEdit, canRenameStudent, canAddParent }: { turma: { id: string; name: string; schedule: string; students: number; gradeScale: number; subjects: string[] }; student: { id: string; name: string; age: number; attendance: string; avatarUrl?: string | null; parents: Array<{ id: string; name: string; phone: string; email: string }> }; school: { id: string; name: string; logoUrl: string | null; address: string | null; website: string | null; reportEmailTemplate: string | null }; academicYear: string; nextStudent: { id: string; name: string } | null; initialWeek: string; canEdit: boolean; canRenameStudent: boolean; canAddParent: boolean }) {
   const router = useRouter();
-  const weeklyPeriods = getWeeklyCoordinationPeriods(new Date().getFullYear());
+  const weeklyPeriods = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4)));
   const initialReportPeriod = weeklyPeriods.find((period) => period.key === initialWeek);
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

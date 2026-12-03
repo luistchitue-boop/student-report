@@ -20,7 +20,7 @@ export default async function ClosedPeriodsPage() {
       <main className="main-content admin-page-content">
         <PageHeaderCard badge="Administração" title="Fecho de períodos" description="Gira os períodos semanais e os fechos mensais por turma." icon={CalendarDays} />
         <AdminRouteNav current="closed-periods" />
-        <ClosedPeriodsManager />
+        <ClosedPeriodsManager academicYear={schoolContext.academicYear ?? "2026/2027"} />
       </main>
     </AppShell>
   );

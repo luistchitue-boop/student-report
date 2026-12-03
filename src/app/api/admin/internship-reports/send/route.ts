@@ -51,7 +51,7 @@ export async function POST(request: Request) {
     }
 
     const report = await prisma.internshipPerformanceReport.findFirst({
-      where: { id: reportId, student: { turma: { isInternship: true, schoolId: schoolContext.schoolId } } },
+      where: { id: reportId, student: { turma: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } },
       include: {
         student: {
           select: {

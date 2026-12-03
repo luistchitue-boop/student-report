@@ -22,7 +22,7 @@ export default async function AdminRelatoriosPage() {
     <AppShell active="relatorios">
       <main className="main-content flex flex-col gap-6">
         <PageHeaderCard badge="Administração" title="Enviar relatórios" description="Prepare, pré-visualize e acompanhe os relatórios das turmas." icon={FileBarChart2} />
-        <RelatoriosClient turmas={turmas} canSend={userRole === "ADMIN"} />
+        <RelatoriosClient turmas={turmas} canSend={userRole === "ADMIN"} academicYear={schoolContext.academicYear ?? "2026/2027"} />
       </main>
     </AppShell>
   );

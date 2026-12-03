@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCoordinatorStudentBySlug, getCoordinatorTurmaById } from "@/lib/teacher-data";
 import { StudentRecordClient } from "./student-record-client";
 import { getSchoolContext } from "@/lib/school-context";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 export default async function StudentDetailPage({ params, searchParams }: { params: Promise<{ id: string; student: string }>; searchParams: Promise<{ week?: string | string[] }> }) {
   const session = await auth();
@@ -34,5 +35,5 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
   const canAddParent = ["ADMIN", "COORDENADOR", "DIRECCAO"].includes(schoolContext.role);
 
-  return <StudentRecordClient key={studentRecord.id} turma={turma} student={studentRecord} school={schoolContext.school} nextStudent={nextStudent ? { id: nextStudent.id, name: nextStudent.name } : null} initialWeek={initialWeek} canEdit={schoolContext.role === "ADMIN" || schoolContext.role === "COORDENADOR"} canRenameStudent={schoolContext.role === "ADMIN"} canAddParent={canAddParent} />;
+  return <StudentRecordClient key={studentRecord.id} turma={turma} student={studentRecord} school={schoolContext.school} academicYear={schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR} nextStudent={nextStudent ? { id: nextStudent.id, name: nextStudent.name } : null} initialWeek={initialWeek} canEdit={schoolContext.role === "ADMIN" || schoolContext.role === "COORDENADOR"} canRenameStudent={schoolContext.role === "ADMIN"} canAddParent={canAddParent} />;
 }

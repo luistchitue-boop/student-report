@@ -30,6 +30,10 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
   const [schoolMemberships, setSchoolMemberships] = useState<Array<{ schoolId: string; role: string; school: { id: string; name: string } }>>([]);
   const [activeSchoolId, setActiveSchoolId] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [academicYear, setAcademicYear] = useState("2026/2027");
+  const [academicYears, setAcademicYears] = useState<string[]>([]);
+  const [changingAcademicYear, setChangingAcademicYear] = useState(false);
+  const [academicYearError, setAcademicYearError] = useState("");
   const [canUsePresentations, setCanUsePresentations] = useState(false);
   const [isRoot, setIsRoot] = useState(false);
   const [switchingSchool, setSwitchingSchool] = useState(false);
@@ -44,6 +48,8 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
         setSchoolMemberships(result.memberships ?? []);
         setActiveSchoolId(result.activeSchoolId ?? null);
         setRole(result.role ?? null);
+        setAcademicYear(result.academicYear ?? "2026/2027");
+        setAcademicYears(result.academicYears ?? []);
         setCanUsePresentations(result.canUsePresentations === true);
         setIsRoot(result.isRoot === true);
       })
@@ -80,6 +86,8 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
       if (!response.ok) throw new Error(result?.error ?? "Não foi possível mudar de escola.");
       setActiveSchoolId(result.activeSchoolId ?? schoolId);
       setRole(result.role ?? null);
+      setAcademicYear(result.academicYear ?? "2026/2027");
+      setAcademicYears(result.academicYears ?? []);
       setCanUsePresentations(result.canUsePresentations === true);
       setSwitchingSchool(false);
       router.replace("/");
@@ -88,6 +96,27 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
       setSchoolSwitchError(error instanceof Error ? error.message : "Não foi possível mudar de escola.");
       setSwitchingSchool(false);
       return false;
+    }
+  }
+
+  async function changeAcademicYear(nextYear: string) {
+    if (changingAcademicYear || nextYear === academicYear || !academicYears.includes(nextYear)) return;
+    setChangingAcademicYear(true);
+    setAcademicYearError("");
+    try {
+      const response = await fetch("/api/schools/academic-year", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ academicYear: nextYear }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error ?? "Não foi possível mudar o ano lectivo.");
+      setAcademicYear(result.academicYear);
+      router.replace("/");
+    } catch (error) {
+      setAcademicYearError(error instanceof Error ? error.message : "Não foi possível mudar o ano lectivo.");
+    } finally {
+      setChangingAcademicYear(false);
     }
   }
 
@@ -111,7 +140,10 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
           }}
         />
         <SidebarInset className="min-h-svh bg-muted/30">
-          <SiteHeader title={sectionTitles[active]} />
+          <div className="relative">
+            <SiteHeader title={sectionTitles[active]} academicYear={role === "ADMIN" ? academicYear : undefined} academicYears={academicYears} changingAcademicYear={changingAcademicYear} onChangeAcademicYear={(year) => void changeAcademicYear(year)} />
+            {academicYearError && <p role="alert" className="absolute right-4 top-full z-50 mt-1 rounded-md border bg-background px-3 py-2 text-xs text-destructive shadow-sm">{academicYearError}</p>}
+          </div>
           {children}
         </SidebarInset>
     </SidebarProvider>

@@ -16,13 +16,13 @@ function isWeekend(dateInput: string) {
   return day === 0 || day === 6;
 }
 
-async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, userRole?: string) {
+async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string) {
   const isAdmin = userRole === "ADMIN";
 
   return prisma.turma.findFirst({
     where: isAdmin
-      ? { id: turmaId, schoolId }
-      : { id: turmaId, schoolId, teacherAssignments: { some: { teacher: { userId } } } },
+      ? { id: turmaId, schoolId, academicYear }
+      : { id: turmaId, schoolId, academicYear, teacherAssignments: { some: { teacher: { userId } } } },
     include: {
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, age: true } },
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
   if (!turmaId || !date || !subject) return NextResponse.json({ error: "Turma, date, and subject are required" }, { status: 400 });
   if (isWeekend(date)) return NextResponse.json({ error: "Não é possível registar faltas aos fins de semana." }, { status: 400 });
 
-  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.role);
+  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
 
   const dia = normalizeDay(date);

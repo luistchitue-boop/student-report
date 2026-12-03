@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   if (!turmaId || !isTurmaDocumentType(type)) return Response.json({ error: "Selecione uma turma e um documento válidos." }, { status: 400 });
   try {
     const turma = await prisma.turma.findFirst({
-      where: { id: turmaId, schoolId: school.schoolId },
+      where: { id: turmaId, schoolId: school.schoolId, academicYear: school.academicYear },
       select: { name: true, educationType: true, isExamClass: true, students: { where: { active: true }, orderBy: studentRosterOrderBy, select: { name: true } } },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada na escola ativa." }, { status: 404 });

@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 const prisma = new PrismaClient();
 
@@ -15,8 +16,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const periodKey = searchParams.get("periodKey") ?? "";
   const turmaIds = searchParams.getAll("turmaId").filter(Boolean);
-  const weeklyPeriods = getWeeklyCoordinationPeriods(new Date().getFullYear());
-  const monthlyPeriods = getMonthlyCoordinationPeriods(new Date().getFullYear());
+  const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+  const schoolYearStart = Number(academicYear.slice(0, 4));
+  const weeklyPeriods = getWeeklyCoordinationPeriods(schoolYearStart);
+  const monthlyPeriods = getMonthlyCoordinationPeriods(schoolYearStart);
   const weeklyPeriod = weeklyPeriods.find((item) => item.key === periodKey);
   const monthlyPeriod = monthlyPeriods.find((item) => item.key === periodKey);
   const period = weeklyPeriod ?? monthlyPeriod;
@@ -31,8 +34,8 @@ export async function GET(request: Request) {
 
   const turmas = await prisma.turma.findMany({
     where: userRole === "ADMIN"
-      ? { id: { in: turmaIds }, schoolId: schoolContext.schoolId }
-      : { id: { in: turmaIds }, schoolId: schoolContext.schoolId, OR: [
+      ? { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear }
+      : { id: { in: turmaIds }, schoolId: schoolContext.schoolId, ...(schoolContext.academicYear ? { academicYear } : {}), OR: [
         { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
         { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
       ] },

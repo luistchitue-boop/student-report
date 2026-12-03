@@ -34,9 +34,9 @@ type DeliveryIssue = {
 };
 type TurmaSummary = { id: string; name: string; studentCount: number; sentCount: number; percentage: number; failedCount: number; bouncedCount: number; delayedCount: number };
 
-function getAvailableMonths() {
-  const year = new Date().getFullYear();
-  return Array.from({ length: 5 }, (_, index) => getMonthlyCoordinationPeriods(year - index))
+function getAvailableMonths(academicYear: string) {
+  const year = Number(academicYear.slice(0, 4));
+  return [getMonthlyCoordinationPeriods(year)]
     .flat()
     .filter((period) => period.start <= new Date())
     .sort((a, b) => b.start.getTime() - a.start.getTime());
@@ -150,8 +150,8 @@ function exportIssuesPdf(issues: DeliveryIssue[], periodLabel: string, turmaName
   document.save(`relatorio-envios-${periodStart || "periodo"}.pdf`);
 }
 
-export function DeliveryIssuesClient() {
-  const months = useMemo(() => getAvailableMonths(), []);
+export function DeliveryIssuesClient({ academicYear }: { academicYear: string }) {
+  const months = useMemo(() => getAvailableMonths(academicYear), [academicYear]);
   const [periodKey, setPeriodKey] = useState(() => months[0]?.key ?? "");
   const [turmaId, setTurmaId] = useState("all");
   const [statusFilter, setStatusFilter] = useState<DeliveryStatusFilter>("ALL");

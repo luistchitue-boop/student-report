@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { cookies } from "next/headers";
 import { auth } from "@/auth";
+import { DEFAULT_ACADEMIC_YEAR, isAcademicYear } from "@/lib/academic-years";
 
 declare global {
   var schoolContextPrisma: PrismaClient | undefined;
@@ -13,6 +14,7 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export const ACTIVE_SCHOOL_COOKIE = "active-school-id";
+export const ACTIVE_ACADEMIC_YEAR_COOKIE = "active-academic-year";
 
 export async function getSchoolContext(userId?: string) {
   const effectiveUserId = userId ?? (await auth())?.user?.id;
@@ -20,6 +22,7 @@ export async function getSchoolContext(userId?: string) {
 
   const cookieStore = await cookies();
   const requestedSchoolId = cookieStore.get(ACTIVE_SCHOOL_COOKIE)?.value;
+  const requestedAcademicYear = cookieStore.get(ACTIVE_ACADEMIC_YEAR_COOKIE)?.value;
   const memberships = await prisma.schoolMembership.findMany({
     where: { userId: effectiveUserId, school: { isActive: true } },
     include: {
@@ -42,6 +45,7 @@ export async function getSchoolContext(userId?: string) {
     userId: effectiveUserId,
     schoolId: membership.schoolId,
     role: membership.role,
+    academicYear: membership.role === "ADMIN" ? (isAcademicYear(requestedAcademicYear) ? requestedAcademicYear : DEFAULT_ACADEMIC_YEAR) : undefined,
     school: membership.school,
   };
 }

@@ -25,16 +25,16 @@ type TurmaDeliverySummary = {
   delayedCount: number;
 };
 
-function getAvailableMonths() {
-  const year = new Date().getFullYear();
-  return Array.from({ length: 5 }, (_, index) => getMonthlyCoordinationPeriods(year - index))
+function getAvailableMonths(academicYear: string) {
+  const year = Number(academicYear.slice(0, 4));
+  return [getMonthlyCoordinationPeriods(year)]
     .flat()
     .filter((period) => period.start <= new Date())
     .sort((a, b) => b.start.getTime() - a.start.getTime());
 }
 
-export function DeliveryOverview() {
-  const months = useMemo(() => getAvailableMonths(), []);
+export function DeliveryOverview({ academicYear }: { academicYear: string }) {
+  const months = useMemo(() => getAvailableMonths(academicYear), [academicYear]);
   const [periodKey, setPeriodKey] = useState(() => months[0]?.key ?? "");
   const [summary, setSummary] = useState<TurmaDeliverySummary[]>([]);
   const [loading, setLoading] = useState(false);

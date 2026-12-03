@@ -33,13 +33,13 @@ export async function GET(request: NextRequest) {
   try {
     const role = schoolContext.role;
     const accessFilter = role === "ADMIN"
-      ? { schoolId: schoolContext.schoolId }
+      ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
       : role === "DIRECCAO"
-        ? { schoolId: schoolContext.schoolId, OR: [
+        ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, OR: [
           { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
           { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
         ] }
-        : { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
+        : { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
 
     const turma = await prisma.turma.findFirst({
       where: { id: turmaId, ...accessFilter },

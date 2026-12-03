@@ -21,7 +21,7 @@ export async function PATCH(
 
     // Get the parent to find the student and turma
     const parent = await prisma.parent.findFirst({
-      where: { id: parentId, student: { turma: { schoolId: schoolContext.schoolId } } },
+      where: { id: parentId, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } },
       select: { studentId: true, name: true, phone: true, email: true },
     });
 
@@ -44,17 +44,18 @@ export async function PATCH(
 
     const turma = await prisma.turma.findFirst({
       where: isAdmin
-        ? { id: student.turmaId, schoolId: schoolContext.schoolId }
+        ? { id: student.turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
         : isDireccao
           ? {
               id: student.turmaId,
               schoolId: schoolContext.schoolId,
+              academicYear: schoolContext.academicYear,
               OR: [
                 { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
                 { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
               ],
             }
-          : { id: student.turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+          : { id: student.turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
 

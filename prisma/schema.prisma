@@ -237,6 +237,7 @@ model Teacher {
 model Turma {
   id           String   @id @default(cuid())
   schoolId     String
+  academicYear String   @default("2026/2027")
   name         String
   code         String?
   schedule     String?
@@ -258,8 +259,8 @@ model Turma {
   closedMonthlyPeriods ClosedTurmaMonthlyPeriod[]
   lessonPlans LessonPlan[]
 
-  @@unique([schoolId, code])
-  @@index([schoolId])
+  @@unique([schoolId, academicYear, code])
+  @@index([schoolId, academicYear])
 }
 
 model DireccaoTurma {
@@ -519,6 +520,7 @@ model WeeklyCoordinationReport {
 model ClosedWeeklyPeriod {
   id             String   @id @default(cuid())
   schoolId       String
+  academicYear   String   @default("2026/2027")
   weekStart      DateTime
   weekEnd        DateTime
   closedAt       DateTime @default(now())
@@ -528,8 +530,8 @@ model ClosedWeeklyPeriod {
   school   School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   closedBy User   @relation(fields: [closedByUserId], references: [id], onDelete: Cascade)
 
-  @@unique([schoolId, weekStart, weekEnd])
-  @@index([schoolId, weekStart])
+  @@unique([schoolId, academicYear, weekStart, weekEnd])
+  @@index([schoolId, academicYear, weekStart])
 }
 
 model ClosedTurmaMonthlyPeriod {

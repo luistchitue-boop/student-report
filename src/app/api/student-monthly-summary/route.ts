@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
     const student = await prisma.student.findFirst({
       where: isAdmin
-        ? { id: studentId, turma: { schoolId: schoolContext.schoolId } }
-        : { id: studentId, turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } },
+        ? { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }
+        : { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } },
       select: { id: true, turma: { select: { gradeScale: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });

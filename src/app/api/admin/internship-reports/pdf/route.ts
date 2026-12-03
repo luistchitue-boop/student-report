@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     }
     if (!schoolContext.school.reportsEnabled) return NextResponse.json({ error: "Os relatórios estão desativados para esta escola." }, { status: 403 });
     const report = await prisma.internshipPerformanceReport.findFirst({
-      where: { id: reportId, student: { turma: { isInternship: true, schoolId: schoolContext.schoolId } } },
+      where: { id: reportId, student: { turma: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } },
       include: {
         student: {
           select: {

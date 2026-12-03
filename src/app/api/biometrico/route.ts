@@ -23,14 +23,14 @@ export async function POST(request: Request) {
     const weekStart = typeof body.weekStart === "string" ? body.weekStart : "";
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description = typeof body.descricao === "string" ? body.descricao.trim() : "";
-    const periods = getWeeklyCoordinationPeriods(new Date().getFullYear());
+    const periods = getWeeklyCoordinationPeriods(Number((schoolContext.academicYear ?? `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`).slice(0, 4)));
     const period = periods.find((item) => item.key === weekStart);
 
     if (!period || period.start > new Date()) {
       return NextResponse.json({ error: "Não é possível preencher um período futuro." }, { status: 400 });
     }
     const turma = await prisma.turma.findFirst({
-      where: { id: turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
+      where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
 

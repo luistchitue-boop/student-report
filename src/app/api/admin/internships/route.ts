@@ -21,7 +21,7 @@ export async function GET() {
   try {
     const [turmas, coordinators] = await Promise.all([
       prisma.turma.findMany({
-        where: { schoolId: schoolContext.schoolId },
+        where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
         orderBy: { name: "asc" },
         select: {
           id: true,
@@ -72,7 +72,7 @@ export async function PATCH(request: Request) {
     if (body.action === "setTurmaMode") {
       const turmaId = typeof body.turmaId === "string" ? body.turmaId : "";
       if (!turmaId || typeof body.isInternship !== "boolean") return NextResponse.json({ error: "Turma e estado de estágio são obrigatórios." }, { status: 400 });
-      const currentTurma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId }, select: { id: true } });
+      const currentTurma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
       if (!currentTurma) return NextResponse.json({ error: "Turma não encontrada." }, { status: 404 });
       const turma = await prisma.turma.update({ where: { id: turmaId }, data: { isInternship: body.isInternship }, select: { id: true, name: true, isInternship: true } });
       try {
@@ -90,8 +90,8 @@ export async function PATCH(request: Request) {
       if (!turmaId || !studentId || !teacherIds) return NextResponse.json({ error: "Turma, aluno e coordenadores são obrigatórios." }, { status: 400 });
 
       const [turma, student, teachers] = await Promise.all([
-        prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId }, select: { id: true, isInternship: true } }),
-        prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } }, select: { id: true } }),
+        prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true, isInternship: true } }),
+        prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } }),
         prisma.teacher.findMany({ where: { id: { in: teacherIds }, user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } }, select: { id: true } }),
       ]);
       if (!turma?.isInternship) return NextResponse.json({ error: "Ative primeiro o modo estágio nesta turma." }, { status: 400 });

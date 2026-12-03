@@ -38,10 +38,10 @@ export async function GET() {
         name: true,
         phone: true,
         user: { select: { email: true, schoolMemberships: { where: { schoolId: schoolContext.schoolId }, select: { role: true } } } },
-        turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId } }, select: { turmaId: true, isMain: true } },
+        turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { turmaId: true, isMain: true } },
       },
     }),
-    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId }, orderBy: { name: "asc" }, select: { id: true, name: true, coordinatorId: true } }),
+    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true, coordinatorId: true } }),
   ]);
 
   return NextResponse.json(
@@ -82,12 +82,12 @@ export async function PATCH(request: Request) {
       : null;
     const teacher = await prisma.teacher.findFirst({
       where: { id: teacherId, user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { not: "ADMIN" } } } } },
-      include: { turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId } }, select: { turmaId: true, isMain: true } } },
+      include: { turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { turmaId: true, isMain: true } } },
     });
     if (!teacher) return NextResponse.json({ error: "Conta não encontrada" }, { status: 404 });
     if (!requestedRole) return NextResponse.json({ error: "Perfil inválido" }, { status: 400 });
 
-    const validTurmas = await prisma.turma.findMany({ where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId }, select: { id: true } });
+    const validTurmas = await prisma.turma.findMany({ where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
     if (validTurmas.length !== turmaIds.length) return NextResponse.json({ error: "Uma ou mais turmas não foram encontradas" }, { status: 400 });
     if (requestedMainTurmaIds?.some((turmaId) => !turmaIds.includes(turmaId)) || (requestedMainTurmaIds?.length && requestedRole !== "COORDENADOR")) return NextResponse.json({ error: "Os coordenadores principais devem estar atribuídos às turmas" }, { status: 400 });
 
@@ -103,7 +103,7 @@ export async function PATCH(request: Request) {
         await transaction.presentationAccess.deleteMany({ where: { schoolId: schoolContext.schoolId, userId: teacher.userId } });
       }
       await transaction.teacher.update({ where: { id: teacher.id }, data: { ...(phone !== undefined ? { phone } : {}) } });
-      await transaction.teacherTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId }, turmaId: { notIn: turmaIds } } });
+      await transaction.teacherTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, turmaId: { notIn: turmaIds } } });
       await transaction.teacherTurma.updateMany({ where: { teacherId: teacher.id, turmaId: { in: turmaIds } }, data: { isMain: false } });
       const existingTurmaIds = new Set(teacher.turmaAssignments.map((assignment) => assignment.turmaId));
       const newTurmaIds = turmaIds.filter((turmaId) => !existingTurmaIds.has(turmaId));
@@ -161,9 +161,9 @@ export async function DELETE(request: Request) {
       details: { name: teacher.user.name, email: teacher.user.email, role: membership.role },
     });
     await prisma.$transaction([
-      prisma.teacherTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId } } }),
-      prisma.direccaoTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId } } }),
-      prisma.internshipStudentAssignment.deleteMany({ where: { teacherId: teacher.id, student: { turma: { schoolId: schoolContext.schoolId } } } }),
+      prisma.teacherTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }),
+      prisma.direccaoTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }),
+      prisma.internshipStudentAssignment.deleteMany({ where: { teacherId: teacher.id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } } }),
       prisma.schoolMembership.delete({ where: { schoolId_userId: { schoolId: schoolContext.schoolId, userId: teacher.userId } } }),
     ]);
 
@@ -203,7 +203,7 @@ export async function POST(request: Request) {
     }
 
     const turmas = turmaNames.length ? await prisma.turma.findMany({
-      where: { schoolId: schoolContext.schoolId, name: { in: turmaNames } },
+      where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, name: { in: turmaNames } },
       select: { id: true, name: true },
     }) : [];
     if (turmas.length !== turmaNames.length) {

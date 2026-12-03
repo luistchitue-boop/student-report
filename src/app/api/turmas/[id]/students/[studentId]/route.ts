@@ -25,7 +25,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true, name: true },
     });
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });
@@ -64,7 +64,7 @@ export async function DELETE(
   try {
     const { id: turmaId, studentId } = await params;
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true },
     });
 

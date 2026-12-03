@@ -24,11 +24,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const accessFilter = role === "DIRECCAO"
-      ? { schoolId: schoolContext.schoolId, OR: [
+      ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, OR: [
         { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
         { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
       ] }
-      : { schoolId: schoolContext.schoolId };
+      : { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear };
     const turmas = await prisma.turma.findMany({
       where: accessFilter,
       orderBy: { name: "asc" },

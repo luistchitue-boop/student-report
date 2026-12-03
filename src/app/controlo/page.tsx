@@ -14,6 +14,7 @@ import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coo
 import { getCurrentPage, getPaginationItems } from "@/lib/pagination";
 import { ControloExportButton } from "./controlo-export-button";
 import { getSchoolContext } from "@/lib/school-context";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 const prisma = new PrismaClient();
 const PAGE_SIZE = 6;
@@ -28,11 +29,12 @@ export default async function ControloPage({
   const role = schoolContext?.role ?? "COORDENADOR";
 
   if (!session?.user?.id || !schoolContext || (role !== "ADMIN" && role !== "DIRECCAO")) redirect("/");
+  const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
 
   const turmas = await prisma.turma.findMany({
     where: role === "ADMIN"
-      ? { schoolId: schoolContext.schoolId }
-      : { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+      ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+      : { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
     orderBy: { name: "asc" },
     select: { id: true, name: true, teacherAssignments: { select: { isMain: true, teacher: { select: { id: true, name: true, userId: true, user: { select: { schoolMemberships: { where: { schoolId: schoolContext.schoolId }, select: { role: true } } } } } } } } },
   });
@@ -40,7 +42,7 @@ export default async function ControloPage({
   const requestedTurmaId = params.turmaId;
   const requestedMonth = params.month ?? "";
   const selectedTurma = turmas.find((turma) => turma.id === requestedTurmaId) ?? turmas[0];
-  const periods = getWeeklyCoordinationPeriods(new Date().getFullYear());
+  const periods = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4)));
   const filteredPeriods = requestedMonth
     ? periods.filter((period) => String(period.start.getMonth() + 1) === requestedMonth)
     : periods;
@@ -63,7 +65,7 @@ export default async function ControloPage({
   const reportRangeEnd = periods[periods.length - 1]?.end;
   const reports = mainCoordinator
     ? await prisma.weeklyCoordinationReport.findMany({
-        where: { turmaId: selectedTurma.id, userId: mainCoordinator.userId, weekStart: { gte: reportRangeStart, lte: reportRangeEnd } },
+        where: { turmaId: selectedTurma.id, userId: mainCoordinator.userId, turma: { schoolId: schoolContext.schoolId, ...(schoolContext.academicYear ? { academicYear } : {}) }, weekStart: { gte: reportRangeStart, lte: reportRangeEnd } },
         select: { weekStart: true, title: true, description: true, userId: true, user: { select: { name: true, email: true } } },
       })
     : [];
@@ -77,7 +79,7 @@ export default async function ControloPage({
   return (
     <AppShell active="controlo">
       <main className="main-content flex flex-col gap-6">
-        <PageHeaderCard badge={`Acompanhamento / ${new Date().getFullYear()}`} title="Controlo" description="Verifique os registos de coordenação semanal por turma e período." icon={ClipboardCheck} />
+        <PageHeaderCard badge={`Acompanhamento / ${academicYear}`} title="Controlo" description="Verifique os registos de coordenação semanal por turma e período." icon={ClipboardCheck} />
         <Card className="w-full max-w-none gap-0 overflow-visible py-0">
           <CardHeader className="border-b px-5 py-5 sm:px-6">
             <p className="text-xs font-semibold tracking-widest text-muted-foreground">BIOMÉTRICO</p>
@@ -104,7 +106,7 @@ export default async function ControloPage({
                     <SelectValue placeholder="Todos os meses" />
                   </SelectTrigger>
                   <SelectContent alignItemWithTrigger={false}>
-                    {monthOptions.map((month) => <SelectItem key={month} value={String(month)}>{new Date(new Date().getFullYear(), month - 1, 1).toLocaleDateString("pt-AO", { month: "long" })}</SelectItem>)}
+                    {monthOptions.map((month) => <SelectItem key={month} value={String(month)}>{new Date(Number(academicYear.slice(0, 4)), month - 1, 1).toLocaleDateString("pt-AO", { month: "long" })}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -121,7 +123,7 @@ export default async function ControloPage({
                   <ControloExportButton
                     turmaName={selectedTurma.name}
                     coordinatorName={coordinatorNames || "Sem coordenador atribuído"}
-                    year={new Date().getFullYear()}
+                    year={Number(academicYear.slice(0, 4))}
                     periods={filteredPeriods.map((period) => ({
                       start: period.start.toISOString(),
                       end: period.end.toISOString(),

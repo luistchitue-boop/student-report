@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
-import { ACTIVE_SCHOOL_COOKIE, getSchoolMemberships } from "@/lib/school-context";
+import { ACTIVE_ACADEMIC_YEAR_COOKIE, ACTIVE_SCHOOL_COOKIE, getSchoolMemberships } from "@/lib/school-context";
+import { ACADEMIC_YEARS, DEFAULT_ACADEMIC_YEAR, isAcademicYear } from "@/lib/academic-years";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { PrismaClient } from "@prisma/client";
@@ -21,7 +22,9 @@ export async function GET() {
   if (!userId) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
 
   const [memberships, root] = await Promise.all([getSchoolMemberships(userId), getRootAdmin()]);
-  const activeSchoolId = (await cookies()).get(ACTIVE_SCHOOL_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const activeSchoolId = cookieStore.get(ACTIVE_SCHOOL_COOKIE)?.value;
+  const selectedAcademicYear = cookieStore.get(ACTIVE_ACADEMIC_YEAR_COOKIE)?.value;
   const activeMembership = activeSchoolId
     ? memberships.find((membership) => membership.schoolId === activeSchoolId) ?? null
     : memberships.length === 1 ? memberships[0] : null;
@@ -36,6 +39,8 @@ export async function GET() {
     memberships,
     activeSchoolId: activeMembership?.schoolId ?? null,
     role: activeMembership?.role ?? null,
+    academicYear: activeMembership?.role === "ADMIN" && isAcademicYear(selectedAcademicYear) ? selectedAcademicYear : DEFAULT_ACADEMIC_YEAR,
+    academicYears: activeMembership?.role === "ADMIN" ? ACADEMIC_YEARS : [],
     canUsePresentations: Boolean(presentationGrant),
     isRoot: Boolean(root),
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
@@ -74,6 +79,7 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: 60 * 60 * 24 * 365,
   });
+  cookieStore.delete(ACTIVE_ACADEMIC_YEAR_COOKIE);
 
   const presentationGrant = membership.role === "COORDENADOR"
     ? await prisma.presentationAccess.findUnique({
@@ -82,5 +88,5 @@ export async function POST(request: Request) {
       })
     : null;
 
-  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, canUsePresentations: Boolean(presentationGrant) });
+  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, academicYear: DEFAULT_ACADEMIC_YEAR, academicYears: membership.role === "ADMIN" ? ACADEMIC_YEARS : [], canUsePresentations: Boolean(presentationGrant) });
 }

@@ -2,11 +2,17 @@ import { PrismaClient } from "@prisma/client";
 import { formatPeriodDate } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
 
-export async function isWeeklyPeriodClosed(weekStart: Date, weekEnd: Date, prisma: PrismaClient, requestedSchoolId?: string): Promise<boolean> {
-  const schoolId = requestedSchoolId ?? (await getSchoolContext())?.schoolId;
+function academicYearForDate(date: Date) {
+  const startYear = date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+  return `${startYear}/${startYear + 1}`;
+}
+
+export async function isWeeklyPeriodClosed(weekStart: Date, weekEnd: Date, prisma: PrismaClient, requestedSchoolId?: string, requestedAcademicYear?: string): Promise<boolean> {
+  const context = await getSchoolContext();
+  const schoolId = requestedSchoolId ?? context?.schoolId;
   if (!schoolId) return true;
   const closedPeriods = await prisma.closedWeeklyPeriod.findMany({
-    where: { schoolId },
+    where: { schoolId, academicYear: requestedAcademicYear ?? context?.academicYear ?? academicYearForDate(weekStart) },
     select: { weekStart: true, weekEnd: true },
   });
   const startKey = formatPeriodDate(weekStart);
@@ -30,13 +36,14 @@ export async function isTurmaWeeklyPeriodClosed(turmaId: string, weekStart: Date
 }
 
 export async function isTurmaDateClosed(turmaId: string, date: Date, prisma: PrismaClient): Promise<boolean> {
-  const schoolId = (await getSchoolContext())?.schoolId;
+  const context = await getSchoolContext();
+  const schoolId = context?.schoolId;
   if (!schoolId) return true;
   const dateStart = new Date(`${formatPeriodDate(date)}T00:00:00.000Z`);
   const dateEnd = new Date(`${formatPeriodDate(date)}T23:59:59.999Z`);
   const [weeklyClosure, monthlyClosure] = await Promise.all([
     prisma.closedWeeklyPeriod.findFirst({
-      where: { schoolId, weekStart: { lte: dateEnd }, weekEnd: { gte: dateStart } },
+      where: { schoolId, academicYear: context.academicYear ?? academicYearForDate(date), weekStart: { lte: dateEnd }, weekEnd: { gte: dateStart } },
       select: { id: true },
     }),
     prisma.closedTurmaMonthlyPeriod.findFirst({
@@ -48,10 +55,11 @@ export async function isTurmaDateClosed(turmaId: string, date: Date, prisma: Pri
 }
 
 export async function getClosedWeeklyPeriods(prisma: PrismaClient, requestedSchoolId?: string) {
-  const schoolId = requestedSchoolId ?? (await getSchoolContext())?.schoolId;
+  const context = await getSchoolContext();
+  const schoolId = requestedSchoolId ?? context?.schoolId;
   if (!schoolId) return [];
   return prisma.closedWeeklyPeriod.findMany({
-    where: { schoolId },
+    where: { schoolId, academicYear: context?.academicYear ?? academicYearForDate(new Date()) },
     select: {
       id: true,
       weekStart: true,

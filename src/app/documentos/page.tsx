@@ -16,7 +16,7 @@ export default async function DocumentsPage() {
   if (!school || (school.role !== "ADMIN" && school.role !== "DIRECCAO")) redirect("/");
 
   const turmas = await prisma.turma.findMany({
-    where: { schoolId: school.schoolId },
+    where: { schoolId: school.schoolId, academicYear: school.academicYear },
     orderBy: { name: "asc" },
     select: { id: true, name: true, students: { where: { rosterOrder: { not: null } }, select: { id: true }, take: 1 }, _count: { select: { students: { where: { active: true } } } } },
   });

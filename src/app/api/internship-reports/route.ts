@@ -30,7 +30,7 @@ export async function GET() {
   if (!teacher) return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
 
   const students = await prisma.student.findMany({
-    where: { turma: { isInternship: true, schoolId: schoolContext.schoolId }, internshipAssignments: { some: { teacherId: teacher.id } } },
+    where: { turma: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, internshipAssignments: { some: { teacherId: teacher.id } } },
     orderBy: [{ turma: { name: "asc" } }, { name: "asc" }],
     select: {
       id: true,
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     if (!strengths || !improvementAreas || !comments) return NextResponse.json({ error: "Preencha os pontos fortes, aspetos a melhorar e observações." }, { status: 400 });
 
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turma: { isInternship: true, schoolId: schoolContext.schoolId }, internshipAssignments: { some: { teacherId: teacher.id } } },
+      where: { id: studentId, turma: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, internshipAssignments: { some: { teacherId: teacher.id } } },
       select: { id: true, name: true, turmaId: true },
     });
     if (!student) return NextResponse.json({ error: "Não tem acesso a este aluno." }, { status: 404 });

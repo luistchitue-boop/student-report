@@ -46,8 +46,8 @@ function displayName(name: string) {
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0] ?? name;
 }
 
-export function MiniPautaClient({ turma }: { turma: Turma }) {
-  const weeklyPeriods = getWeeklyCoordinationPeriods(new Date().getFullYear());
+export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academicYear: string }) {
+  const weeklyPeriods = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4)));
   const assessmentOptions: Array<{ value: GradeAssessmentType; label: string }> = [
     { value: "", label: "Nota normal · AC1" },
     ...(turma.educationType === "ENSINO_GERAL" ? [{ value: "AC2" as const, label: "AC2" }] : []),

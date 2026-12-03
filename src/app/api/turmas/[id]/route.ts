@@ -20,7 +20,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
 
   const turma = await prisma.turma.findUnique({
-    where: { id, schoolId: schoolContext.schoolId },
+    where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
     select: { id: true },
   });
 
@@ -28,7 +28,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   }
 
-  await prisma.turma.deleteMany({ where: { id, schoolId: schoolContext.schoolId } });
+  await prisma.turma.deleteMany({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } });
 
   return NextResponse.json({ success: true });
 }

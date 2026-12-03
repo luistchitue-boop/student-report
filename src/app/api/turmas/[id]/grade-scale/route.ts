@@ -31,7 +31,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     if (!Object.keys(data).length) return Response.json({ error: "Nenhuma classificação da turma foi indicada." }, { status: 400 });
 
-    const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId }, select: { id: true } });
+    const turma = await prisma.turma.findFirst({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
     if (!turma) return Response.json({ error: "Turma não encontrada." }, { status: 404 });
     const updatedTurma = await prisma.turma.update({ where: { id }, data, select: { id: true, gradeScale: true, educationType: true, isExamClass: true } });
     return Response.json(updatedTurma);

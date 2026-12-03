@@ -15,12 +15,12 @@ function parseDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-async function getAuthorizedStudent(studentId: string, userId: string, schoolId: string, role: string) {
+async function getAuthorizedStudent(studentId: string, userId: string, schoolId: string, academicYear: string | undefined, role: string) {
   const isAdmin = role === "ADMIN";
   return prisma.student.findFirst({
     where: isAdmin
-      ? { id: studentId, turma: { schoolId } }
-      : { id: studentId, turma: { schoolId, teacherAssignments: { some: { teacher: { userId } } } } },
+      ? { id: studentId, turma: { schoolId, academicYear } }
+      : { id: studentId, turma: { schoolId, academicYear, teacherAssignments: { some: { teacher: { userId } } } } },
     select: { id: true, turmaId: true },
   });
 }
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   if (!studentId || !weekStart) return NextResponse.json({ error: "studentId e weekStart são obrigatórios" }, { status: 400 });
 
   try {
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
     const observation = await prisma.studentWeeklyObservation.findUnique({ where: { studentId_weekStart: { studentId, weekStart } } });
     return NextResponse.json({
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     }
     if (officialPeriod.start > new Date()) return NextResponse.json({ error: "Não é possível melhorar uma observação de um período futuro." }, { status: 400 });
 
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
     if (await isTurmaWeeklyPeriodClosed(student.turmaId, officialPeriod.start, officialPeriod.end, prisma)) {
       return NextResponse.json({ error: "Este período está fechado para esta turma." }, { status: 403 });
@@ -111,7 +111,7 @@ export async function PUT(request: NextRequest) {
     }
     if (officialPeriod.start > new Date()) return NextResponse.json({ error: "Não é possível registar observações num período futuro." }, { status: 400 });
 
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
 
     const periodClosed = await isTurmaWeeklyPeriodClosed(student.turmaId, officialPeriod.start, officialPeriod.end, prisma);

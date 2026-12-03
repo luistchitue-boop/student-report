@@ -66,7 +66,7 @@ export async function loadCardSchoolBranding(school: CardSchool) {
   return { logo, qrCode };
 }
 
-export async function generateStudentIdCardsPdf(school: CardSchool, students: CardStudent[]) {
+export async function generateStudentIdCardsPdf(school: CardSchool, students: CardStudent[], academicYear = "2026/2027") {
   const { logo, qrCode } = await loadCardSchoolBranding(school);
 
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
@@ -160,7 +160,7 @@ export async function generateStudentIdCardsPdf(school: CardSchool, students: Ca
     pdf.text(fitText(student.name, width - 34, 10, 6), x + 28, y + 26);
     pdf.setFont("helvetica", "normal");
     pdf.text(fitText(`Turma: ${formatTurmaName(student.turma.name)}`, width - 34, 7.5, 6), x + 28, y + 32);
-    pdf.text(fitText("Ano lectivo: 2026/2027", width - 34, 7, 5), x + 28, y + 37);
+    pdf.text(fitText(`Ano lectivo: ${academicYear}`, width - 34, 7, 5), x + 28, y + 37);
     if (school.address) {
       pdf.setFontSize(6);
       pdf.text(fitText(school.address, width - 12, 6, 5), x + 6, y + 44);

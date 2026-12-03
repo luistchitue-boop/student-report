@@ -22,7 +22,7 @@ export async function PATCH(
     }
 
     const accessibleTurmas = await prisma.turma.findMany({
-      where: { id: { in: [sourceTurmaId, destinationTurmaId] }, schoolId: schoolContext.schoolId },
+      where: { id: { in: [sourceTurmaId, destinationTurmaId] }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       select: { id: true },
     });
     if (accessibleTurmas.length !== 2) {
@@ -30,7 +30,7 @@ export async function PATCH(
     }
 
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId: sourceTurmaId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: studentId, turmaId: sourceTurmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true },
     });
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });

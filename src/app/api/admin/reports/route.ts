@@ -161,11 +161,12 @@ export async function GET(request: NextRequest) {
   const periodKey = searchParams.get("periodKey") ?? "";
   const turmaId = searchParams.get("turmaId") ?? "";
   const channel = searchParams.get("channel") === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
-  const period = [...getWeeklyCoordinationPeriods(new Date().getFullYear()), ...getMonthlyCoordinationPeriods(new Date().getFullYear())].find((item) => item.key === periodKey);
+  const schoolYearStart = Number((schoolContext.academicYear ?? "2026/2027").slice(0, 4));
+  const period = [...getWeeklyCoordinationPeriods(schoolYearStart), ...getMonthlyCoordinationPeriods(schoolYearStart)].find((item) => item.key === periodKey);
   if (!period || !turmaId) return NextResponse.json({ error: "Período e turma são obrigatórios." }, { status: 400 });
 
   const deliveries = await prisma.reportDelivery.findMany({
-    where: { turmaId, turma: { schoolId: schoolContext.schoolId }, periodStart: period.start, channel, status: "FAILED" },
+    where: { turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, periodStart: period.start, channel, status: "FAILED" },
     orderBy: [{ student: { name: "asc" } }, { recipientEmail: "asc" }],
     select: { id: true, student: { select: { name: true } }, recipientName: true, recipientEmail: true, error: true, attemptedAt: true },
   });
@@ -673,7 +674,7 @@ export async function POST(request: Request) {
 
     const retryDeliveryId = typeof body.retryDeliveryId === "string" ? body.retryDeliveryId : "";
     const retryDelivery = retryDeliveryId ? await prisma.reportDelivery.findFirst({
-      where: { id: retryDeliveryId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: retryDeliveryId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: {
         turmaId: true,
         studentId: true,
@@ -720,9 +721,7 @@ export async function POST(request: Request) {
     const periodKey = retryDelivery
       ? `${formatPeriodDate(retryDelivery.periodStart)}|${formatPeriodDate(retryDelivery.periodEnd)}`
       : typeof body.periodKey === "string" ? body.periodKey : "";
-    const scheduleYear = retryDelivery
-      ? retryDelivery.periodStart.getMonth() >= 8 ? retryDelivery.periodStart.getFullYear() : retryDelivery.periodStart.getFullYear() - 1
-      : new Date().getFullYear();
+    const scheduleYear = Number((schoolContext.academicYear ?? "2026/2027").slice(0, 4));
     const weeklyPeriods = getWeeklyCoordinationPeriods(scheduleYear);
     const monthlyPeriods = getMonthlyCoordinationPeriods(scheduleYear);
     const periods = [...weeklyPeriods, ...monthlyPeriods];
@@ -750,6 +749,7 @@ export async function POST(request: Request) {
         where: {
           id: { in: turmaIds },
           schoolId: schoolContext.schoolId,
+          academicYear: schoolContext.academicYear,
           OR: [
             { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
             { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
@@ -762,7 +762,7 @@ export async function POST(request: Request) {
       }
     } else {
       const schoolTurmas = await prisma.turma.findMany({
-        where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId },
+        where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
         select: { id: true },
       });
       if (schoolTurmas.length !== new Set(turmaIds).size) {
@@ -797,7 +797,7 @@ export async function POST(request: Request) {
     const weeklyPeriodTerms = reportPeriods.map((weeklyPeriod) => `Semanal:${formatPeriodDate(weeklyPeriod.start)}:${formatPeriodDate(weeklyPeriod.end)}`);
     const weeklyPeriodLabels = reportPeriods.map((weeklyPeriod) => `${String(weeklyPeriod.start.getDate()).padStart(2, "0")}/${String(weeklyPeriod.start.getMonth() + 1).padStart(2, "0")}-${String(weeklyPeriod.end.getDate()).padStart(2, "0")}/${String(weeklyPeriod.end.getMonth() + 1).padStart(2, "0")}`);
     const turmas = await prisma.turma.findMany({
-      where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId },
+      where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       include: {
         coordinator: { select: { name: true } },
         teacherAssignments: {

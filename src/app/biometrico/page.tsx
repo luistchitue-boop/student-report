@@ -9,6 +9,7 @@ import { getClosedWeeklyPeriods } from "@/lib/closed-periods";
 import { hasTurmaPeriodActivity } from "@/lib/turma-completeness";
 import { BiometricoClient } from "./biometrico-client";
 import { getSchoolContext } from "@/lib/school-context";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 const prisma = new PrismaClient();
 
@@ -24,17 +25,19 @@ export default async function BiometricoPage({
 
   const now = new Date();
   const turmas = await prisma.turma.findMany({
-    where: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
+    where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
   const requestedTurmaId = searchParams ? (await searchParams).turmaId : undefined;
   const turmaId = turmas.some((turma) => turma.id === requestedTurmaId) ? requestedTurmaId! : turmas[0]?.id;
-  const periods = getWeeklyCoordinationPeriods(now.getFullYear());
+  const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+  const schoolYearStart = Number(academicYear.slice(0, 4));
+  const periods = getWeeklyCoordinationPeriods(schoolYearStart);
   const closedPeriods = await getClosedWeeklyPeriods(prisma, schoolContext.schoolId);
   const closedPeriodKeys = new Set(closedPeriods.map((period) => `${formatPeriodDate(period.weekStart)}:${formatPeriodDate(period.weekEnd)}`));
   const reports = await prisma.weeklyCoordinationReport.findMany({
-    where: { userId: session.user.id, turmaId, turma: { schoolId: schoolContext.schoolId }, weekStart: { gte: periods[0]?.start, lte: periods[periods.length - 1]?.end } },
+    where: { userId: session.user.id, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, weekStart: { gte: periods[0]?.start, lte: periods[periods.length - 1]?.end } },
     select: { id: true, weekStart: true, weekEnd: true, title: true, description: true },
   });
   const reportByWeek = new Map(reports.map((report) => [formatPeriodDate(report.weekStart), report]));
@@ -43,7 +46,7 @@ export default async function BiometricoPage({
   return (
     <AppShell active="biometrico">
       <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 sm:px-6 lg:gap-8 lg:px-8 lg:py-8">
-        <PageHeaderCard badge={`Coordenação semanal / ${now.getFullYear()}`} title="Biométrico" description="Consulte e registe a coordenação semanal das suas turmas." icon={CalendarDays} />
+        <PageHeaderCard badge={`Coordenação semanal / ${academicYear}`} title="Biométrico" description="Consulte e registe a coordenação semanal das suas turmas." icon={CalendarDays} />
         <BiometricoClient
           turmas={turmas}
           selectedTurmaId={turmaId ?? ""}

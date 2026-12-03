@@ -12,7 +12,7 @@ export default async function AdminReportDeliveryIssuesPage() {
   return (
     <AppShell active="relatorios">
       <main className="main-content">
-        <DeliveryIssuesClient />
+        <DeliveryIssuesClient academicYear={schoolContext.academicYear ?? "2026/2027"} />
       </main>
     </AppShell>
   );

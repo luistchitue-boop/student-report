@@ -40,8 +40,8 @@ export async function POST(request: Request) {
     const isAdmin = schoolContext.role === "ADMIN";
     const accessibleCount = await prisma.absence.count({
       where: isAdmin
-        ? { id: { in: validAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId } } }
-        : { id: { in: validAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+        ? { id: { in: validAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
+        : { id: { in: validAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
     });
     if (accessibleCount !== new Set(validAbsenceIds).size) throw new Error("Uma ou mais faltas não foram encontradas.");
 

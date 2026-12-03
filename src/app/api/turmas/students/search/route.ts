@@ -18,17 +18,18 @@ export async function GET(request: Request) {
   if (query.length < 2) return Response.json({ students: [] }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 
   const classScope = schoolContext.role === "ADMIN"
-    ? { schoolId: schoolContext.schoolId }
+    ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
     : schoolContext.role === "DIRECCAO"
       ? {
           schoolId: schoolContext.schoolId,
+          academicYear: schoolContext.academicYear,
           OR: [
             { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
             { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
           ],
         }
       : schoolContext.role === "COORDENADOR"
-        ? { schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } }
+        ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } }
         : null;
 
   if (!classScope) return Response.json({ error: "Não tem permissão para pesquisar alunos." }, { status: 403 });

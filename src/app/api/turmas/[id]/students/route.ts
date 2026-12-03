@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const turma = await prisma.turma.findFirst({
       where: isAdmin
-        ? { id: turmaId, schoolId: schoolContext.schoolId }
+        ? { id: turmaId, schoolId: schoolContext.schoolId, ...(schoolContext.academicYear ? { academicYear: schoolContext.academicYear } : {}) }
         : { id: turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });

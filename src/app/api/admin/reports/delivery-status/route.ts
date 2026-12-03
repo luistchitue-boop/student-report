@@ -61,9 +61,9 @@ export async function GET(request: NextRequest) {
   const [periodEndYear, periodEndMonth, periodEndDay] = formatPeriodDate(period.end).split("-").map(Number);
   const absenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
   const [turmas, activeStudents, deliveries] = await Promise.all([
-    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.student.findMany({
-      where: { active: true, turma: { schoolId: schoolContext.schoolId } },
+      where: { active: true, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: {
         id: true,
         name: true,
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
       },
     }),
     prisma.reportDelivery.findMany({
-      where: { periodStart: period.start, channel: "EMAIL", turma: { schoolId: schoolContext.schoolId } },
+      where: { periodStart: period.start, channel: "EMAIL", turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true, turmaId: true, studentId: true, recipientName: true, recipientEmail: true, status: true, error: true, attemptedAt: true, student: { select: { name: true, parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } } } }, turma: { select: { name: true } } },
     }),
   ]);

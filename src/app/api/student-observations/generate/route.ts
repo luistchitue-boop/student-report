@@ -34,6 +34,7 @@ export async function POST(request: Request) {
         id: studentId,
         turma: {
           schoolId: context.schoolId,
+          academicYear: context.academicYear,
           ...(context.role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId: session.user.id } } } } : {}),
         },
       },

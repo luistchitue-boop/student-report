@@ -37,6 +37,7 @@ type CoordinatorTurmaRecord = {
   gradeScale: number;
   educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
   isExamClass: boolean;
+  academicYear: string;
   _count: { students: number };
   subjects: Array<{ name: string }>;
   students: TurmaStudent[];
@@ -51,6 +52,7 @@ function mapTurmaForCoordinator(turma: CoordinatorTurmaRecord) {
     gradeScale: turma.gradeScale === 10 ? 10 : 20,
     educationType: turma.educationType,
     isExamClass: turma.isExamClass,
+    academicYear: turma.academicYear,
     students: turma._count.students,
     avatarCoverage: turma._count.students ? Math.round((studentsWithAvatars / turma._count.students) * 100) : 0,
     subjects: turma.subjects.map((subject: { name: string }) => subject.name),
@@ -74,6 +76,7 @@ const turmaSelect = {
   gradeScale: true,
   educationType: true,
   isExamClass: true,
+  academicYear: true,
   subjects: { orderBy: { name: "asc" as const }, select: { name: true } },
   students: {
     orderBy: { name: "asc" as const },
@@ -90,7 +93,7 @@ export async function getCoordinatorTurmas(userId: string) {
 
   if (schoolContext.role === "ADMIN") {
     return (await prisma.turma.findMany({
-      where: { schoolId: schoolContext.schoolId },
+      where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       orderBy: { name: "asc" },
       select: turmaSelect,
     })).map(mapTurmaForCoordinator);
@@ -100,6 +103,7 @@ export async function getCoordinatorTurmas(userId: string) {
     const turmas = await prisma.turma.findMany({
       where: {
         schoolId: schoolContext.schoolId,
+        academicYear: schoolContext.academicYear,
         OR: [
           { teacherAssignments: { some: { teacher: { userId } } } },
           { direccaoAssignments: { some: { teacher: { userId } } } },
@@ -115,7 +119,7 @@ export async function getCoordinatorTurmas(userId: string) {
     where: { userId },
     include: {
       turmaAssignments: {
-        where: { turma: { schoolId: schoolContext.schoolId } },
+        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
         include: { turma: { select: turmaSelect } },
       },
     },
@@ -133,12 +137,13 @@ export async function getCoordinatorPresentationTurmas(userId: string) {
     where: { userId },
     select: {
       turmaAssignments: {
-        where: { turma: { schoolId: schoolContext.schoolId } },
+        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
         select: {
           turma: {
             select: {
               id: true,
               name: true,
+              academicYear: true,
               subjects: { orderBy: { name: "asc" }, select: { name: true } },
             },
           },

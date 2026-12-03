@@ -18,7 +18,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return Response.json({ error: "A lista de alunos é inválida." }, { status: 400 });
     }
     const turma = await prisma.turma.findFirst({
-      where: { id, schoolId: context.schoolId },
+      where: { id, schoolId: context.schoolId, academicYear: context.academicYear },
       select: { id: true },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });

@@ -19,9 +19,9 @@ export async function GET() {
 
   try {
     const [turmas, students] = await Promise.all([
-      prisma.turma.findMany({ where: { isInternship: true, schoolId: schoolContext.schoolId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      prisma.turma.findMany({ where: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
       prisma.student.findMany({
-        where: { turma: { isInternship: true, schoolId: schoolContext.schoolId } },
+        where: { turma: { isInternship: true, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
         orderBy: [{ turma: { name: "asc" } }, { name: "asc" }],
         select: {
           id: true,

@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     const turma = await prisma.turma.create({
       data: {
         schoolId: schoolContext.schoolId,
+        academicYear: schoolContext.academicYear,
         name,
         educationType,
       },

@@ -23,8 +23,8 @@ export async function PATCH(
     // Verify the coordinator owns this turma
     const turma = await prisma.turma.findFirst({
       where: isAdmin
-        ? { id: turmaId, schoolId: schoolContext.schoolId }
-        : { id: turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+        ? { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+        : { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
 
@@ -34,7 +34,7 @@ export async function PATCH(
 
     // Verify the student belongs to this turma
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { turmaId: true, active: true },
     });
 

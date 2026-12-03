@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { isWeeklyPeriodClosed, getClosedWeeklyPeriods } from "@/lib/closed-periods";
 import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 declare global {
   var prismaAdminPeriods: PrismaClient | undefined;
@@ -21,19 +22,18 @@ export async function GET() {
   if (!session?.user?.id || !schoolContext || schoolContext.role !== "ADMIN") {
     return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   }
-
   try {
     const [closedPeriods, monthlyClosures, turmas] = await Promise.all([
       getClosedWeeklyPeriods(prisma, schoolContext.schoolId),
       prisma.closedTurmaMonthlyPeriod.findMany({
-        where: { turma: { schoolId: schoolContext.schoolId } },
+        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
         include: {
           turma: { select: { id: true, name: true } },
           closedBy: { select: { id: true, name: true, email: true } },
         },
         orderBy: [{ periodStart: "desc" }, { turma: { name: "asc" } }],
       }),
-      prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     ]);
     return NextResponse.json({ closedPeriods, monthlyClosures, turmas });
   } catch (error) {
@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   if (!session?.user?.id || !schoolContext || schoolContext.role !== "ADMIN") {
     return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   }
+  const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
 
   try {
     const body = await request.json();
@@ -56,15 +57,14 @@ export async function POST(request: Request) {
     if (action === "closeTurmaMonth" || action === "openTurmaMonth") {
       const turmaId = typeof body.turmaId === "string" ? body.turmaId : "";
       const periodKey = typeof body.periodKey === "string" ? body.periodKey : "";
-      const years = [new Date().getFullYear() - 3, new Date().getFullYear() - 2, new Date().getFullYear() - 1, new Date().getFullYear()];
-      const period = years.flatMap((year) => getMonthlyCoordinationPeriods(year)).find((item) => item.key === periodKey);
+      const period = getMonthlyCoordinationPeriods(Number(academicYear.slice(0, 4))).find((item) => item.key === periodKey);
       if (!turmaId || !period || period.start > new Date()) {
         return NextResponse.json({ error: "Selecione uma turma e um período mensal válido, não futuro." }, { status: 400 });
       }
 
       const start = new Date(`${formatPeriodDate(period.start)}T12:00:00.000Z`);
       const end = new Date(`${formatPeriodDate(period.end)}T12:00:00.000Z`);
-      const turma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId }, select: { id: true } });
+      const turma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
       if (!turma) return NextResponse.json({ error: "Turma não encontrada." }, { status: 404 });
 
       if (action === "closeTurmaMonth") {
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
 
     const requestedStart = new Date(weekStart);
     const requestedEnd = new Date(weekEnd);
-    const period = getWeeklyCoordinationPeriods(requestedStart.getUTCFullYear()).find((item) => formatPeriodDate(item.start) === formatPeriodDate(requestedStart) && formatPeriodDate(item.end) === formatPeriodDate(requestedEnd));
+    const period = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4))).find((item) => formatPeriodDate(item.start) === formatPeriodDate(requestedStart) && formatPeriodDate(item.end) === formatPeriodDate(requestedEnd));
     if (!period) return NextResponse.json({ error: "Período semanal inválido." }, { status: 400 });
     const start = new Date(`${formatPeriodDate(period.start)}T12:00:00.000Z`);
     const end = new Date(`${formatPeriodDate(period.end)}T12:00:00.000Z`);
@@ -102,6 +102,7 @@ export async function POST(request: Request) {
       const closedPeriod = await prisma.closedWeeklyPeriod.create({
         data: {
           schoolId: schoolContext.schoolId,
+          academicYear: schoolContext.academicYear,
           weekStart: start,
           weekEnd: end,
           closedByUserId: session.user.id!,
@@ -120,11 +121,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, closedPeriod });
     } else if (action === "open") {
       const matchingPeriods = await prisma.closedWeeklyPeriod.findMany({
-        where: { schoolId: schoolContext.schoolId, weekStart: { gte: new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`), lt: new Date(`${formatPeriodDate(period.start)}T23:59:59.999Z`) } },
+        where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, weekStart: { gte: new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`), lt: new Date(`${formatPeriodDate(period.start)}T23:59:59.999Z`) } },
         select: { id: true, weekEnd: true },
       });
       const ids = matchingPeriods.filter((closedPeriod) => formatPeriodDate(closedPeriod.weekEnd) === formatPeriodDate(period.end)).map((closedPeriod) => closedPeriod.id);
-      const result = ids.length ? await prisma.closedWeeklyPeriod.deleteMany({ where: { id: { in: ids }, schoolId: schoolContext.schoolId } }) : { count: 0 };
+      const result = ids.length ? await prisma.closedWeeklyPeriod.deleteMany({ where: { id: { in: ids }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }) : { count: 0 };
 
       if (result.count === 0) {
         return NextResponse.json({ error: "Este período não está fechado." }, { status: 400 });

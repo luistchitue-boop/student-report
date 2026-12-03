@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CalendarDays, Clock3, LockKeyhole, LockOpen, RotateCcw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -41,15 +41,15 @@ type MonthlyClosure = {
   closedBy: { id: string; name: string | null; email: string };
 };
 
-function getAvailableMonthlyPeriods() {
-  const currentYear = new Date().getFullYear();
-  return [currentYear - 2, currentYear - 1, currentYear]
+function getAvailableMonthlyPeriods(academicYear: string) {
+  const startYear = Number(academicYear.slice(0, 4));
+  return [startYear, startYear + 1]
     .flatMap((year) => getMonthlyCoordinationPeriods(year))
     .filter((period) => period.start <= new Date())
     .sort((a, b) => b.start.getTime() - a.start.getTime());
 }
 
-export function ClosedPeriodsManager() {
+export function ClosedPeriodsManager({ academicYear }: { academicYear: string }) {
   const [weeklyPeriods, setWeeklyPeriods] = useState<WeeklyPeriodWithStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<"idle" | "saving" | "success" | "error">("idle");
@@ -58,12 +58,12 @@ export function ClosedPeriodsManager() {
   const [closeReason, setCloseReason] = useState("");
   const [turmas, setTurmas] = useState<Turma[]>([]);
   const [monthlyClosures, setMonthlyClosures] = useState<MonthlyClosure[]>([]);
-  const monthlyPeriods = getAvailableMonthlyPeriods();
+  const monthlyPeriods = getAvailableMonthlyPeriods(academicYear);
   const [selectedMonthKey, setSelectedMonthKey] = useState(() => monthlyPeriods[0]?.key ?? "");
   const [selectedTurmaId, setSelectedTurmaId] = useState("");
   const [monthlyCloseReason, setMonthlyCloseReason] = useState("");
 
-  async function loadPeriods(preserveMessage = false) {
+  const loadPeriods = useCallback(async (preserveMessage = false) => {
     setLoading(true);
     if (!preserveMessage) setMessage("");
     try {
@@ -80,7 +80,7 @@ export function ClosedPeriodsManager() {
         ])
       );
 
-      const allPeriods = getWeeklyCoordinationPeriods(new Date().getFullYear()).map((period) => {
+      const allPeriods = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4))).map((period) => {
         const key = `${formatPeriodDate(period.start)}|${formatPeriodDate(period.end)}`;
         const closedInfo = closedPeriodsMap.get(key);
         return {
@@ -98,11 +98,11 @@ export function ClosedPeriodsManager() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [academicYear]);
 
   useEffect(() => {
     Promise.resolve().then(() => loadPeriods());
-  }, []);
+  }, [loadPeriods]);
 
   async function handleTogglePeriod(period: WeeklyPeriodWithStatus) {
     if (period.isClosed) {

@@ -24,7 +24,7 @@ export async function POST(
     }
 
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true, name: true },
     });
     if (!student) {
@@ -33,17 +33,18 @@ export async function POST(
 
     const turma = await prisma.turma.findFirst({
       where: role === "ADMIN"
-          ? { id: turmaId, schoolId: schoolContext.schoolId }
+          ? { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
         : role === "DIRECCAO"
           ? {
               id: turmaId,
-            schoolId: schoolContext.schoolId,
+              schoolId: schoolContext.schoolId,
+              academicYear: schoolContext.academicYear,
               OR: [
                 { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
                 { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
               ],
             }
-          : { id: turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+          : { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
     if (!turma) {
