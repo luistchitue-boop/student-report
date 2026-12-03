@@ -6,6 +6,7 @@ import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coo
 import { isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -27,13 +28,13 @@ function parseGradeClassification(assessmentType: unknown, trimester: unknown, e
   return { assessmentType: normalizedType as GradeAssessmentType, trimester: normalizedTrimester as Trimester };
 }
 
-async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string) {
+async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string, closedAcademicYears: string[] = []) {
   const isAdmin = userRole === "ADMIN";
 
   return prisma.turma.findFirst({
     where: isAdmin
-      ? { id: turmaId, schoolId, academicYear }
-      : { id: turmaId, schoolId, ...(academicYear ? { academicYear } : {}), teacherAssignments: { some: { teacher: { userId } } } },
+      ? { id: turmaId, schoolId, ...academicYearAccessFilter(userRole ?? "", academicYear, closedAcademicYears) }
+      : { id: turmaId, schoolId, ...academicYearAccessFilter(userRole ?? "", academicYear, closedAcademicYears), teacherAssignments: { some: { teacher: { userId } } } },
     include: {
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, age: true } },
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
   const trimester = searchParams.get("trimester");
   if (!turmaId || !subject) return NextResponse.json({ error: "Turma e disciplina são obrigatórias." }, { status: 400 });
 
-  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
   const classification = parseGradeClassification(assessmentType, trimester, turma.educationType);
@@ -103,7 +104,7 @@ export async function POST(request: NextRequest) {
     const grades = Array.isArray(body.grades) ? body.grades : [];
     if (!turmaId || !subject) return NextResponse.json({ error: "Turma e disciplina são obrigatórias." }, { status: 400 });
 
-    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
     if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
     if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const classification = parseGradeClassification(body.assessmentType, body.trimester, turma.educationType);

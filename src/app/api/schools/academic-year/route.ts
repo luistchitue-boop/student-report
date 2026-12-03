@@ -7,8 +7,8 @@ export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) return Response.json({ error: "Não autenticado." }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || schoolContext.role !== "ADMIN") {
-    return Response.json({ error: "Apenas administradores podem mudar o ano lectivo." }, { status: 403 });
+  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "DIRECCAO")) {
+    return Response.json({ error: "Apenas administradores e Direção podem mudar o ano lectivo." }, { status: 403 });
   }
 
   let body: unknown;

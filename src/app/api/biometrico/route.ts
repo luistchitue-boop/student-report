@@ -7,6 +7,7 @@ import { isWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { hasTurmaPeriodActivity } from "@/lib/turma-completeness";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Não é possível preencher um período futuro." }, { status: 400 });
     }
     const turma = await prisma.turma.findFirst({
-      where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
+      where: { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
 

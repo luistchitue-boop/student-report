@@ -17,7 +17,7 @@ async function getAccess() {
   if (!schoolContext || schoolContext.role !== "COORDENADOR" || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
     return { error: Response.json({ error: "Não tem acesso aos planos de aula desta escola." }, { status: 403 }) };
   }
-  return { userId: session.user.id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear };
+  return { userId: session.user.id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, closedAcademicYears: schoolContext.closedAcademicYears };
 }
 
 function parseUrls(value: unknown) {
@@ -52,7 +52,14 @@ export async function GET() {
   const access = await getAccess();
   if ("error" in access) return access.error;
   const lessonPlans = await prisma.lessonPlan.findMany({
-    where: { schoolId: access.schoolId, userId: access.userId },
+    where: {
+      schoolId: access.schoolId,
+      userId: access.userId,
+      OR: [
+        { turmaId: null },
+        { turma: { academicYear: { notIn: access.closedAcademicYears } } },
+      ],
+    },
     orderBy: { updatedAt: "desc" },
     include: { files: { include: { resource: { select: { id: true, name: true, url: true, contentType: true, size: true } } } } },
   });

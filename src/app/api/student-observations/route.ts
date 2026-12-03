@@ -7,6 +7,7 @@ import { isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { proofreadCoordinatorObservation } from "@/lib/proofread-observation";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -16,12 +17,15 @@ function parseDate(value: unknown) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-async function getAuthorizedStudent(studentId: string, userId: string, schoolId: string, academicYear: string | undefined, role: string) {
+async function getAuthorizedStudent(studentId: string, userId: string, schoolId: string, academicYear: string | undefined, closedAcademicYears: string[], role: string) {
   const isAdmin = role === "ADMIN";
+  const assignmentFilter = role === "DIRECCAO"
+    ? { OR: [{ teacherAssignments: { some: { teacher: { userId } } } }, { direccaoAssignments: { some: { teacher: { userId } } } }] }
+    : role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId } } } } : {};
   return prisma.student.findFirst({
     where: isAdmin
-      ? { id: studentId, turma: { schoolId, academicYear } }
-      : { id: studentId, turma: { schoolId, academicYear, teacherAssignments: { some: { teacher: { userId } } } } },
+      ? { id: studentId, turma: { schoolId, ...academicYearAccessFilter(role, academicYear, closedAcademicYears) } }
+      : { id: studentId, turma: { schoolId, ...academicYearAccessFilter(role, academicYear, closedAcademicYears), ...assignmentFilter } },
     select: { id: true, turmaId: true },
   });
 }
@@ -38,7 +42,7 @@ export async function GET(request: NextRequest) {
   if (!studentId || !weekStart) return NextResponse.json({ error: "studentId e weekStart são obrigatórios" }, { status: 400 });
 
   try {
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.closedAcademicYears, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
     const observation = await prisma.studentWeeklyObservation.findUnique({ where: { studentId_weekStart: { studentId, weekStart } } });
     return NextResponse.json({
@@ -74,7 +78,7 @@ export async function POST(request: NextRequest) {
     }
     if (officialPeriod.start > new Date()) return NextResponse.json({ error: "Não é possível melhorar uma observação de um período futuro." }, { status: 400 });
 
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.closedAcademicYears, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
     if (await isTurmaWeeklyPeriodClosed(student.turmaId, officialPeriod.start, officialPeriod.end, prisma)) {
       return NextResponse.json({ error: "Este período está fechado para esta turma." }, { status: 403 });
@@ -112,7 +116,7 @@ export async function PUT(request: NextRequest) {
     }
     if (officialPeriod.start > new Date()) return NextResponse.json({ error: "Não é possível registar observações num período futuro." }, { status: 400 });
 
-    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+    const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.closedAcademicYears, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
     if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 

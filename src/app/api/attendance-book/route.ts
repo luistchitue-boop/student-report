@@ -5,6 +5,7 @@ import { createActivityLog } from "@/lib/activity-log";
 import { isTurmaDateClosed } from "@/lib/closed-periods";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -17,13 +18,19 @@ function isWeekend(dateInput: string) {
   return day === 0 || day === 6;
 }
 
-async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string) {
+async function getAuthorizedTurma(userId: string, turmaId: string, schoolId: string, academicYear?: string, userRole?: string, closedAcademicYears: string[] = []) {
   const isAdmin = userRole === "ADMIN";
+  const assignmentFilter = userRole === "DIRECCAO"
+    ? { OR: [{ teacherAssignments: { some: { teacher: { userId } } } }, { direccaoAssignments: { some: { teacher: { userId } } } }] }
+    : isAdmin ? {} : { teacherAssignments: { some: { teacher: { userId } } } };
 
   return prisma.turma.findFirst({
-    where: isAdmin
-      ? { id: turmaId, schoolId, academicYear }
-      : { id: turmaId, schoolId, academicYear, teacherAssignments: { some: { teacher: { userId } } } },
+    where: {
+      id: turmaId,
+      schoolId,
+      ...academicYearAccessFilter(userRole ?? "", academicYear, closedAcademicYears),
+      ...assignmentFilter,
+    },
     include: {
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true, age: true } },
@@ -46,7 +53,7 @@ export async function GET(request: NextRequest) {
   if (!turmaId || !date || !subject) return NextResponse.json({ error: "Turma, date, and subject are required" }, { status: 400 });
   if (isWeekend(date)) return NextResponse.json({ error: "Não é possível registar faltas aos fins de semana." }, { status: 400 });
 
-  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+  const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
 
   const dia = normalizeDay(date);
@@ -100,7 +107,7 @@ export async function POST(request: NextRequest) {
     if (date > todayKey) return NextResponse.json({ error: "Não é possível registar faltas numa data futura." }, { status: 400 });
     if (isWeekend(date)) return NextResponse.json({ error: "Não é possível registar faltas aos fins de semana." }, { status: 400 });
 
-    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
+    const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
     if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
     if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });

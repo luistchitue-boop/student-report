@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -21,11 +22,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 
   const { id } = await params;
   const isAdmin = schoolContext.role === "ADMIN";
+  const assignmentFilter = schoolContext.role === "DIRECCAO"
+    ? { OR: [{ teacherAssignments: { some: { teacher: { userId: session.user.id } } } }, { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } }] }
+    : isAdmin ? {} : { teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
 
   const turma = await prisma.turma.findFirst({
-    where: isAdmin
-      ? { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
-      : { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+    where: { id, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), ...assignmentFilter },
     select: { subjects: { orderBy: { name: "asc" }, select: { name: true } } },
   });
 

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 import { getSubjectPerformance } from "@/lib/turma-subject-performance";
 
 const prisma = new PrismaClient();
@@ -33,13 +34,13 @@ export async function GET(request: NextRequest) {
   try {
     const role = schoolContext.role;
     const accessFilter = role === "ADMIN"
-      ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+      ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
       : role === "DIRECCAO"
-        ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, OR: [
+        ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears), OR: [
           { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
           { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
         ] }
-        : { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
+        : { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
 
     const turma = await prisma.turma.findFirst({
       where: { id: turmaId, ...accessFilter },

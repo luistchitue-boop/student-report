@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -27,10 +28,13 @@ export async function GET(request: NextRequest) {
 
   try {
     const isAdmin = schoolContext.role === "ADMIN";
+    const turmaAccess = schoolContext.role === "DIRECCAO"
+      ? { OR: [{ teacherAssignments: { some: { teacher: { userId: session.user.id } } } }, { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } }] }
+      : { teacherAssignments: { some: { teacher: { userId: session.user.id } } } };
     const student = await prisma.student.findFirst({
       where: isAdmin
-        ? { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }
-        : { id: studentId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } },
+        ? { id: studentId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } }
+        : { id: studentId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), ...turmaAccess } },
       select: { id: true, turma: { select: { gradeScale: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });

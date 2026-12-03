@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -26,7 +27,7 @@ export async function POST(
     }
 
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } },
       select: { id: true, name: true },
     });
     if (!student) {
@@ -35,18 +36,18 @@ export async function POST(
 
     const turma = await prisma.turma.findFirst({
       where: role === "ADMIN"
-          ? { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+          ? { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
         : role === "DIRECCAO"
           ? {
               id: turmaId,
               schoolId: schoolContext.schoolId,
-              academicYear: schoolContext.academicYear,
+              ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears),
               OR: [
                 { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
                 { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
               ],
             }
-          : { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+          : { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
     if (!turma) {

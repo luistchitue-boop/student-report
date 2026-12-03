@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -24,8 +25,8 @@ export async function PATCH(
     // Verify the coordinator owns this turma
     const turma = await prisma.turma.findFirst({
       where: isAdmin
-        ? { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
-        : { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+        ? { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
+        : { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
 
@@ -36,7 +37,7 @@ export async function PATCH(
 
     // Verify the student belongs to this turma
     const student = await prisma.student.findFirst({
-      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+      where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } },
       select: { turmaId: true, active: true },
     });
 

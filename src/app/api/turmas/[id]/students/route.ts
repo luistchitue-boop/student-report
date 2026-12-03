@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -40,8 +41,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const turma = await prisma.turma.findFirst({
       where: isAdmin
-        ? { id: turmaId, schoolId: schoolContext.schoolId, ...(schoolContext.academicYear ? { academicYear: schoolContext.academicYear } : {}) }
-        : { id: turmaId, schoolId: schoolContext.schoolId, teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
+        ? { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
+        : { id: turmaId, schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
       select: { id: true },
     });
     if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });

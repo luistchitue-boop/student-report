@@ -5,6 +5,7 @@ import { getSchoolContext } from "@/lib/school-context";
 import { isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { generateMonthlyComment } from "@/lib/generate-monthly-comment";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
         id: studentId,
         turma: {
           schoolId: context.schoolId,
-          academicYear: context.academicYear,
+          ...academicYearAccessFilter(context.role, context.academicYear, context.closedAcademicYears),
           ...(context.role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId: session.user.id } } } } : {}),
         },
       },

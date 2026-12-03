@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { getSchoolContext } from "@/lib/school-context";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 declare global {
   var prisma: PrismaClient | undefined;
@@ -119,7 +120,7 @@ export async function getCoordinatorTurmas(userId: string) {
     where: { userId },
     include: {
       turmaAssignments: {
-        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+        where: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } },
         include: { turma: { select: turmaSelect } },
       },
     },
@@ -137,7 +138,7 @@ export async function getCoordinatorPresentationTurmas(userId: string) {
     where: { userId },
     select: {
       turmaAssignments: {
-        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+        where: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } },
         select: {
           turma: {
             select: {

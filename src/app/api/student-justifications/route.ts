@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -50,8 +51,8 @@ export async function POST(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
     const absences = await prisma.absence.findMany({
       where: isAdmin
-        ? { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
-        : { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
+        ? { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } } }
+        : { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
       select: { id: true, dia: true, studentId: true, student: { select: { turmaId: true } } },
     });
 

@@ -41,11 +41,19 @@ export async function getSchoolContext(userId?: string) {
 
   if (!membership) return null;
 
+  const closedAcademicYears = await prisma.academicYearClosure.findMany({
+    where: { schoolId: membership.schoolId },
+    select: { academicYear: true },
+  });
+
   return {
     userId: effectiveUserId,
     schoolId: membership.schoolId,
     role: membership.role,
-    academicYear: membership.role === "ADMIN" ? (isAcademicYear(requestedAcademicYear) ? requestedAcademicYear : DEFAULT_ACADEMIC_YEAR) : undefined,
+    academicYear: membership.role === "ADMIN" || membership.role === "DIRECCAO"
+      ? (isAcademicYear(requestedAcademicYear) ? requestedAcademicYear : DEFAULT_ACADEMIC_YEAR)
+      : undefined,
+    closedAcademicYears: closedAcademicYears.map(({ academicYear }) => academicYear),
     school: membership.school,
   };
 }

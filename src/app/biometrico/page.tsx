@@ -10,6 +10,7 @@ import { hasTurmaPeriodActivity } from "@/lib/turma-completeness";
 import { BiometricoClient } from "./biometrico-client";
 import { getSchoolContext } from "@/lib/school-context";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -25,7 +26,7 @@ export default async function BiometricoPage({
 
   const now = new Date();
   const turmas = await prisma.turma.findMany({
-    where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
+    where: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { isMain: true, teacher: { userId: session.user.id } } } },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
@@ -37,7 +38,7 @@ export default async function BiometricoPage({
   const closedPeriods = await getClosedWeeklyPeriods(prisma, schoolContext.schoolId);
   const closedPeriodKeys = new Set(closedPeriods.map((period) => `${formatPeriodDate(period.weekStart)}:${formatPeriodDate(period.weekEnd)}`));
   const reports = await prisma.weeklyCoordinationReport.findMany({
-    where: { userId: session.user.id, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, weekStart: { gte: periods[0]?.start, lte: periods[periods.length - 1]?.end } },
+    where: { userId: session.user.id, turmaId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) }, weekStart: { gte: periods[0]?.start, lte: periods[periods.length - 1]?.end } },
     select: { id: true, weekStart: true, weekEnd: true, title: true, description: true },
   });
   const reportByWeek = new Map(reports.map((report) => [formatPeriodDate(report.weekStart), report]));

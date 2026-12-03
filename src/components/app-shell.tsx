@@ -141,7 +141,7 @@ export function AppShell({ children, active }: { children: ReactNode; active: ke
         />
         <SidebarInset className="min-h-svh bg-muted/30">
           <div className="relative">
-            <SiteHeader title={sectionTitles[active]} academicYear={role === "ADMIN" ? academicYear : undefined} academicYears={academicYears} changingAcademicYear={changingAcademicYear} onChangeAcademicYear={(year) => void changeAcademicYear(year)} />
+            <SiteHeader title={sectionTitles[active]} academicYear={role === "ADMIN" || role === "DIRECCAO" ? academicYear : undefined} academicYears={academicYears} changingAcademicYear={changingAcademicYear} onChangeAcademicYear={(year) => void changeAcademicYear(year)} />
             {academicYearError && <p role="alert" className="absolute right-4 top-full z-50 mt-1 rounded-md border bg-background px-3 py-2 text-xs text-destructive shadow-sm">{academicYearError}</p>}
           </div>
           {children}

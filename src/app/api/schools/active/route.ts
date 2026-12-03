@@ -39,8 +39,8 @@ export async function GET() {
     memberships,
     activeSchoolId: activeMembership?.schoolId ?? null,
     role: activeMembership?.role ?? null,
-    academicYear: activeMembership?.role === "ADMIN" && isAcademicYear(selectedAcademicYear) ? selectedAcademicYear : DEFAULT_ACADEMIC_YEAR,
-    academicYears: activeMembership?.role === "ADMIN" ? ACADEMIC_YEARS : [],
+    academicYear: (activeMembership?.role === "ADMIN" || activeMembership?.role === "DIRECCAO") && isAcademicYear(selectedAcademicYear) ? selectedAcademicYear : DEFAULT_ACADEMIC_YEAR,
+    academicYears: activeMembership?.role === "ADMIN" || activeMembership?.role === "DIRECCAO" ? ACADEMIC_YEARS : [],
     canUsePresentations: Boolean(presentationGrant),
     isRoot: Boolean(root),
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
@@ -88,5 +88,5 @@ export async function POST(request: Request) {
       })
     : null;
 
-  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, academicYear: DEFAULT_ACADEMIC_YEAR, academicYears: membership.role === "ADMIN" ? ACADEMIC_YEARS : [], canUsePresentations: Boolean(presentationGrant) });
+  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, academicYear: DEFAULT_ACADEMIC_YEAR, academicYears: membership.role === "ADMIN" || membership.role === "DIRECCAO" ? ACADEMIC_YEARS : [], canUsePresentations: Boolean(presentationGrant) });
 }

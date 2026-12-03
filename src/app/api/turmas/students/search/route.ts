@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 export const runtime = "nodejs";
 
@@ -18,18 +19,18 @@ export async function GET(request: Request) {
   if (query.length < 2) return Response.json({ students: [] }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 
   const classScope = schoolContext.role === "ADMIN"
-    ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }
+    ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
     : schoolContext.role === "DIRECCAO"
       ? {
           schoolId: schoolContext.schoolId,
-          academicYear: schoolContext.academicYear,
+          ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears),
           OR: [
             { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
             { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
           ],
         }
       : schoolContext.role === "COORDENADOR"
-        ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } }
+        ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } }
         : null;
 
   if (!classScope) return Response.json({ error: "Não tem permissão para pesquisar alunos." }, { status: 403 });

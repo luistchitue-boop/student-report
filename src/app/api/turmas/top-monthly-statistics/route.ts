@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 const prisma = new PrismaClient();
 
@@ -24,11 +25,11 @@ export async function GET(request: NextRequest) {
 
   try {
     const accessFilter = role === "DIRECCAO"
-      ? { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, OR: [
+      ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears), OR: [
         { teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
         { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
       ] }
-      : { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear };
+      : { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears) };
     const turmas = await prisma.turma.findMany({
       where: accessFilter,
       orderBy: { name: "asc" },
