@@ -15,6 +15,7 @@ export function matchPdfRoster(lines: string[], students: Student[], inactiveStu
   const seen = new Set<string>();
   const conflicts: string[] = [];
   const unknown: string[] = [];
+  const ignoredLines: string[] = [];
   for (const line of lines) {
     const text = ` ${normalize(line)} `;
     const statusIsEnrolled = /\bmatriculado\b/.test(text) && !/\bnao\s+matriculado\b/.test(text);
@@ -31,10 +32,13 @@ export function matchPdfRoster(lines: string[], students: Student[], inactiveStu
         (student.active && !(hasStatusColumn && !statusIsEnrolled) ? matched : ignored).push({ id: student.id, name: student.name });
       }
     } else if (/^\s*\d{1,4}\s*[.)\-]?\s+\p{L}/u.test(line)) {
-      unknown.push(line);
+      const hasStudentMetadata = /\b\d{1,2}\s+\d{1,2}\s+\d{4}\b/.test(text)
+        && /\b(masculino|feminino)\b/.test(text);
+      if (hasStatusColumn && hasStudentMetadata && !statusIsEnrolled) ignoredLines.push(line);
+      else unknown.push(line);
     }
   }
-  return { matched, missing: students.filter((student) => !seen.has(student.id)), conflicts, unknown, ignored };
+  return { matched, missing: students.filter((student) => !seen.has(student.id)), conflicts, unknown, ignored, ignoredLines };
 }
 
 export async function extractPdfLines(buffer: ArrayBuffer) {

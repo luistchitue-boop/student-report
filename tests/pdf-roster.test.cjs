@@ -60,6 +60,31 @@ test("students whose ESTADO is not MATRICULADO are ignored and do not count as m
   assert.deepEqual(result.unknown, []);
 });
 
+test("unmatched non-MATRICULADO table rows with date and gender are ignored", () => {
+  const ignoredRow = "16 UNKNOWN STUDENT MT - 12 CG B 19/09/2006 MASCULINO";
+  const result = matchPdfRoster([
+    "FOTO Nº NOME DO ALUNO ESTADO DATA DE NASCIMENTO GÉNERO",
+    "1 ANA MARIA MATRICULADO 01/01/2010 FEMININO",
+    "2 BRUNO COSTA MATRICULADO 01/01/2010 MASCULINO",
+    "3 ZELIA DIAS MATRICULADO 01/01/2010 FEMININO",
+    ignoredRow,
+  ], students);
+  assert.deepEqual(result.matched.map((student) => student.id), ["a", "b", "c"]);
+  assert.deepEqual(result.missing, []);
+  assert.deepEqual(result.unknown, []);
+  assert.deepEqual(result.ignoredLines, [ignoredRow]);
+});
+
+test("unmatched MATRICULADO table rows still require review", () => {
+  const unknownRow = "16 UNKNOWN STUDENT MATRICULADO 19/09/2006 MASCULINO";
+  const result = matchPdfRoster([
+    "FOTO Nº NOME DO ALUNO ESTADO DATA DE NASCIMENTO GÉNERO",
+    unknownRow,
+  ], []);
+  assert.deepEqual(result.unknown, [unknownRow]);
+  assert.deepEqual(result.ignoredLines, []);
+});
+
 test("a non-MATRICULADO status does not suppress names in PDFs without an ESTADO column", () => {
   const result = matchPdfRoster(["1. Ana Maria transferido"], students);
   assert.deepEqual(result.matched.map((student) => student.id), ["a"]);

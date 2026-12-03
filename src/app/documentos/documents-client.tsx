@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type Turma = { id: string; name: string; studentCount: number; hasSavedOrder: boolean };
-type RosterReview = { matched: Array<{ id: string; name: string }>; missing: Array<{ id: string; name: string }>; ignored: Array<{ id: string; name: string }>; conflicts: string[]; unknown: string[] };
+type RosterReview = { matched: Array<{ id: string; name: string }>; missing: Array<{ id: string; name: string }>; ignored: Array<{ id: string; name: string }>; ignoredLines: string[]; conflicts: string[]; unknown: string[] };
 
 function normalized(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().trim();
@@ -145,6 +145,7 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
                 <p className="text-sm font-medium">Ordem identificada ({rosterReview.matched.length} aluno(s))</p>
                 <ol className="max-h-48 list-decimal space-y-1 overflow-y-auto rounded-lg border bg-background py-3 pl-10 pr-3 text-sm">{rosterReview.matched.map((student) => <li key={student.id}>{student.name}</li>)}</ol>
                 {rosterReview.ignored.length > 0 && <p className="text-sm text-muted-foreground">Ignorados na ordem por não estarem matriculados no PDF ou estarem inativos: {rosterReview.ignored.map((student) => student.name).join(", ")}.</p>}
+                {rosterReview.ignoredLines.length > 0 && <p className="text-sm text-muted-foreground">Linhas ignoradas por terem um estado diferente de MATRICULADO: {rosterReview.ignoredLines.join("; ")}.</p>}
                 {rosterReview.missing.length > 0 && <p className="text-sm text-destructive">Não encontrados: {rosterReview.missing.map((student) => student.name).join(", ")}.</p>}
                 {rosterReview.conflicts.length > 0 && <p className="text-sm text-destructive">Linhas repetidas ou ambíguas: {rosterReview.conflicts.join("; ")}.</p>}
                 {rosterReview.unknown.length > 0 && <p className="text-sm text-destructive">Linhas numeradas sem correspondência: {rosterReview.unknown.join("; ")}.</p>}
