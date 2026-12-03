@@ -4,8 +4,9 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardList, FileCheck, FileText, GraduationCap, Sparkles, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ClipboardList, FileCheck, FileText, GraduationCap, Pencil, Sparkles, Users } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -68,12 +69,18 @@ function getShortStudentName(name: string) {
   return `${parts[0]} ${parts[parts.length - 1]}`;
 }
 
-export function StudentRecordClient({ turma, student, school, nextStudent, initialWeek, canEdit, canAddParent }: { turma: { id: string; name: string; schedule: string; students: number; gradeScale: number; subjects: string[] }; student: { id: string; name: string; age: number; attendance: string; avatarUrl?: string | null; parents: Array<{ id: string; name: string; phone: string; email: string }> }; school: { id: string; name: string; logoUrl: string | null; address: string | null; website: string | null; reportEmailTemplate: string | null }; nextStudent: { id: string; name: string } | null; initialWeek: string; canEdit: boolean; canAddParent: boolean }) {
+export function StudentRecordClient({ turma, student, school, nextStudent, initialWeek, canEdit, canRenameStudent, canAddParent }: { turma: { id: string; name: string; schedule: string; students: number; gradeScale: number; subjects: string[] }; student: { id: string; name: string; age: number; attendance: string; avatarUrl?: string | null; parents: Array<{ id: string; name: string; phone: string; email: string }> }; school: { id: string; name: string; logoUrl: string | null; address: string | null; website: string | null; reportEmailTemplate: string | null }; nextStudent: { id: string; name: string } | null; initialWeek: string; canEdit: boolean; canRenameStudent: boolean; canAddParent: boolean }) {
+  const router = useRouter();
   const weeklyPeriods = getWeeklyCoordinationPeriods(new Date().getFullYear());
   const initialReportPeriod = weeklyPeriods.find((period) => period.key === initialWeek);
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const [tab, setTab] = useState<StudentTab>(initialReportPeriod ? "relatorio" : "resumo");
+  const [studentName, setStudentName] = useState(student.name);
+  const [nameDraft, setNameDraft] = useState(student.name);
+  const [showNameDialog, setShowNameDialog] = useState(false);
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameError, setNameError] = useState("");
   const [gradeStart, setGradeStart] = useState("");
   const [gradeEnd, setGradeEnd] = useState("");
   const [summaryStart, setSummaryStart] = useState("");
@@ -150,6 +157,36 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
     }
     setSummaryStart(value);
     setSummaryEnd(period ? formatPeriodDate(period.end) : "");
+  }
+
+  async function saveStudentName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = nameDraft.trim();
+    if (!name) {
+      setNameError("O nome do aluno é obrigatório.");
+      return;
+    }
+
+    setNameSaving(true);
+    setNameError("");
+    try {
+      const response = await fetch(`/api/turmas/${encodeURIComponent(turma.id)}/students/${encodeURIComponent(student.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível atualizar o nome do aluno.");
+
+      setStudentName(data.student.name);
+      setShowNameDialog(false);
+      router.replace(`/turmas/${encodeURIComponent(turma.id)}/${encodeURIComponent(student.id)}`);
+      router.refresh();
+    } catch (error) {
+      setNameError(error instanceof Error ? error.message : "Não foi possível atualizar o nome do aluno.");
+    } finally {
+      setNameSaving(false);
+    }
   }
 
   useEffect(() => {
@@ -456,7 +493,7 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
           <div style="display:flex;align-items:center;gap:12px;"><div style="text-align:right;color:#60716a;font-size:11px;line-height:1.6;"><strong style="display:block;color:#1b3d34;font-size:12px;">PERÍODO</strong>${escapeHtml(reportStart)} a ${escapeHtml(reportEnd)}</div>${schoolQr ? `<img src="${schoolQr}" alt="Código QR do website da escola" style="width:56px;height:56px;object-fit:contain;" />` : ""}</div>
         </div>
         <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:12px;margin:18px 0 28px;">
-          <div style="background:#1b3d34;color:#fff;border-radius:12px;padding:16px 18px;"><span style="display:block;color:#b9d7c4;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:7px;">Aluno</span><span style="font-size:19px;font-weight:800;">${escapeHtml(student.name)}</span></div>
+          <div style="background:#1b3d34;color:#fff;border-radius:12px;padding:16px 18px;"><span style="display:block;color:#b9d7c4;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:7px;">Aluno</span><span style="font-size:19px;font-weight:800;">${escapeHtml(studentName)}</span></div>
           <div style="background:#f1f7f2;border:1px solid #d8e7dc;border-radius:12px;padding:16px 18px;"><span style="display:block;color:#5b6d68;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:7px;">Turma</span><span style="font-size:16px;font-weight:800;color:#1b3d34;">${escapeHtml(turma.name)}</span></div>
           <div style="background:#fff7df;border:1px solid #f0dfaa;border-radius:12px;padding:16px 18px;"><span style="display:block;color:#806b2c;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:7px;">Média geral</span><span style="font-size:24px;font-weight:800;color:#6d581e;">${normalizedGrades.length ? (normalizedGrades.reduce((total, grade) => total + grade.value, 0) / normalizedGrades.length).toFixed(1) : "0.0"}</span></div>
           <div style="background:#edf4ee;border:1px solid #cfe1d2;border-radius:12px;padding:16px 18px;"><span style="display:block;color:#5b6d68;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:7px;">Comportamento</span><span style="font-size:16px;font-weight:800;color:#1b3d34;">${escapeHtml(behavior || "Não informado")}</span></div>
@@ -501,7 +538,7 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
           pdf.addImage(pageCanvas.toDataURL("image/png"), "PNG", 9, 9, imgWidth, sourceHeight / pixelsPerMillimeter);
           sourceY += sourceHeight;
         }
-        pdf.save(`relatorio-${student.name.toLowerCase().replace(/\s+/g, "-")}.pdf`);
+        pdf.save(`relatorio-${studentName.toLowerCase().replace(/\s+/g, "-")}.pdf`);
         setStatusMessage("PDF gerado com sucesso.");
       } catch (error) {
         console.error("PDF generation failed", error);
@@ -538,7 +575,7 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
   const maxSubjectAverage = Math.max(20, ...subjectAverages.map((item) => item.average));
   const maxFaultCount = Math.max(1, ...faultTypeCounts.map((item) => item.count));
   const maxGradeBandCount = Math.max(1, ...gradeBands.map((item) => item.count));
-  const shortStudentName = getShortStudentName(student.name);
+  const shortStudentName = getShortStudentName(studentName);
 
   return (
     <AppShell active="turmas">
@@ -546,7 +583,10 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
         <header className="flex flex-col justify-between gap-4 pb-5 sm:flex-row sm:items-end">
           <div className="min-w-0 space-y-1">
             <p className="text-xs font-semibold uppercase tracking-widest text-primary">Perfil do aluno</p>
-            <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{student.name}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">{studentName}</h1>
+              {canRenameStudent && <Button type="button" variant="outline" size="sm" onClick={() => { setNameDraft(studentName); setNameError(""); setShowNameDialog(true); }}><Pencil /> Editar nome</Button>}
+            </div>
             <p className="text-sm text-muted-foreground">Acompanhe o percurso escolar e os registos do aluno.</p>
           </div>
           <Link href={`/turmas/${turma.id}`} className={buttonVariants({ variant: "outline", size: "lg", className: "w-fit" })}><ArrowLeft /> Voltar à turma</Link>
@@ -556,11 +596,11 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <Avatar className="size-16 ring-4 ring-background sm:size-20">
               {student.avatarUrl && <AvatarImage src={student.avatarUrl} alt={`Fotografia de ${shortStudentName}`} />}
-              <AvatarFallback className="bg-primary/10 text-xl font-bold text-primary">{student.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</AvatarFallback>
+              <AvatarFallback className="bg-primary/10 text-xl font-bold text-primary">{studentName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-xs font-semibold uppercase tracking-widest text-primary">Ficha individual</p>
-              <h2 className="break-words text-xl font-semibold tracking-tight">{student.name}</h2>
+              <h2 className="break-words text-xl font-semibold tracking-tight">{studentName}</h2>
               <p className="text-sm text-muted-foreground">{turma.name}{student.age ? ` · ${student.age} anos` : ""}</p>
             </div>
             <Badge variant="secondary" className="w-fit"><GraduationCap /> {turma.name}</Badge>
@@ -772,6 +812,25 @@ export function StudentRecordClient({ turma, student, school, nextStudent, initi
               {/* Authenticated attachments are served directly by the application. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {previewAbsenceId && <img className="mx-auto max-h-[75vh] max-w-full object-contain" src={`/api/student-justifications/${previewAbsenceId}/attachment`} alt="Comprovativo da falta" />}
+            </DialogContent>
+          </Dialog>
+          <Dialog open={showNameDialog} onOpenChange={(open) => { if (!nameSaving) { setShowNameDialog(open); if (!open) setNameError(""); } }}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Alterar nome do aluno</DialogTitle>
+                <DialogDescription>O novo nome será utilizado nos registos e documentos deste aluno.</DialogDescription>
+              </DialogHeader>
+              <DialogCloseButton aria-label="Fechar" />
+              <form className="grid gap-4" onSubmit={saveStudentName}>
+                <label className="grid gap-2 text-sm font-medium">Nome completo
+                  <Input autoFocus required maxLength={160} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} />
+                </label>
+                {nameError && <p role="alert" className="text-sm text-destructive">{nameError}</p>}
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setShowNameDialog(false)} disabled={nameSaving}>Cancelar</Button>
+                  <Button type="submit" disabled={nameSaving || !nameDraft.trim()}>{nameSaving ? "A guardar…" : "Guardar nome"}</Button>
+                </DialogFooter>
+              </form>
             </DialogContent>
           </Dialog>
         </main>
