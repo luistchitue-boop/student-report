@@ -8,6 +8,7 @@ import { isSendableEmailAddress } from "@/lib/email-address";
 import { generateInternshipReportPdf } from "@/lib/internship-report-pdf";
 import { createInternshipReportShareSignature } from "@/lib/internship-report-share";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 import { renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 
 declare global {
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
     });
     const parent = report?.student.parents[0];
     if (!report || !parent) return NextResponse.json({ error: "O relatório ou encarregado selecionado não pertence a um aluno de estágio." }, { status: 404 });
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, report.student.id)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     let recipientContact = "";
     if (channel === "EMAIL") {

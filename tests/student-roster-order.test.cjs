@@ -88,6 +88,7 @@ test("student spreadsheet does not change document ordering", async () => {
       if (id === "@/auth") return { auth: async () => ({ user: { id: "admin" } }) };
       if (id === "@/lib/school-context") return { getSchoolContext: async () => ({ role: "ADMIN", schoolId: "school" }) };
       if (id === "@/lib/student-roster-order") return { saveStudentRosterOrder, studentRosterOrderBy };
+      if (id === "@/lib/academic-year-closures") return { ACADEMIC_YEAR_CLOSED_MESSAGE: "closed", isTurmaAcademicYearClosed: async () => false };
       return originalRequire.call(this, id);
     };
     route = loadTypeScript("src/app/api/turmas/[id]/students/import/route.ts");
@@ -127,6 +128,7 @@ for (const hasSavedOrder of [true, false]) {
         if (id === "@/auth") return { auth: async () => ({ user: { id: "admin" } }) };
         if (id === "@/lib/school-context") return { getSchoolContext: async () => ({ role: "ADMIN", schoolId: "school" }) };
         if (id === "@/lib/student-roster-order") return { studentRosterOrderBy, saveStudentRosterOrder: async (tx, turmaId, ids) => { assert.equal(tx, transaction); assert.equal(turmaId, "turma"); order = ids; } };
+        if (id === "@/lib/academic-year-closures") return { ACADEMIC_YEAR_CLOSED_MESSAGE: "closed", isTurmaAcademicYearClosed: async () => false };
         return originalRequire.call(this, id);
       };
       route = loadTypeScript("src/app/api/turmas/[id]/students/import/route.ts");

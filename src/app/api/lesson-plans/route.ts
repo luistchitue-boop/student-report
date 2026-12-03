@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { getCoordinatorPresentationTurmas, hasCoordinatorPresentationAccess } from "@/lib/teacher-data";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ async function getAccess() {
   if (!schoolContext || schoolContext.role !== "COORDENADOR" || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
     return { error: Response.json({ error: "Não tem acesso aos planos de aula desta escola." }, { status: 403 }) };
   }
-  return { userId: session.user.id, schoolId: schoolContext.schoolId };
+  return { userId: session.user.id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear };
 }
 
 function parseUrls(value: unknown) {
@@ -75,6 +76,7 @@ export async function POST(request: Request) {
     const resourceIds = parseResourceIds(body.resourceIds);
     const id = typeof body.id === "string" ? body.id : "";
     if (!title || !subject || !level) return Response.json({ error: "O título, a disciplina e o nível são obrigatórios." }, { status: 400 });
+    if (turmaId && await isTurmaAcademicYearClosed(prisma, access.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     await validateTurma(access.userId, turmaId);
     await validateResources(access.userId, access.schoolId, resourceIds);
 
@@ -83,6 +85,8 @@ export async function POST(request: Request) {
       ? await prisma.$transaction(async (transaction) => {
           const owned = await transaction.lessonPlan.findFirst({ where: { id, schoolId: access.schoolId, userId: access.userId }, select: { id: true } });
           if (!owned) throw new Error("Plano de aula não encontrado.");
+          const currentPlan = await prisma.lessonPlan.findUnique({ where: { id }, select: { turmaId: true } });
+          if (currentPlan?.turmaId && await isTurmaAcademicYearClosed(prisma, access.schoolId, currentPlan.turmaId)) throw new Error(ACADEMIC_YEAR_CLOSED_MESSAGE);
           await transaction.lessonPlan.update({ where: { id }, data });
           await transaction.lessonPlanFile.deleteMany({ where: { lessonPlanId: id } });
           if (resourceIds.length) await transaction.lessonPlanFile.createMany({ data: resourceIds.map((resourceId) => ({ lessonPlanId: id, resourceId })) });
@@ -103,6 +107,9 @@ export async function DELETE(request: Request) {
   try {
     const body = await request.json();
     const id = typeof body.id === "string" ? body.id : "";
+    const lesson = await prisma.lessonPlan.findFirst({ where: { id, schoolId: access.schoolId, userId: access.userId }, select: { turmaId: true } });
+    if (!lesson) return Response.json({ error: "Plano de aula não encontrado." }, { status: 404 });
+    if (lesson.turmaId && await isTurmaAcademicYearClosed(prisma, access.schoolId, lesson.turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const result = await prisma.lessonPlan.deleteMany({ where: { id, schoolId: access.schoolId, userId: access.userId } });
     if (!result.count) return Response.json({ error: "Plano de aula não encontrado." }, { status: 404 });
     return Response.json({ success: true });

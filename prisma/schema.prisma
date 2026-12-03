@@ -54,6 +54,7 @@ model User {
   weeklyReports WeeklyCoordinationReport[]
   closedPeriods ClosedWeeklyPeriod[]
   closedTurmaMonthlyPeriods ClosedTurmaMonthlyPeriod[]
+  academicYearsClosed AcademicYearClosure[]
   schoolMemberships SchoolMembership[]
   lessonPlans LessonPlan[]
   presentationResources PresentationResource[]
@@ -74,6 +75,7 @@ model School {
   memberships         SchoolMembership[]
   turmas              Turma[]
   activityLogs        ActivityLog[]
+  academicYearClosures AcademicYearClosure[]
   closedWeeklyPeriods ClosedWeeklyPeriod[]
   creationCodeRedemption SchoolCreationCodeRedemption?
   lessonPlans LessonPlan[]
@@ -548,6 +550,21 @@ model ClosedTurmaMonthlyPeriod {
 
   @@unique([turmaId, periodStart])
   @@index([turmaId, periodStart, periodEnd])
+}
+
+model AcademicYearClosure {
+  id             String   @id @default(cuid())
+  schoolId       String
+  academicYear   String
+  closedAt       DateTime @default(now())
+  closedByUserId String
+  reason         String?
+
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  closedBy User   @relation(fields: [closedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, academicYear])
+  @@index([schoolId, closedAt])
 }
 
 model VerificationToken {

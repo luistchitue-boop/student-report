@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -18,6 +19,7 @@ export async function POST(
     if (!schoolContext) return Response.json({ message: "Selecione uma escola autorizada." }, { status: 403 });
 
     const { id: turmaId, studentId } = await params;
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return Response.json({ message: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const role = schoolContext.role;
     if (!["ADMIN", "COORDENADOR", "DIRECCAO"].includes(role)) {
       return Response.json({ message: "Sem permissão para adicionar encarregados" }, { status: 403 });

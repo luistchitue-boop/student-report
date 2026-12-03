@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -28,6 +29,8 @@ export async function PATCH(
     if (accessibleTurmas.length !== 2) {
       return Response.json({ error: "Turma não encontrada ou sem permissão." }, { status: 403 });
     }
+    const closedTurmas = await Promise.all([sourceTurmaId, destinationTurmaId].map((turmaId) => isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)));
+    if (closedTurmas.some(Boolean)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const student = await prisma.student.findFirst({
       where: { id: studentId, turmaId: sourceTurmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },

@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -28,6 +29,7 @@ export async function PATCH(
     if (!parent) {
       return Response.json({ message: "Encarregado não encontrado" }, { status: 404 });
     }
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, parent.studentId)) return Response.json({ message: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     // Verify the student belongs to a turma of this coordinator
     const student = await prisma.student.findUnique({

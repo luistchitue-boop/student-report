@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 const allowedContentTypes = ["application/pdf", "image/jpeg", "image/png"];
@@ -44,6 +45,10 @@ export async function POST(request: Request) {
         : { id: { in: validAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
     });
     if (accessibleCount !== new Set(validAbsenceIds).size) throw new Error("Uma ou mais faltas não foram encontradas.");
+    const closedStudentIds = await prisma.absence.findMany({ where: { id: { in: validAbsenceIds } }, select: { studentId: true } });
+    if (await Promise.all(closedStudentIds.map(({ studentId }) => isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId))).then((results) => results.some(Boolean))) {
+      return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
+    }
 
     const safeName = uploadedFile.name.replace(/[^a-zA-Z0-9._-]+/g, "-");
     const result = await put(`schools/${schoolContext.schoolId}/justifications/${validAbsenceIds[0]}/${crypto.randomUUID()}-${safeName}`, uploadedFile, {

@@ -6,6 +6,7 @@ import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coo
 import { isWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { hasTurmaPeriodActivity } from "@/lib/turma-completeness";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
     if (!turma) {
       return NextResponse.json({ error: "Não tem acesso a esta turma." }, { status: 403 });
     }
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     if (await isWeeklyPeriodClosed(period.start, period.end, prisma, schoolContext.schoolId)) {
       return NextResponse.json({ error: "Este período semanal está fechado. Não é possível registar o relatório." }, { status: 403 });

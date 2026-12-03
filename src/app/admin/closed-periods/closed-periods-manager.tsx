@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods, formatPeriodDate, getPeriodLabel } from "@/lib/weekly-coordination";
 
 type ClosedPeriod = {
@@ -40,6 +41,7 @@ type MonthlyClosure = {
   turma: Turma;
   closedBy: { id: string; name: string | null; email: string };
 };
+type AcademicYearClosure = { closedAt: string; closedBy: { name: string | null; email: string }; reason: string | null };
 
 function getAvailableMonthlyPeriods(academicYear: string) {
   const startYear = Number(academicYear.slice(0, 4));
@@ -62,6 +64,8 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
   const [selectedMonthKey, setSelectedMonthKey] = useState(() => monthlyPeriods[0]?.key ?? "");
   const [selectedTurmaId, setSelectedTurmaId] = useState("");
   const [monthlyCloseReason, setMonthlyCloseReason] = useState("");
+  const [academicYearClosure, setAcademicYearClosure] = useState<AcademicYearClosure | null>(null);
+  const [confirmYearChange, setConfirmYearChange] = useState(false);
 
   const loadPeriods = useCallback(async (preserveMessage = false) => {
     setLoading(true);
@@ -72,6 +76,7 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
       const data = await response.json();
       setTurmas(data.turmas ?? []);
       setMonthlyClosures(data.monthlyClosures ?? []);
+      setAcademicYearClosure(data.academicYearClosure ?? null);
       
       const closedPeriodsMap = new Map<string, ClosedPeriod>(
         data.closedPeriods.map((p: ClosedPeriod) => [
@@ -210,6 +215,30 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
     }
   }
 
+  async function toggleAcademicYearClosure() {
+    setAction("saving");
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin/closed-periods", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: academicYearClosure ? "openAcademicYear" : "closeAcademicYear" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Não foi possível atualizar o estado do ano lectivo.");
+      setAcademicYearClosure(data.academicYearClosure ?? null);
+      setConfirmYearChange(false);
+      setAction("success");
+      setMessage(academicYearClosure
+        ? `O ano lectivo ${academicYear} foi reaberto.`
+        : `O ano lectivo ${academicYear} foi fechado. Não será possível registar ou alterar dados nas suas turmas.`);
+      await loadPeriods(true);
+    } catch (error) {
+      setAction("error");
+      setMessage(error instanceof Error ? error.message : "Erro inesperado.");
+    }
+  }
+
   if (loading) {
     return (
       <div className="grid gap-6" role="status" aria-label="A carregar períodos">
@@ -238,6 +267,21 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
 
   return (
     <div className="grid gap-6">
+      <Card className={academicYearClosure ? "border-destructive/30 bg-destructive/5" : "border-primary/20 bg-primary/5"}>
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg ${academicYearClosure ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}><LockKeyhole className="size-5" /></span>
+            <div className="grid gap-1">
+              <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Ano lectivo {academicYear}</h2><Badge variant={academicYearClosure ? "destructive" : "secondary"}>{academicYearClosure ? "Fechado" : "Aberto"}</Badge></div>
+              <p className="text-sm text-muted-foreground">{academicYearClosure ? `Fechado por ${academicYearClosure.closedBy.name || academicYearClosure.closedBy.email}. As operações de escrita nas turmas estão bloqueadas.` : "Fechar o ano bloqueia a criação, edição e eliminação de dados nas turmas deste ano."}</p>
+            </div>
+          </div>
+          <Button type="button" variant={academicYearClosure ? "outline" : "destructive"} className="w-full sm:w-auto" onClick={() => setConfirmYearChange(true)} disabled={action === "saving"}>
+            {academicYearClosure ? <LockOpen /> : <LockKeyhole />}{academicYearClosure ? "Reabrir ano lectivo" : "Fechar ano lectivo"}
+          </Button>
+        </CardContent>
+      </Card>
+
       {message && (
         <Card className={action === "error" ? "border-destructive/30 bg-destructive/5" : "border-primary/20 bg-primary/5"} role={action === "error" ? "alert" : "status"}>
           <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
@@ -415,6 +459,24 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={confirmYearChange} onOpenChange={setConfirmYearChange}>
+        <DialogContent>
+          <DialogCloseButton />
+          <DialogHeader>
+            <DialogTitle>{academicYearClosure ? "Reabrir ano lectivo?" : "Fechar ano lectivo?"}</DialogTitle>
+            <DialogDescription>{academicYearClosure
+              ? `Reabrir ${academicYear} permitirá novamente registar e alterar dados nas turmas deste ano.`
+              : `Fechar ${academicYear} bloqueará a criação, edição e eliminação de dados em todas as turmas deste ano. Os dados existentes serão preservados e continuarão disponíveis para consulta.`}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmYearChange(false)} disabled={action === "saving"}>Cancelar</Button>
+            <Button type="button" variant={academicYearClosure ? "default" : "destructive"} onClick={() => void toggleAcademicYearClosure()} disabled={action === "saving"}>
+              {action === "saving" && <Spinner />}{academicYearClosure ? "Reabrir ano" : "Fechar ano"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

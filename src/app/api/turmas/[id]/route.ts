@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -27,6 +28,8 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   if (!turma) {
     return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   }
+
+  if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, id)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
   await prisma.turma.deleteMany({ where: { id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } });
 

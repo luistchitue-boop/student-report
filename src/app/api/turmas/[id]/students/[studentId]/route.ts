@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 const maxStudentNameLength = 160;
@@ -29,6 +30,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       select: { id: true, name: true },
     });
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const updatedStudent = await prisma.student.update({
       where: { id: student.id },
@@ -69,6 +71,7 @@ export async function DELETE(
     });
 
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     await prisma.student.delete({ where: { id: student.id } });
     return Response.json({ success: true });

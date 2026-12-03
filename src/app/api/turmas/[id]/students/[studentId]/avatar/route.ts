@@ -2,6 +2,7 @@ import { put } from "@vercel/blob";
 import { auth } from "@/auth";
 import { PrismaClient } from "@prisma/client";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 const allowedContentTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -16,6 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const { id: turmaId, studentId } = await params;
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const student = await prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } });
     if (!student) return Response.json({ error: "Aluno não encontrado." }, { status: 404 });
 

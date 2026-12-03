@@ -27,12 +27,18 @@ export async function GET(
     const confirmed = await prisma.$transaction(async (tx) => {
       const parents = await tx.parent.findMany({
         where: { id: { in: tokenParentIds }, student: { active: true, turma: { school: { isActive: true } } } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, student: { select: { turma: { select: { schoolId: true, academicYear: true } } } } },
       });
       const normalizedNames = new Set(parents.map((parent) => normalizeParentName(parent.name)));
       if (parents.length !== new Set(tokenParentIds).size || normalizedNames.size !== 1) {
         return false;
       }
+
+      const closedYears = await tx.academicYearClosure.findMany({
+        where: { OR: parents.map((parent) => ({ schoolId: parent.student.turma.schoolId, academicYear: parent.student.turma.academicYear })) },
+        select: { id: true },
+      });
+      if (closedYears.length) return false;
 
       const result = await tx.parent.updateMany({
         where: { id: { in: parents.map((parent) => parent.id) }, student: { active: true, turma: { school: { isActive: true } } } },

@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { getSchoolContext } from "@/lib/school-context";
 import { saveStudentRosterOrder, studentRosterOrderBy } from "@/lib/student-roster-order";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -24,6 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id: turmaId } = await params;
     const turma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
     if (!turma) return Response.json({ error: "Turma não encontrada." }, { status: 404 });
+    if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const formData = await request.formData();
     const fileValue = formData.get("file");

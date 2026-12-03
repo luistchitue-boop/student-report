@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
 import { isReservedRootEmail } from "@/lib/root-admin";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
 
 declare global {
   var prismaAdminTeachers: PrismaClient | undefined;
@@ -54,6 +55,7 @@ export async function PATCH(request: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   const { session, schoolContext } = admin;
+  if (await isAcademicYearClosed(prisma, schoolContext.schoolId, schoolContext.academicYear ?? "2026/2027")) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
   try {
     const body = await request.json();
@@ -133,6 +135,7 @@ export async function DELETE(request: Request) {
   const admin = await requireAdmin();
   if (!admin) return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   const { session, schoolContext } = admin;
+  if (await isAcademicYearClosed(prisma, schoolContext.schoolId, schoolContext.academicYear ?? "2026/2027")) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
   try {
     const body = await request.json();
@@ -180,6 +183,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   }
   const { schoolContext } = admin;
+  if (await isAcademicYearClosed(prisma, schoolContext.schoolId, schoolContext.academicYear ?? "2026/2027")) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
   try {
     const body = await request.json();

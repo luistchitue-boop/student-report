@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -51,10 +52,12 @@ export async function POST(request: NextRequest) {
       where: isAdmin
         ? { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
         : { id: { in: uniqueAbsenceIds }, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-      select: { id: true, dia: true, student: { select: { turmaId: true } } },
+      select: { id: true, dia: true, studentId: true, student: { select: { turmaId: true } } },
     });
 
     if (absences.length !== uniqueAbsenceIds.length) return NextResponse.json({ error: "Uma ou mais faltas não foram encontradas." }, { status: 404 });
+    const closedStudentIds = await Promise.all([...new Set(absences.map((absence) => absence.studentId))].map(async (studentId) => await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId) ? studentId : null));
+    if (closedStudentIds.some(Boolean)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const justifiedAbsences = await prisma.$transaction(
       absences.map((absence) => prisma.absence.update({

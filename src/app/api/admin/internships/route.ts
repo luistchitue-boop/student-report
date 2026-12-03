@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -74,6 +75,7 @@ export async function PATCH(request: Request) {
       if (!turmaId || typeof body.isInternship !== "boolean") return NextResponse.json({ error: "Turma e estado de estágio são obrigatórios." }, { status: 400 });
       const currentTurma = await prisma.turma.findFirst({ where: { id: turmaId, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
       if (!currentTurma) return NextResponse.json({ error: "Turma não encontrada." }, { status: 404 });
+      if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
       const turma = await prisma.turma.update({ where: { id: turmaId }, data: { isInternship: body.isInternship }, select: { id: true, name: true, isInternship: true } });
       try {
         await createActivityLog({ actorId: session.user.id, actorName: describeActorName(session.user), action: body.isInternship ? "Marcou turma como estágio" : "Removeu turma do modo estágio", entity: "Turma", entityId: turma.id, details: { name: turma.name, isInternship: turma.isInternship } });
@@ -94,6 +96,7 @@ export async function PATCH(request: Request) {
         prisma.student.findFirst({ where: { id: studentId, turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } }),
         prisma.teacher.findMany({ where: { id: { in: teacherIds }, user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } }, select: { id: true } }),
       ]);
+      if (turma && await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
       if (!turma?.isInternship) return NextResponse.json({ error: "Ative primeiro o modo estágio nesta turma." }, { status: 400 });
       if (!student) return NextResponse.json({ error: "O aluno não pertence a esta turma." }, { status: 400 });
       if (teachers.length !== teacherIds.length) return NextResponse.json({ error: "Um ou mais coordenadores não são válidos." }, { status: 400 });

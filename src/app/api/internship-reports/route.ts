@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
       select: { id: true, name: true, turmaId: true },
     });
     if (!student) return NextResponse.json({ error: "Não tem acesso a este aluno." }, { status: 404 });
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const report = await prisma.internshipPerformanceReport.upsert({
       where: { studentId_teacherId_periodStart: { studentId, teacherId: teacher.id, periodStart } },

@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { isTurmaDateClosed, isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -63,6 +64,9 @@ export async function GET(request: NextRequest) {
 
     if (!student) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    }
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId)) {
+      return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     }
 
     const [grades, absences] = await Promise.all([
@@ -303,9 +307,10 @@ export async function PATCH(request: NextRequest) {
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
           : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-        include: { student: { include: { turma: { select: { id: true, gradeScale: true, subjects: { select: { name: true } } } } } } },
+        include: { student: { include: { turma: { select: { id: true, gradeScale: true, academicYear: true, subjects: { select: { name: true } } } } } } },
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
+      if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, grade.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
       if (value > grade.student.turma.gradeScale) return NextResponse.json({ error: `Grade must be between 0 and ${grade.student.turma.gradeScale}` }, { status: 400 });
       const subject = typeof body.subject === "string" ? body.subject : grade.subject;
       if (!grade.student.turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
@@ -334,9 +339,10 @@ export async function PATCH(request: NextRequest) {
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
           : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-        include: { student: { select: { turmaId: true } } },
+        include: { student: { select: { id: true, turmaId: true } } },
       });
     if (!absence) return NextResponse.json({ error: "Absence not found" }, { status: 404 });
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, absence.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const subject = typeof body.subject === "string" ? body.subject : absence.subject;
     const dia = typeof body.dia === "string" ? normalizeDay(body.dia) : absence.dia;
     const tempo = typeof body.tempo === "string" ? body.tempo : absence.tempo;
@@ -391,9 +397,10 @@ export async function DELETE(request: NextRequest) {
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
           : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-        include: { student: { select: { turmaId: true } } },
+        include: { student: { select: { id: true, turmaId: true } } },
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
+      if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, grade.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
       if (await isGradeTermClosed(grade.student.turmaId, grade.term, prisma)) return NextResponse.json({ error: "O período semanal desta nota está fechado para esta turma." }, { status: 403 });
       await prisma.grade.delete({ where: { id } });
       await createActivityLog({
@@ -414,9 +421,10 @@ export async function DELETE(request: NextRequest) {
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }
           : { id, student: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-        include: { student: { select: { turmaId: true } } },
+        include: { student: { select: { id: true, turmaId: true } } },
       });
       if (!absence) return NextResponse.json({ error: "Absence not found" }, { status: 404 });
+      if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, absence.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
       if (await isTurmaDateClosed(absence.student.turmaId, absence.dia, prisma)) return NextResponse.json({ error: "O período desta falta está fechado para esta turma." }, { status: 403 });
       await prisma.absence.delete({ where: { id } });
       await createActivityLog({

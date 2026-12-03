@@ -23,7 +23,7 @@ export async function GET() {
     return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   }
   try {
-    const [closedPeriods, monthlyClosures, turmas] = await Promise.all([
+    const [closedPeriods, monthlyClosures, turmas, academicYearClosure] = await Promise.all([
       getClosedWeeklyPeriods(prisma, schoolContext.schoolId),
       prisma.closedTurmaMonthlyPeriod.findMany({
         where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
@@ -34,8 +34,12 @@ export async function GET() {
         orderBy: [{ periodStart: "desc" }, { turma: { name: "asc" } }],
       }),
       prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      prisma.academicYearClosure.findUnique({
+        where: { schoolId_academicYear: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR } },
+        select: { closedAt: true, closedBy: { select: { name: true, email: true } }, reason: true },
+      }),
     ]);
-    return NextResponse.json({ closedPeriods, monthlyClosures, turmas });
+    return NextResponse.json({ closedPeriods, monthlyClosures, turmas, academicYearClosure });
   } catch (error) {
     console.error("Error fetching closed periods:", error);
     return NextResponse.json({ error: "Não foi possível carregar os períodos fechados." }, { status: 500 });
@@ -53,6 +57,22 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { action, weekStart, weekEnd, reason } = body;
+
+    if (action === "closeAcademicYear" || action === "openAcademicYear") {
+      const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+      if (action === "closeAcademicYear") {
+        const closure = await prisma.academicYearClosure.upsert({
+          where: { schoolId_academicYear: { schoolId: schoolContext.schoolId, academicYear } },
+          update: { closedByUserId: session.user.id!, reason: typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 500) : null },
+          create: { schoolId: schoolContext.schoolId, academicYear, closedByUserId: session.user.id!, reason: typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 500) : null },
+          select: { closedAt: true, closedBy: { select: { name: true, email: true } }, reason: true },
+        });
+        return NextResponse.json({ success: true, academicYearClosure: closure });
+      }
+
+      await prisma.academicYearClosure.deleteMany({ where: { schoolId: schoolContext.schoolId, academicYear } });
+      return NextResponse.json({ success: true, academicYearClosure: null });
+    }
 
     if (action === "closeTurmaMonth" || action === "openTurmaMonth") {
       const turmaId = typeof body.turmaId === "string" ? body.turmaId : "";

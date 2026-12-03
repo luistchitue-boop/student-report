@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { saveStudentRosterOrder } from "@/lib/student-roster-order";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -22,6 +23,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       select: { id: true },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });
+    if (await isTurmaAcademicYearClosed(prisma, context.schoolId, id)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const ordered = await prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM "Turma" WHERE id = ${id} FOR UPDATE`;
       const active = await transaction.student.findMany({ where: { turmaId: id, active: true }, select: { id: true } });

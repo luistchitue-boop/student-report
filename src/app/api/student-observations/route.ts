@@ -6,6 +6,7 @@ import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coo
 import { isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { proofreadCoordinatorObservation } from "@/lib/proofread-observation";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 
 const prisma = new PrismaClient();
 
@@ -113,6 +114,7 @@ export async function PUT(request: NextRequest) {
 
     const student = await getAuthorizedStudent(studentId, session.user.id, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role);
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
     const periodClosed = await isTurmaWeeklyPeriodClosed(student.turmaId, officialPeriod.start, officialPeriod.end, prisma);
     if (periodClosed) return NextResponse.json({ error: "Este período está fechado para esta turma. Não é possível registar observações." }, { status: 403 });

@@ -15,6 +15,7 @@ import { isSendableEmailAddress } from "@/lib/email-address";
 import { hasMonthlyReportData } from "@/lib/monthly-report-data";
 import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 
 declare global {
@@ -668,6 +669,7 @@ export async function POST(request: Request) {
     if (!session?.user || !schoolContext || (userRole !== "ADMIN" && !(userRole === "DIRECCAO" && preview))) {
       return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
     }
+    if (!preview && await isAcademicYearClosed(prisma, schoolContext.schoolId, schoolContext.academicYear ?? "2026/2027")) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     if (!schoolContext.school.reportsEnabled) {
       return NextResponse.json({ error: "A geração e o envio de relatórios estão desativados para esta escola." }, { status: 403 });
     }
