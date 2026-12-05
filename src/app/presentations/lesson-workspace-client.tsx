@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Calculator, FileImage, FileText, FlaskConical, FolderOpen, Globe2, History, ImagePlus, Languages, LoaderCircle, Palette, Play, Plus, Presentation, Save, Trash2, Upload, X } from "lucide-react";
+import { BookOpen, Calculator, ClipboardCheck, FileImage, FileText, FlaskConical, FolderOpen, Globe2, History, ImagePlus, Languages, LoaderCircle, Palette, Play, Plus, Presentation, Save, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { getPresentationTemplate, PRESENTATION_TEMPLATES, type TemplateId } from
 type Turma = { id: string; name: string; subjects: string[] };
 type ResourceFile = { id: string; name: string; url: string; contentType: string; size: number; createdAt: string };
 type LessonPlan = { id: string; title: string; lessonNumber: string | null; subject: string; level: string; turmaId: string | null; objectives: string; lessonDetails: string; resourceUrls: string[]; files: ResourceFile[]; updatedAt: string };
+type AssessmentQuestion = { prompt: string; type: "OPEN" | "CHOICE"; points: number; options: string[] };
+type Assessment = { id: string; title: string; subject: string; level: string; turmaId: string | null; duration: number | null; instructions: string; questions: AssessmentQuestion[]; updatedAt: string };
 type Slide = { title: string; bullets: string[]; speakerNotes?: string; imageData?: string };
 type PresentationPlan = { title: string; slides: Slide[] };
 type Design = { coverBackgroundColor: string; coverTextColor: string; backgroundColor: string; headingColor: string; textColor: string; accentColor: string; coverImageData?: string };
@@ -21,6 +23,8 @@ type Props = { turmas: Turma[] };
 
 type LessonDraft = { title: string; lessonNumber: string; subject: string; level: string; turmaId: string; objectives: string; lessonDetails: string; resourceUrlsText: string; resourceIds: string[] };
 const blankLesson: LessonDraft = { title: "", lessonNumber: "", subject: "", level: "", turmaId: "", objectives: "", lessonDetails: "", resourceUrlsText: "", resourceIds: [] };
+type AssessmentDraft = { title: string; subject: string; level: string; turmaId: string; duration: number | null; instructions: string; questions: AssessmentQuestion[] };
+const blankAssessment: AssessmentDraft = { title: "", subject: "", level: "", turmaId: "", duration: null, instructions: "", questions: [{ prompt: "", type: "OPEN", points: 1, options: [] }] };
 const inputClass = "flex h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const labelClass = "text-sm font-medium";
 const palettes = [
@@ -59,12 +63,16 @@ function formatBytes(bytes: number) {
 export function LessonWorkspaceClient({ turmas }: Props) {
   const [activeTab, setActiveTab] = useState("planos");
   const [lessonPlans, setLessonPlans] = useState<LessonPlan[]>([]);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [files, setFiles] = useState<ResourceFile[]>([]);
   const [draft, setDraft] = useState<LessonDraft>(blankLesson);
+  const [assessmentDraft, setAssessmentDraft] = useState<AssessmentDraft>(blankAssessment);
+  const [editingAssessmentId, setEditingAssessmentId] = useState("");
   const [editingId, setEditingId] = useState("");
   const [selectedLessonId, setSelectedLessonId] = useState("");
   const [loading, setLoading] = useState(true);
   const [savingLesson, setSavingLesson] = useState(false);
+  const [savingAssessment, setSavingAssessment] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [deletingFileId, setDeletingFileId] = useState("");
   const [templateId, setTemplateId] = useState<TemplateId>("general");
@@ -81,16 +89,20 @@ export function LessonWorkspaceClient({ turmas }: Props) {
   async function loadWorkspace() {
     setLoading(true);
     try {
-      const [plansResponse, filesResponse] = await Promise.all([
+      const [plansResponse, filesResponse, assessmentsResponse] = await Promise.all([
         fetch("/api/lesson-plans", { cache: "no-store" }),
         fetch("/api/presentation-files", { cache: "no-store" }),
+        fetch("/api/assessments", { cache: "no-store" }),
       ]);
       const plansResult = await plansResponse.json();
       const filesResult = await filesResponse.json();
+      const assessmentsResult = await assessmentsResponse.json();
       if (!plansResponse.ok) throw new Error(plansResult.error ?? "Não foi possível carregar os planos de aula.");
       if (!filesResponse.ok) throw new Error(filesResult.error ?? "Não foi possível carregar os ficheiros.");
+      if (!assessmentsResponse.ok) throw new Error(assessmentsResult.error ?? "Não foi possível carregar as avaliações.");
       setLessonPlans(plansResult.lessonPlans ?? []);
       setFiles(filesResult.files ?? []);
+      setAssessments(assessmentsResult.assessments ?? []);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível carregar os dados.");
     } finally { setLoading(false); }
@@ -107,6 +119,49 @@ export function LessonWorkspaceClient({ turmas }: Props) {
   function startNewLesson() {
     setEditingId("");
     setDraft(blankLesson);
+  }
+
+  function startNewAssessment() {
+    setEditingAssessmentId("");
+    setAssessmentDraft(blankAssessment);
+  }
+
+  function updateAssessmentQuestion(index: number, patch: Partial<AssessmentQuestion>) {
+    setAssessmentDraft((current) => ({
+      ...current,
+      questions: current.questions.map((question, questionIndex) => questionIndex === index ? { ...question, ...patch } : question),
+    }));
+  }
+
+  async function saveAssessment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingAssessment(true);
+    try {
+      const response = await fetch("/api/assessments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...assessmentDraft, id: editingAssessmentId || undefined }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Não foi possível guardar a avaliação.");
+      const saved = result.assessment as Assessment;
+      setAssessments((current) => [saved, ...current.filter((assessment) => assessment.id !== saved.id)]);
+      setEditingAssessmentId(saved.id);
+      setAssessmentDraft({ title: saved.title, subject: saved.subject, level: saved.level, turmaId: saved.turmaId ?? "", duration: saved.duration, instructions: saved.instructions, questions: saved.questions });
+      toast.success("Avaliação guardada.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível guardar a avaliação.");
+    } finally { setSavingAssessment(false); }
+  }
+
+  async function deleteAssessment(assessment: Assessment) {
+    if (!window.confirm(`Eliminar a avaliação “${assessment.title}”?`)) return;
+    const response = await fetch("/api/assessments", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: assessment.id }) });
+    const result = await response.json();
+    if (!response.ok) { toast.error(result.error ?? "Não foi possível eliminar a avaliação."); return; }
+    setAssessments((current) => current.filter((item) => item.id !== assessment.id));
+    if (editingAssessmentId === assessment.id) startNewAssessment();
+    toast.success("Avaliação eliminada.");
   }
 
   async function saveLesson(event: React.FormEvent<HTMLFormElement>) {
@@ -225,10 +280,11 @@ export function LessonWorkspaceClient({ turmas }: Props) {
 
   return <div className="grid gap-6">
     <Tabs value={activeTab} onValueChange={(value) => { if (value) setActiveTab(value); }} className="min-w-0 gap-5">
-      <Card className="shadow-sm"><CardContent className="px-3 py-1.5 sm:px-4 sm:py-2"><TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-2 bg-transparent p-0" aria-label="Secções das apresentações">
+      <Card className="shadow-sm"><CardContent className="px-3 py-1.5 sm:px-4 sm:py-2"><TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-2 bg-transparent p-0" aria-label="Secções da área pedagógica">
         <TabsTrigger value="planos" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><BookOpen className="size-4 shrink-0" /> Plano de aulas</TabsTrigger>
         <TabsTrigger value="ficheiros" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><FolderOpen className="size-4 shrink-0" /> Os meus ficheiros <Badge variant="secondary">{files.length}</Badge></TabsTrigger>
         <TabsTrigger value="apresentacoes" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><Presentation className="size-4 shrink-0" /> As minhas apresentações {presentation && <Badge variant="secondary">1</Badge>}</TabsTrigger>
+        <TabsTrigger value="avaliacoes" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><ClipboardCheck className="size-4 shrink-0" /> Avaliações <Badge variant="secondary">{assessments.length}</Badge></TabsTrigger>
       </TabsList></CardContent></Card>
 
       <TabsContent value="planos" className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,.85fr)]">
@@ -275,6 +331,33 @@ export function LessonWorkspaceClient({ turmas }: Props) {
         </>}
 
         {presentation && selectedLesson && <Card className="shadow-sm"><CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><Badge variant="secondary" className="mb-2">{presentation.slides.length + 1} diapositivos · {template.name}</Badge><CardTitle>{presentation.title}</CardTitle><CardDescription>A partir do plano “{selectedLesson.title}”. Reveja o conteúdo antes de apresentar.</CardDescription></div><Button type="button" onClick={() => setIsPresenting(true)}><Play /> Apresentar</Button></CardHeader><CardContent className="grid gap-4">{presentation.slides.map((slide, index) => <article key={index} className="grid gap-3 rounded-xl border bg-muted/20 p-4"><Badge variant="outline" className="w-fit">Diapositivo {index + 2}</Badge><label className="grid gap-2"><span className={labelClass}>Título</span><input className={inputClass} maxLength={100} value={slide.title} onChange={(event) => updateSlide(index, { title: event.target.value })} /></label><label className="grid gap-2"><span className={labelClass}>Pontos</span><Textarea rows={5} value={slide.bullets.join("\n")} onChange={(event) => updateSlide(index, { bullets: event.target.value.split(/\r?\n/).slice(0, 6) })} /></label><div className="flex flex-wrap items-center gap-3"><input id={`presentation-slide-image-${index}`} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void addSlideImage(index, event.target.files?.[0]); event.currentTarget.value = ""; }} /><Button type="button" size="sm" variant="outline" render={<label htmlFor={`presentation-slide-image-${index}`} className="cursor-pointer" />}><ImagePlus /> Imagem do diapositivo</Button>{slide.imageData && <><div role="img" aria-label={`Imagem do diapositivo ${index + 2}`} className="size-10 rounded-lg border bg-cover bg-center" style={{ backgroundImage: `url("${slide.imageData}")` }} /><Button type="button" size="icon-sm" variant="ghost" aria-label="Remover imagem" onClick={() => updateSlide(index, { imageData: undefined })}><X /></Button></>}</div><label className="grid gap-2"><span className={labelClass}>Notas do apresentador</span><Textarea rows={2} maxLength={800} value={slide.speakerNotes ?? ""} onChange={(event) => updateSlide(index, { speakerNotes: event.target.value })} /></label></article>)}{linkedResources.length > 0 && <div className="grid gap-2 rounded-xl border p-4"><p className="font-semibold">Recursos do plano selecionado</p>{linkedResources.map((resource, index) => <a key={`${resource.url}-${index}`} href={resource.url} target="_blank" rel="noreferrer" className="truncate text-sm text-primary underline-offset-4 hover:underline">{resource.name}</a>)}</div>}</CardContent></Card>}
+      </TabsContent>
+
+      <TabsContent value="avaliacoes" className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,.85fr)]">
+        <Card className="shadow-sm"><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{editingAssessmentId ? "Editar avaliação" : "Criar avaliação"}</CardTitle><CardDescription className="mt-1">Prepare uma avaliação com perguntas abertas ou de escolha múltipla.</CardDescription></div><Button type="button" variant="outline" onClick={startNewAssessment}><Plus /> Nova avaliação</Button></div></CardHeader>
+          <CardContent><form className="grid gap-5" onSubmit={saveAssessment}>
+            <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-2"><span className={labelClass}>Título da avaliação *</span><input className={inputClass} required maxLength={180} placeholder="Ex.: Avaliação sobre os seres vivos" value={assessmentDraft.title} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, title: event.target.value })} /></label><label className="grid gap-2"><span className={labelClass}>Duração (minutos)</span><input className={inputClass} type="number" min={1} max={300} placeholder="Ex.: 45" value={assessmentDraft.duration ?? ""} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, duration: event.target.value ? Number(event.target.value) : null })} /></label></div>
+            <div className="grid gap-4 sm:grid-cols-3"><label className="grid gap-2"><span className={labelClass}>Disciplina *</span><input className={inputClass} list="assessment-subjects" required maxLength={120} placeholder="Ex.: Ciências da Natureza" value={assessmentDraft.subject} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, subject: event.target.value })} /><datalist id="assessment-subjects">{subjectOptions.map((item) => <option key={item} value={item} />)}</datalist></label><label className="grid gap-2"><span className={labelClass}>Classe / nível *</span><input className={inputClass} required maxLength={120} placeholder="Ex.: 7.ª classe" value={assessmentDraft.level} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, level: event.target.value })} /></label><label className="grid gap-2"><span className={labelClass}>Turma</span><select className={inputClass} value={assessmentDraft.turmaId} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, turmaId: event.target.value })}><option value="">Sem turma específica</option>{turmas.map((turma) => <option key={turma.id} value={turma.id}>{turma.name}</option>)}</select></label></div>
+            <label className="grid gap-2"><span className={labelClass}>Instruções</span><Textarea rows={3} maxLength={8000} placeholder="Indique aos alunos como devem responder à avaliação." value={assessmentDraft.instructions} onChange={(event) => setAssessmentDraft({ ...assessmentDraft, instructions: event.target.value })} /></label>
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"><div><h3 className="text-sm font-semibold">Perguntas</h3><p className="text-xs text-muted-foreground">Cotação total: {assessmentDraft.questions.reduce((total, question) => total + (Number(question.points) || 0), 0)} valores</p></div><Button type="button" size="sm" variant="outline" disabled={assessmentDraft.questions.length >= 40} onClick={() => setAssessmentDraft((current) => ({ ...current, questions: [...current.questions, { prompt: "", type: "OPEN", points: 1, options: [] }] }))}><Plus /> Adicionar pergunta</Button></div>
+              {assessmentDraft.questions.map((question, index) => <article key={index} className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:p-4">
+                <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Pergunta {index + 1}</p><Button type="button" size="sm" variant="ghost" onClick={() => setAssessmentDraft((current) => ({ ...current, questions: current.questions.length > 1 ? current.questions.filter((_, questionIndex) => questionIndex !== index) : [{ prompt: "", type: "OPEN", points: 1, options: [] }] }))}>Remover</Button></div>
+                <label className="grid gap-2"><span className={labelClass}>Enunciado *</span><Textarea required rows={3} maxLength={2000} placeholder="Escreva a pergunta…" value={question.prompt} onChange={(event) => updateAssessmentQuestion(index, { prompt: event.target.value })} /></label>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"><label className="grid gap-2"><span className={labelClass}>Tipo de pergunta</span><select className={inputClass} value={question.type} onChange={(event) => updateAssessmentQuestion(index, event.target.value === "CHOICE" ? { type: "CHOICE", options: question.options.length >= 2 ? question.options : ["", ""] } : { type: "OPEN", options: [] })}><option value="OPEN">Resposta aberta</option><option value="CHOICE">Escolha múltipla</option></select></label><label className="grid gap-2"><span className={labelClass}>Cotação</span><input className={inputClass} type="number" min={0} max={100} step="0.5" required value={question.points} onChange={(event) => updateAssessmentQuestion(index, { points: Number(event.target.value) })} /></label></div>
+                {question.type === "CHOICE" && <div className="grid gap-2 rounded-lg border bg-background p-3"><p className={labelClass}>Opções de resposta</p>{question.options.map((option, optionIndex) => <div key={optionIndex} className="flex items-center gap-2"><span className="w-6 shrink-0 text-xs text-muted-foreground">{String.fromCharCode(65 + optionIndex)}.</span><input className={inputClass} required maxLength={300} aria-label={`Opção ${optionIndex + 1} da pergunta ${index + 1}`} placeholder={`Opção ${String.fromCharCode(65 + optionIndex)}`} value={option} onChange={(event) => updateAssessmentQuestion(index, { options: question.options.map((item, itemIndex) => itemIndex === optionIndex ? event.target.value : item) })} />{question.options.length > 2 && <Button type="button" size="icon-sm" variant="ghost" aria-label={`Remover opção ${optionIndex + 1}`} onClick={() => updateAssessmentQuestion(index, { options: question.options.filter((_, itemIndex) => itemIndex !== optionIndex) })}><X className="size-4" /></Button>}</div>)}<Button type="button" size="sm" variant="outline" className="w-fit" disabled={question.options.length >= 6} onClick={() => updateAssessmentQuestion(index, { options: [...question.options, ""] })}><Plus /> Adicionar opção</Button></div>}
+              </article>)}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-xs text-muted-foreground">As avaliações são privadas e guardadas na escola ativa.</span><Button type="submit" disabled={savingAssessment || loading}>{savingAssessment ? <LoaderCircle className="animate-spin" /> : <Save />} {savingAssessment ? "A guardar…" : editingAssessmentId ? "Guardar alterações" : "Guardar avaliação"}</Button></div>
+          </form></CardContent>
+        </Card>
+
+        <Card className="shadow-sm"><CardHeader><CardTitle>Avaliações guardadas</CardTitle><CardDescription>As avaliações que criou nesta escola.</CardDescription></CardHeader><CardContent className="grid gap-3">
+          {loading ? <p className="py-4 text-sm text-muted-foreground">A carregar avaliações…</p> : assessments.length ? assessments.map((assessment) => <article key={assessment.id} className={`grid gap-3 rounded-xl border p-3 ${editingAssessmentId === assessment.id ? "border-primary/50 bg-primary/5" : "bg-card"}`}>
+            <div className="grid gap-1"><p className="font-semibold">{assessment.title}</p><p className="text-xs text-muted-foreground">{assessment.subject} · {assessment.level}{assessment.turmaId ? ` · ${turmas.find((turma) => turma.id === assessment.turmaId)?.name ?? "Turma"}` : ""}</p><p className="text-xs text-muted-foreground">{assessment.questions.length} pergunta(s) · {assessment.questions.reduce((total, question) => total + question.points, 0)} valores{assessment.duration ? ` · ${assessment.duration} min` : ""}</p></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline">Avaliação</Badge><div className="flex gap-2"><Button type="button" size="sm" variant="outline" onClick={() => { setEditingAssessmentId(assessment.id); setAssessmentDraft({ title: assessment.title, subject: assessment.subject, level: assessment.level, turmaId: assessment.turmaId ?? "", duration: assessment.duration, instructions: assessment.instructions, questions: assessment.questions }); }}>Editar</Button><Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar avaliação ${assessment.title}`} onClick={() => void deleteAssessment(assessment)}><Trash2 className="size-4" /></Button></div></div>
+          </article>) : <div className="grid min-h-40 place-content-center justify-items-center gap-2 rounded-xl border border-dashed p-5 text-center"><ClipboardCheck className="size-6 text-muted-foreground" /><p className="text-sm font-medium">Ainda não há avaliações.</p><p className="text-xs text-muted-foreground">Crie a primeira avaliação no formulário.</p></div>}
+        </CardContent></Card>
       </TabsContent>
     </Tabs>
     {isPresenting && presentation && <PresentationPlayer plan={presentation} template={template} design={design} resources={linkedResources} onClose={() => setIsPresenting(false)} />}
