@@ -59,7 +59,7 @@ export async function GET() {
     include: {
       assessment: { select: { id: true, title: true, subject: true, level: true, duration: true, instructions: true, questions: true } },
       turma: { select: { id: true, name: true } },
-      grades: { where: { studentId: { in: students.map(({ id }) => id) } }, select: { id: true, studentId: true, answers: true, submittedAt: true } },
+      grades: { where: { studentId: { in: students.map(({ id }) => id) } }, select: { id: true, studentId: true, answers: true, submittedAt: true, score: true } },
     },
   });
   const results = await Promise.all(assignments.map(async (assignment) => {
@@ -71,7 +71,7 @@ export async function GET() {
         where: { assignmentId_studentId: { assignmentId: assignment.id, studentId: rosterStudent.id } },
         create: { assignmentId: assignment.id, studentId: rosterStudent.id },
         update: {},
-        select: { id: true, studentId: true, answers: true, submittedAt: true },
+        select: { id: true, studentId: true, answers: true, submittedAt: true, score: true },
       });
     }
     return {
@@ -87,6 +87,7 @@ export async function GET() {
       maxScore: assignment.maxScore,
       answers: Array.isArray(grade.answers) ? grade.answers.filter((answer): answer is string => typeof answer === "string") : [],
       submittedAt: grade.submittedAt,
+      score: grade.submittedAt && grade.score !== null ? grade.score : null,
     };
   }));
   return Response.json({ assignments: results.filter((item) => item !== null) }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
