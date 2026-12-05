@@ -186,6 +186,8 @@ model StudentAssessmentGrade {
   studentId    String
   score        Float?
   feedback     String   @default("") @db.Text
+  answers      Json     @default("[]")
+  questionScores Json   @default("[]")
   updatedAt    DateTime @updatedAt
 
   assignment AssessmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)

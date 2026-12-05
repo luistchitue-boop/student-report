@@ -44,7 +44,7 @@ export async function GET() {
       turma: { select: { id: true, name: true } },
       grades: {
         orderBy: { student: { rosterOrder: "asc" } },
-        include: { student: { select: { id: true, name: true, active: true, rosterOrder: true } } },
+        include: { student: { select: { id: true, name: true, avatarUrl: true, active: true, rosterOrder: true } } },
       },
     },
   });
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
         include: {
           assessment: { select: { id: true, title: true, subject: true, level: true, questions: true } },
           turma: { select: { id: true, name: true } },
-          grades: { orderBy: { student: { rosterOrder: "asc" } }, include: { student: { select: { id: true, name: true, active: true, rosterOrder: true } } } },
+          grades: { orderBy: { student: { rosterOrder: "asc" } }, include: { student: { select: { id: true, name: true, avatarUrl: true, active: true, rosterOrder: true } } } },
         },
       });
       return created;
@@ -120,7 +120,7 @@ export async function PATCH(request: Request) {
     if (!assignmentId || !Array.isArray(body.grades) || body.grades.length > 500) return Response.json({ error: "Os dados das notas são inválidos." }, { status: 400 });
     const assignment = await prisma.assessmentAssignment.findFirst({
       where: { id: assignmentId, schoolId: access.schoolId, userId: access.userId },
-      select: { id: true, turmaId: true, maxScore: true },
+      select: { id: true, turmaId: true, maxScore: true, assessment: { select: { questions: true } } },
     });
     if (!assignment) return Response.json({ error: "Trabalho não encontrado." }, { status: 404 });
     const authorizedTurmaIds = await getAuthorizedTurmaIds(access.userId);
@@ -130,20 +130,35 @@ export async function PATCH(request: Request) {
     const currentStudents = await prisma.studentAssessmentGrade.findMany({ where: { assignmentId }, select: { studentId: true } });
     const validStudentIds = new Set(currentStudents.map(({ studentId }) => studentId));
     const seenStudentIds = new Set<string>();
-    const grades: Array<{ studentId: string; score: number | null; feedback: string }> = (body.grades as unknown[]).map((entry) => {
+    const assessmentQuestions = Array.isArray(assignment.assessment.questions) ? assignment.assessment.questions : [];
+    const grades: Array<{ studentId: string; score: number | null; feedback: string; answers: string[]; questionScores: Array<number | null> }> = (body.grades as unknown[]).map((entry) => {
       if (!entry || typeof entry !== "object") throw new Error("Uma das notas é inválida.");
       const value = entry as Record<string, unknown>;
       if (typeof value.studentId !== "string" || !validStudentIds.has(value.studentId) || seenStudentIds.has(value.studentId)) throw new Error("Um aluno selecionado não pertence a este trabalho.");
       seenStudentIds.add(value.studentId);
-      const score = value.score === null || value.score === "" || value.score === undefined ? null : Number(value.score);
-      if (score !== null && (!Number.isFinite(score) || score < 0 || score > assignment.maxScore)) throw new Error(`A nota deve estar entre 0 e ${assignment.maxScore}.`);
+      const answers = Array.isArray(value.answers) ? value.answers.map((answer) => typeof answer === "string" ? answer.trim().slice(0, 10000) : "") : [];
+      const rawQuestionScores = Array.isArray(value.questionScores) ? value.questionScores : [];
+      if (answers.length && answers.length !== assessmentQuestions.length) throw new Error("As respostas não correspondem às perguntas desta avaliação.");
+      if (rawQuestionScores.length && rawQuestionScores.length !== assessmentQuestions.length) throw new Error("As cotações não correspondem às perguntas desta avaliação.");
+      const questionScores = assessmentQuestions.map((question, index) => {
+        const maxPoints = question && typeof question === "object" && !Array.isArray(question) && typeof (question as Record<string, unknown>).points === "number"
+          ? Number((question as Record<string, unknown>).points)
+          : 0;
+        const rawScore = rawQuestionScores[index];
+        const questionScore = rawScore === null || rawScore === "" || rawScore === undefined ? null : Number(rawScore);
+        if (questionScore !== null && (!Number.isFinite(questionScore) || questionScore < 0 || questionScore > maxPoints)) throw new Error(`A cotação da pergunta ${index + 1} deve estar entre 0 e ${maxPoints}.`);
+        return questionScore;
+      });
+      const hasQuestionScore = questionScores.some((questionScore) => questionScore !== null);
+      const score = hasQuestionScore ? questionScores.reduce<number>((total, questionScore) => total + (questionScore ?? 0), 0) : null;
+      if (score !== null && score > assignment.maxScore) throw new Error(`A nota deve estar entre 0 e ${assignment.maxScore}.`);
       const feedback = typeof value.feedback === "string" ? value.feedback.trim().slice(0, 5000) : "";
-      return { studentId: value.studentId, score, feedback };
+      return { studentId: value.studentId, score, feedback, answers: answers.length ? answers : assessmentQuestions.map(() => ""), questionScores };
     });
 
-    await prisma.$transaction(grades.map(({ studentId, score, feedback }) => prisma.studentAssessmentGrade.update({
+    await prisma.$transaction(grades.map(({ studentId, score, feedback, answers, questionScores }) => prisma.studentAssessmentGrade.update({
       where: { assignmentId_studentId: { assignmentId, studentId } },
-      data: { score, feedback },
+      data: { score, feedback, answers: answers as Prisma.InputJsonValue, questionScores: questionScores as Prisma.InputJsonValue },
     })));
     const gradedCount = grades.filter(({ score }) => score !== null).length;
     return Response.json({ success: true, saved: grades.length, gradedCount });
