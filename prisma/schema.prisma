@@ -58,6 +58,7 @@ model User {
   schoolMemberships SchoolMembership[]
   lessonPlans LessonPlan[]
   assessments Assessment[]
+  assessmentAssignments AssessmentAssignment[]
   presentationResources PresentationResource[]
 }
 
@@ -81,6 +82,7 @@ model School {
   creationCodeRedemption SchoolCreationCodeRedemption?
   lessonPlans LessonPlan[]
   assessments Assessment[]
+  assessmentAssignments AssessmentAssignment[]
   presentationResources PresentationResource[]
 }
 
@@ -157,6 +159,42 @@ model LessonPlan {
   @@index([turmaId])
 }
 
+model AssessmentAssignment {
+  id           String   @id @default(cuid())
+  schoolId     String
+  userId       String
+  assessmentId String
+  turmaId      String
+  maxScore     Float
+  dueAt        DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  school     School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  turma      Turma      @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  grades     StudentAssessmentGrade[]
+
+  @@unique([assessmentId, turmaId])
+  @@index([schoolId, userId, updatedAt])
+}
+
+model StudentAssessmentGrade {
+  id           String   @id @default(cuid())
+  assignmentId String
+  studentId    String
+  score        Float?
+  feedback     String   @default("") @db.Text
+  updatedAt    DateTime @updatedAt
+
+  assignment AssessmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student    Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
 model Assessment {
   id          String   @id @default(cuid())
   schoolId    String
@@ -174,6 +212,7 @@ model Assessment {
   school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   turma  Turma? @relation(fields: [turmaId], references: [id], onDelete: SetNull)
+  assignments AssessmentAssignment[]
 
   @@index([schoolId, userId, updatedAt])
   @@index([turmaId])
@@ -284,6 +323,7 @@ model Turma {
   teacherAssignments TeacherTurma[]
   closedMonthlyPeriods ClosedTurmaMonthlyPeriod[]
   lessonPlans LessonPlan[]
+  assessmentAssignments AssessmentAssignment[]
   assessments Assessment[]
 
   @@unique([schoolId, academicYear, code])
@@ -338,6 +378,7 @@ model Student {
 
   turma       Turma         @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   grades      Grade[]
+  assessmentGrades StudentAssessmentGrade[]
   absences    Absence[]
   notes       StudentNote[]
   parents     Parent[]

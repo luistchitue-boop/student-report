@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AssessmentAssignmentManager } from "./assessment-assignment-manager";
 import { PresentationPlayer } from "./presentation-player";
 import { getPresentationTemplate, PRESENTATION_TEMPLATES, type TemplateId } from "@/lib/presentation-templates";
 
@@ -285,6 +286,7 @@ export function LessonWorkspaceClient({ turmas }: Props) {
         <TabsTrigger value="ficheiros" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><FolderOpen className="size-4 shrink-0" /> Os meus ficheiros <Badge variant="secondary">{files.length}</Badge></TabsTrigger>
         <TabsTrigger value="apresentacoes" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><Presentation className="size-4 shrink-0" /> As minhas apresentações {presentation && <Badge variant="secondary">1</Badge>}</TabsTrigger>
         <TabsTrigger value="avaliacoes" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><ClipboardCheck className="size-4 shrink-0" /> Avaliações <Badge variant="secondary">{assessments.length}</Badge></TabsTrigger>
+        <TabsTrigger value="trabalhos" className="h-10 max-w-full min-w-0 flex-none whitespace-normal border-border bg-background px-3 text-foreground data-active:border-primary/40 data-active:bg-primary/10"><ClipboardCheck className="size-4 shrink-0" /> Trabalhos e notas</TabsTrigger>
       </TabsList></CardContent></Card>
 
       <TabsContent value="planos" className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,.85fr)]">
@@ -358,6 +360,10 @@ export function LessonWorkspaceClient({ turmas }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="outline">Avaliação</Badge><div className="flex gap-2"><Button type="button" size="sm" variant="outline" onClick={() => { setEditingAssessmentId(assessment.id); setAssessmentDraft({ title: assessment.title, subject: assessment.subject, level: assessment.level, turmaId: assessment.turmaId ?? "", duration: assessment.duration, instructions: assessment.instructions, questions: assessment.questions }); }}>Editar</Button><Button type="button" size="icon-sm" variant="ghost" aria-label={`Eliminar avaliação ${assessment.title}`} onClick={() => void deleteAssessment(assessment)}><Trash2 className="size-4" /></Button></div></div>
           </article>) : <div className="grid min-h-40 place-content-center justify-items-center gap-2 rounded-xl border border-dashed p-5 text-center"><ClipboardCheck className="size-6 text-muted-foreground" /><p className="text-sm font-medium">Ainda não há avaliações.</p><p className="text-xs text-muted-foreground">Crie a primeira avaliação no formulário.</p></div>}
         </CardContent></Card>
+      </TabsContent>
+
+      <TabsContent value="trabalhos" className="min-w-0">
+        <AssessmentAssignmentManager assessments={assessments} turmas={turmas} />
       </TabsContent>
     </Tabs>
     {isPresenting && presentation && <PresentationPlayer plan={presentation} template={template} design={design} resources={linkedResources} onClose={() => setIsPresenting(false)} />}
