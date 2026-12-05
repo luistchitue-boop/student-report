@@ -14,7 +14,7 @@ type AssessmentQuestion = { prompt: string; type: "OPEN" | "CHOICE"; points: num
 type Assessment = { id: string; title: string; subject: string; level: string; questions: AssessmentQuestion[] };
 type Turma = { id: string; name: string; subjects: string[] };
 type AssignmentStudent = { id: string; name: string; avatarUrl: string | null; active: boolean; rosterOrder: number | null };
-type StudentGrade = { id: string; studentId: string; score: number | null; feedback: string; answers: string[]; questionScores: Array<number | null>; student: AssignmentStudent };
+type StudentGrade = { id: string; studentId: string; score: number | null; feedback: string; answers: string[]; questionScores: Array<number | null>; submittedAt: string | null; student: AssignmentStudent };
 type AssessmentAssignment = {
   id: string;
   assessmentId: string;
@@ -227,7 +227,7 @@ export function AssessmentAssignmentManager({ assessments, turmas }: Props) {
       {!selectedAssignment ? <div className="grid min-h-48 place-content-center justify-items-center gap-2 rounded-xl border border-dashed p-6 text-center"><ClipboardCheck className="size-7 text-muted-foreground" /><p className="text-sm text-muted-foreground">Os alunos e as suas classificações aparecerão aqui.</p></div> : selectedAssignment.grades.length ? <ul className="grid gap-2" aria-label="Alunos atribuídos">
         {selectedAssignment.grades.map((grade) => <li key={grade.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border bg-card p-3 sm:flex-nowrap">
           <Avatar className="size-11"><AvatarImage src={grade.student.avatarUrl ?? undefined} alt={grade.student.name} /><AvatarFallback className="bg-primary/10 font-semibold text-primary">{initials(grade.student.name)}</AvatarFallback></Avatar>
-          <div className="min-w-0 flex-1"><p className="truncate font-medium">{grade.student.name}</p><p className="text-xs text-muted-foreground">{grade.score === null ? "Por classificar" : `${grade.score} / ${selectedAssignment.maxScore} valores`}</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate font-medium">{grade.student.name}</p><p className="text-xs text-muted-foreground">{grade.submittedAt ? "Avaliação entregue" : "A aguardar entrega"}{grade.score !== null ? ` · ${grade.score} / ${selectedAssignment.maxScore} valores` : " · Por classificar"}</p></div>
           <Button type="button" size="sm" variant={grade.score === null ? "default" : "outline"} className="w-full sm:w-auto" onClick={() => setSelectedStudentId(grade.studentId)}>Classificar</Button>
         </li>)}
       </ul> : <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Esta turma não tinha alunos ativos quando a avaliação foi atribuída.</p>}

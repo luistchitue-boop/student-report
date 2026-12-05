@@ -32,12 +32,25 @@ async function getAuthorizedTurmaIds(userId: string) {
 export async function GET() {
   const access = await getAccess();
   if ("error" in access) return access.error;
+  const assignedTurmaIds = await getAuthorizedTurmaIds(access.userId);
+  if (!assignedTurmaIds.size) return Response.json({ assignments: [] }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
+  const where = {
+    schoolId: access.schoolId,
+    userId: access.userId,
+    turmaId: { in: [...assignedTurmaIds] },
+    turma: { academicYear: { notIn: access.closedAcademicYears } },
+  };
+  const currentRosters = await prisma.assessmentAssignment.findMany({
+    where,
+    select: { id: true, turma: { select: { students: { where: { active: true }, select: { id: true } } } } },
+  });
+  await prisma.$transaction(currentRosters.flatMap((assignment) => assignment.turma.students.map((student) => prisma.studentAssessmentGrade.upsert({
+    where: { assignmentId_studentId: { assignmentId: assignment.id, studentId: student.id } },
+    create: { assignmentId: assignment.id, studentId: student.id },
+    update: {},
+  }))));
   const assignments = await prisma.assessmentAssignment.findMany({
-    where: {
-      schoolId: access.schoolId,
-      userId: access.userId,
-      turma: { academicYear: { notIn: access.closedAcademicYears } },
-    },
+    where,
     orderBy: { updatedAt: "desc" },
     include: {
       assessment: { select: { id: true, title: true, subject: true, level: true, questions: true } },
@@ -48,9 +61,7 @@ export async function GET() {
       },
     },
   });
-  const assignedTurmaIds = await getAuthorizedTurmaIds(access.userId);
-  const visibleAssignments = assignments.filter((assignment) => assignedTurmaIds.has(assignment.turmaId));
-  return Response.json({ assignments: visibleAssignments }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
+  return Response.json({ assignments }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
 
 export async function POST(request: Request) {

@@ -15,6 +15,7 @@ export default async function Home() {
   if (!session?.user?.id) {
     redirect("/auth/signin");
   }
+  if (session.user.role === "STUDENT") redirect("/student/assignments");
 
   const [turmas, schoolContext] = await Promise.all([
     getCoordinatorTurmas(session.user.id),

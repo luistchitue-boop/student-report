@@ -1,0 +1,1 @@
+-- No-op: AcademicYearClosure was already created by 20261203110000_add_academic_year_closures.

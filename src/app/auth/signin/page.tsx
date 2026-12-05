@@ -26,7 +26,7 @@ export default function SignIn() {
       const result = await signIn("credentials", { email, password, redirect: false });
       if (result?.error) {
         setError(result.error === "CredentialsSignin"
-          ? "E-mail ou palavra-passe inválidos."
+          ? "E-mail/nome de utilizador ou palavra-passe inválidos."
           : `Não foi possível iniciar sessão: ${result.error}`);
         return;
       }
@@ -59,8 +59,8 @@ export default function SignIn() {
           <CardContent className="p-0">
             <form onSubmit={handleSubmit} className="auth-form">
               <div className="grid gap-2">
-                <Label htmlFor="email">E-mail</Label>
-                <Input id="email" type="email" autoComplete="username" placeholder="voce@exemplo.com" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading} />
+                <Label htmlFor="email">E-mail ou nome de utilizador</Label>
+                <Input id="email" type="text" autoComplete="username" placeholder="E-mail ou nome de utilizador" value={email} onChange={(event) => setEmail(event.target.value)} required disabled={loading} />
               </div>
               <div className="grid gap-2">
                 <div className="flex items-center justify-between gap-3">

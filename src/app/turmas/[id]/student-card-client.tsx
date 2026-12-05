@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StudentAccountAction } from "./student-account-action";
 
 function getDisplayName(name: string): string {
   const nameParts = name.trim().split(/\s+/).filter(Boolean);
@@ -197,6 +198,7 @@ export function StudentCardClient({
             {isActive ? <BadgeCheck /> : <UserRoundX />}
             {isActive ? "Ativo" : "Inativo"}
           </Button>
+          {isAdmin && isActive && <StudentAccountAction studentId={student.id} studentName={student.name} />}
         </CardContent>
       </Card>
 

@@ -75,6 +75,7 @@ model School {
   updatedAt DateTime @updatedAt
 
   memberships         SchoolMembership[]
+  studentIdentities   StudentIdentity[]
   turmas              Turma[]
   activityLogs        ActivityLog[]
   academicYearClosures AcademicYearClosure[]
@@ -122,6 +123,25 @@ model SchoolMembership {
 
   @@unique([schoolId, userId])
   @@index([userId])
+}
+
+model StudentIdentity {
+  id                     String   @id @default(cuid())
+  schoolId               String
+  name                   String
+  username               String   @unique
+  passwordHash           String?
+  activationTokenHash    String?  @unique
+  activationExpiresAt    DateTime?
+  activatedAt            DateTime?
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  school   School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  students Student[]
+
+  @@index([schoolId, name])
 }
 
 model PresentationAccess {
@@ -188,6 +208,7 @@ model StudentAssessmentGrade {
   feedback     String   @default("") @db.Text
   answers      Json     @default("[]")
   questionScores Json   @default("[]")
+  submittedAt  DateTime?
   updatedAt    DateTime @updatedAt
 
   assignment AssessmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
@@ -376,9 +397,11 @@ model Student {
   active      Boolean  @default(true)
   avatarUrl   String?
   rosterOrder Int?
+  studentIdentityId String?
   createdAt   DateTime @default(now())
 
   turma       Turma         @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  studentIdentity StudentIdentity? @relation(fields: [studentIdentityId], references: [id], onDelete: SetNull)
   grades      Grade[]
   assessmentGrades StudentAssessmentGrade[]
   absences    Absence[]
@@ -390,6 +413,7 @@ model Student {
   internshipPerformanceReports InternshipPerformanceReport[]
 
   @@index([turmaId, rosterOrder])
+  @@index([studentIdentityId])
 }
 
 model InternshipStudentAssignment {

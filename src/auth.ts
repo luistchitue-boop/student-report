@@ -2,6 +2,7 @@ import NextAuth from "next-auth"
 import { PrismaClient } from "@prisma/client"
 import Credentials from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years"
 
 declare global {
   var prismaAuthClient: PrismaClient | undefined;
@@ -23,7 +24,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Credentials({
       name: "E-mail e palavra-passe",
       credentials: {
-        email: { label: "Email", type: "email", placeholder: "you@example.com" },
+        email: { label: "Email ou nome de utilizador", type: "text", placeholder: "nome de utilizador ou email" },
         password: { label: "Palavra-passe", type: "password" },
       },
       async authorize(credentials) {
@@ -33,33 +34,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const email = String(credentials.email).trim().toLowerCase()
 
-        const user = await prisma.user.findUnique({
-          where: { email },
+        const user = await prisma.user.findUnique({ where: { email } })
+        if (user?.password && await bcrypt.compare(String(credentials.password), user.password)) {
+          return { id: user.id, email: user.email, name: user.name, image: user.image }
+        }
+
+        const studentIdentity = await prisma.studentIdentity.findFirst({
+          where: {
+            username: email,
+            active: true,
+            activatedAt: { not: null },
+            passwordHash: { not: null },
+            school: { isActive: true },
+            students: { some: { active: true, turma: { academicYear: DEFAULT_ACADEMIC_YEAR } } },
+          },
+          select: { id: true, name: true, passwordHash: true, active: true, activatedAt: true },
         })
-
-        if (!user) {
-          return null
-        }
-
-        if (!user.password) {
-          return null
-        }
-
-        const passwordMatch = await bcrypt.compare(
-          credentials.password as string,
-          user.password
-        )
-
-        if (!passwordMatch) {
-          return null
-        }
-
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          image: user.image,
-        }
+        if (!studentIdentity?.active || !studentIdentity.activatedAt || !studentIdentity.passwordHash) return null
+        if (!await bcrypt.compare(String(credentials.password), studentIdentity.passwordHash)) return null
+        return { id: studentIdentity.id, email: null, name: studentIdentity.name, role: "STUDENT", studentIdentityId: studentIdentity.id }
       },
     }),
   ],
@@ -69,7 +62,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = user.id
         token.email = user.email
         token.name = user.name
+        token.role = user.role
+        token.studentIdentityId = user.studentIdentityId
       }
+
+      if (token.role === "STUDENT") return token
 
       if (token.id) {
         const teacher = await prisma.teacher.findUnique({
@@ -77,7 +74,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           select: { role: true },
         })
 
-        token.role = teacher?.role ?? "COORDENADOR"
+        token.role = teacher?.role ?? "USER"
       }
 
       return token
@@ -87,7 +84,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.id = token.id as string
         session.user.email = (token.email as string | undefined) ?? session.user.email
         session.user.name = (token.name as string | undefined) ?? session.user.name
-        session.user.role = (token.role as string | undefined) ?? "COORDENADOR"
+        session.user.role = (token.role as string | undefined) ?? "USER"
+        session.user.studentIdentityId = token.studentIdentityId as string | undefined
       }
       return session
     },
