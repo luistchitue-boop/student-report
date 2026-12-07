@@ -22,6 +22,20 @@ export type MiniPautaImportResult = {
   ambiguous: number;
 };
 
+export type MiniPautaImportColumn = {
+  columnIndex: number;
+  label: string;
+  columnLetter: string;
+  validCount: number;
+  invalidCount: number;
+  sample: Array<{ name: string; value: number }>;
+};
+
+export type MiniPautaColumnSelection = {
+  sheetName: string;
+  columns: MiniPautaImportColumn[];
+};
+
 export class MiniPautaImportValidationError extends Error {
   constructor(
     readonly selectedTrimester: string,
@@ -99,6 +113,72 @@ function getHeaderColumns(rows: SheetRows, headerRow: number) {
 
 function findColumn(columns: Map<string, number[]>, name: string) {
   return columns.get(normalize(name))?.[0];
+}
+
+function getWeeklyImportSheet(workbook: XLSX.WorkBook, educationType: EducationType) {
+  const sheetName = educationType === "ENSINO_GERAL"
+    ? workbook.SheetNames.find((name) => normalize(name).includes("mapamac")) ?? workbook.SheetNames[0]
+    : educationType === "ENSINO_TECNICO" ? workbook.SheetNames[1] : undefined;
+  if (!sheetName || !workbook.Sheets[sheetName]) {
+    throw new Error(educationType === "ENSINO_TECNICO" ? "Não foi encontrada a segunda folha de notas do modelo de Ensino Técnico." : "Não foi encontrada uma folha de notas no ficheiro.");
+  }
+  const sheet = workbook.Sheets[sheetName];
+  const rows = getRows(sheet);
+  const nameHeader = findNameHeader(rows);
+  if (!nameHeader) throw new Error("Não foi encontrada a coluna com os nomes dos alunos.");
+  const gradeHeaderRow = nameHeader.rowIndex + (educationType === "ENSINO_TECNICO" ? 1 : 0);
+  if (!rows[gradeHeaderRow]) throw new Error("Não foi encontrada a linha de cabeçalhos das notas.");
+  const studentRows = getStudentRows(rows, gradeHeaderRow, nameHeader.columnIndex);
+  const columnOffset = sheet["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]).s.c : 0;
+  return { sheetName, rows, gradeHeaderRow, nameColumn: nameHeader.columnIndex, studentRows, columnOffset };
+}
+
+function getWeeklyColumns(workbook: XLSX.WorkBook, options: ImportOptions): MiniPautaColumnSelection {
+  const { sheetName, rows, gradeHeaderRow, nameColumn, studentRows, columnOffset } = getWeeklyImportSheet(workbook, options.educationType);
+  const trimesterStarts: Array<{ trimester: "I" | "II" | "III"; columnIndex: number }> = [];
+  if (options.educationType === "ENSINO_TECNICO") {
+    rows.slice(0, gradeHeaderRow).forEach((row) => row.forEach((value, columnIndex) => {
+      const marker = normalize(value);
+      const trimester = marker === "1trimestre" ? "I" : marker === "2trimestre" ? "II" : marker === "3trimestre" ? "III" : null;
+      if (trimester) trimesterStarts.push({ trimester, columnIndex });
+    }));
+    trimesterStarts.sort((a, b) => a.columnIndex - b.columnIndex);
+  }
+  const columns = rows[gradeHeaderRow].flatMap((header, columnIndex) => {
+    const headerName = String(header ?? "").trim();
+    const normalized = normalize(headerName);
+    if (!headerName || columnIndex === nameColumn || ["n", "no", "numero", "numerodeordem", "ordem", "idade", "turma"].includes(normalized)) return [];
+    const validRows = studentRows.flatMap((row) => {
+      const value = parseGrade(row.values[columnIndex]);
+      return value !== null && value >= 0 && value <= options.gradeScale ? [{ name: row.name, value }] : [];
+    });
+    if (!validRows.length) return [];
+    const trimester = trimesterStarts.filter((start) => start.columnIndex <= columnIndex).at(-1)?.trimester;
+    const columnLetter = XLSX.utils.encode_col(columnIndex + columnOffset);
+    const result = mapGrades(studentRows, (row) => parseGrade(row.values[columnIndex]), options, headerName);
+    return [{ columnIndex, columnLetter, label: `${headerName}${trimester ? ` · ${trimester} trimestre` : ""}`, validCount: result.grades.length, invalidCount: result.invalid, sample: validRows.slice(0, 3) }];
+  });
+  if (!columns.length) throw new Error(`Não foram encontradas colunas com notas numéricas entre 0 e ${options.gradeScale}.`);
+  return { sheetName, columns };
+}
+
+export function getMiniPautaWeeklyColumns(data: ArrayBuffer, options: ImportOptions): MiniPautaColumnSelection {
+  if (options.assessmentType) throw new Error("A escolha da coluna está disponível apenas para notas AC1.");
+  if (!options.educationType) throw new Error("O tipo de ensino desta turma não está configurado.");
+  const workbook = XLSX.read(data, { type: "array", cellDates: false });
+  if (!workbook.SheetNames.length) throw new Error("O ficheiro não contém folhas de cálculo.");
+  return getWeeklyColumns(workbook, options);
+}
+
+export function importMiniPautaWeeklyColumn(data: ArrayBuffer, options: ImportOptions, columnIndex: number): MiniPautaImportResult {
+  if (options.assessmentType) throw new Error("A escolha da coluna está disponível apenas para notas AC1.");
+  if (!options.educationType) throw new Error("O tipo de ensino desta turma não está configurado.");
+  const workbook = XLSX.read(data, { type: "array", cellDates: false });
+  const selection = getWeeklyColumns(workbook, options);
+  const column = selection.columns.find((item) => item.columnIndex === columnIndex);
+  if (!column) throw new Error("A coluna selecionada não contém notas válidas neste ficheiro.");
+  const { studentRows } = getWeeklyImportSheet(workbook, options.educationType);
+  return mapGrades(studentRows, (row) => parseGrade(row.values[columnIndex]), options, `${column.label} (coluna ${column.columnLetter})`);
 }
 
 function mapGrades(

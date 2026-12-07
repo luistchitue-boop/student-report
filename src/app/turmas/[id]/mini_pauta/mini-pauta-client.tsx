@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
-import { importMiniPautaGrades, MiniPautaImportValidationError } from "@/lib/mini-pauta-import";
+import { getMiniPautaWeeklyColumns, importMiniPautaGrades, importMiniPautaWeeklyColumn, MiniPautaImportValidationError, type MiniPautaColumnSelection, type MiniPautaImportResult } from "@/lib/mini-pauta-import";
 import { assertReportAccess } from "@/lib/report-access-client";
 
 type Turma = {
@@ -66,6 +66,8 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   const [isImporting, setIsImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [importValidationError, setImportValidationError] = useState<MiniPautaImportValidationError | null>(null);
+  const [pendingColumnImport, setPendingColumnImport] = useState<{ data: ArrayBuffer; selection: MiniPautaColumnSelection; filename: string; subject: string; weekStart: string; weekEnd: string } | null>(null);
+  const [importColumn, setImportColumn] = useState("");
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportStart, setExportStart] = useState("");
   const [exportEnd, setExportEnd] = useState("");
@@ -204,33 +206,43 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
     }
   }
 
+  function applyImportedGrades(result: MiniPautaImportResult) {
+    if (!result.grades.length) {
+      setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Verifique os nomes, valores e limites da escala.`);
+      return;
+    }
+    setGrades((current) => ({
+      ...current,
+      ...Object.fromEntries(result.grades.map(({ studentId, value }) => [studentId, String(value)])),
+    }));
+    const details = [
+      result.unmatched ? `${result.unmatched} aluno(s) sem correspondência` : "",
+      result.invalid ? `${result.invalid} valor(es) inválido(s) ou fora da escala` : "",
+      result.ambiguous ? `${result.ambiguous} correspondência(s) ambígua(s)` : "",
+    ].filter(Boolean);
+    setStatus(`${result.grades.length} nota(s) importada(s) de ${result.source}. Revise os valores e clique em “Guardar notas” para os registar.${details.length ? ` ${details.join("; ")}.` : ""}`);
+  }
+
   async function importGrades(file: File) {
     setIsImporting(true);
     setStatus("");
     setImportValidationError(null);
     try {
-      const result = importMiniPautaGrades(await file.arrayBuffer(), {
+      const data = await file.arrayBuffer();
+      const options = {
         educationType: turma.educationType,
         assessmentType,
         trimester,
         gradeScale: turma.gradeScale,
         roster: turma.roster.map(({ id, name }) => ({ id, name })),
-      });
-      if (!result.grades.length) {
-        setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Verifique os nomes, valores e limites da escala.`);
+      };
+      if (!assessmentType) {
+        const selection = getMiniPautaWeeklyColumns(data, options);
+        setImportColumn("");
+        setPendingColumnImport({ data, selection, filename: file.name, subject, weekStart, weekEnd });
         return;
       }
-
-      setGrades((current) => ({
-        ...current,
-        ...Object.fromEntries(result.grades.map(({ studentId, value }) => [studentId, String(value)])),
-      }));
-      const details = [
-        result.unmatched ? `${result.unmatched} aluno(s) sem correspondência` : "",
-        result.invalid ? `${result.invalid} valor(es) inválido(s) ou fora da escala` : "",
-        result.ambiguous ? `${result.ambiguous} correspondência(s) ambígua(s)` : "",
-      ].filter(Boolean);
-      setStatus(`${result.grades.length} nota(s) importada(s) de ${result.source}. Revise os valores e clique em “Guardar notas” para os registar.${details.length ? ` ${details.join("; ")}.` : ""}`);
+      applyImportedGrades(importMiniPautaGrades(data, options));
     } catch (error) {
       if (error instanceof MiniPautaImportValidationError) {
         setImportValidationError(error);
@@ -240,6 +252,29 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
     } finally {
       setIsImporting(false);
       if (importInputRef.current) importInputRef.current.value = "";
+    }
+  }
+
+  function confirmColumnImport() {
+    if (!pendingColumnImport || !importColumn) return;
+    if (assessmentType || subject !== pendingColumnImport.subject || weekStart !== pendingColumnImport.weekStart || weekEnd !== pendingColumnImport.weekEnd) {
+      setStatus("A disciplina ou o período selecionado mudou. Importe novamente o ficheiro para o período correto.");
+      setPendingColumnImport(null);
+      return;
+    }
+    try {
+      const result = importMiniPautaWeeklyColumn(pendingColumnImport.data, {
+        educationType: turma.educationType,
+        assessmentType: "",
+        trimester: "",
+        gradeScale: turma.gradeScale,
+        roster: turma.roster.map(({ id, name }) => ({ id, name })),
+      }, Number(importColumn));
+      applyImportedGrades(result);
+      setPendingColumnImport(null);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Não foi possível importar a coluna selecionada.");
+      setPendingColumnImport(null);
     }
   }
 
@@ -389,6 +424,30 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
           {status && <p role="status" className="rounded-lg border bg-muted/50 px-4 py-3 text-sm text-foreground">{status}</p>}
         </CardContent>
       </Card>
+      <Dialog open={Boolean(pendingColumnImport)} onOpenChange={(open) => { if (!open) setPendingColumnImport(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+          <DialogCloseButton aria-label="Fechar" />
+          <DialogHeader className="pr-8"><DialogTitle>Escolher coluna de notas</DialogTitle><DialogDescription>Selecione a coluna do ficheiro que corresponde às notas AC1 para o período semanal escolhido.</DialogDescription></DialogHeader>
+          {pendingColumnImport && <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); confirmColumnImport(); }}>
+            <div className="grid gap-2 rounded-xl border bg-muted/40 p-3 text-sm sm:grid-cols-2">
+              <p className="min-w-0 break-words"><span className="text-muted-foreground">Ficheiro: </span><strong>{pendingColumnImport.filename}</strong></p>
+              <p className="min-w-0 break-words"><span className="text-muted-foreground">Folha: </span><strong>{pendingColumnImport.selection.sheetName}</strong></p>
+              <p><span className="text-muted-foreground">Disciplina: </span><strong>{pendingColumnImport.subject}</strong></p>
+              <p><span className="text-muted-foreground">Período: </span><strong>{pendingColumnImport.weekStart} a {pendingColumnImport.weekEnd}</strong></p>
+            </div>
+            <fieldset className="grid gap-2"><legend className="mb-2 text-sm font-medium">Coluna a importar</legend>
+              <div className="grid max-h-[min(40dvh,20rem)] gap-2 overflow-y-auto pr-1">
+                {pendingColumnImport.selection.columns.map((column) => <label key={column.columnIndex} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${importColumn === String(column.columnIndex) ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "bg-card hover:bg-muted/40"}`}>
+                  <input type="radio" name="import-grade-column" className="mt-1 size-4 accent-primary" value={String(column.columnIndex)} checked={importColumn === String(column.columnIndex)} onChange={(event) => setImportColumn(event.target.value)} />
+                  <span className="grid min-w-0 gap-1"><span className="break-words text-sm font-semibold">{column.label} <span className="font-normal text-muted-foreground">· coluna {column.columnLetter}</span></span><span className="text-xs text-muted-foreground">{column.validCount} nota(s) com aluno correspondente{column.invalidCount ? ` · ${column.invalidCount} valor(es) vazio(s) ou inválido(s)` : ""}</span>{column.sample.length > 0 && <span className="break-words text-xs text-muted-foreground">Exemplos: {column.sample.map((item) => `${item.name}: ${item.value}`).join(" · ")}</span>}</span>
+                </label>)}
+              </div>
+            </fieldset>
+            <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">As notas serão preenchidas na mini pauta. Revise-as e clique em “Guardar notas” para as registar; os valores vazios ou inválidos não substituem notas existentes.</p>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setPendingColumnImport(null)}>Cancelar</Button><Button type="submit" disabled={!importColumn}><FileSpreadsheet /> Importar coluna</Button></DialogFooter>
+          </form>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
         <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <DialogHeader><DialogTitle>Gerar relatório</DialogTitle><DialogDescription>Exporte a mini pauta em PDF para a avaliação selecionada.</DialogDescription></DialogHeader>
