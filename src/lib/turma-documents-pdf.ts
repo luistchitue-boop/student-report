@@ -7,7 +7,7 @@ import { makeSchoolWebsiteQrTarget } from "@/lib/school-report-email";
 import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type School = { id: string; name: string; logoUrl: string | null; website: string | null };
-type Turma = { name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass: boolean; students: Array<{ name: string }> };
+type Turma = { name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass: boolean; students: Array<{ name: string; active: boolean }> };
 async function loadLogo(school: School) {
   try {
     let bytes: Buffer;
@@ -73,6 +73,16 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
     return result;
   }
 
+  function fitStudentName(student: Turma["students"][number], maxWidth: number, size: number, minimum: number) {
+    const status = student.active ? "" : " (Inactivo)";
+    let name = student.name;
+    pdf.setFontSize(size);
+    while (size > minimum && pdf.getTextWidth(`${name}${status}`) > maxWidth) pdf.setFontSize(size -= 0.5);
+    const truncated = () => `${name}${name === student.name ? "" : "…"}${status}`;
+    while (name.length > 1 && pdf.getTextWidth(truncated()) > maxWidth) name = name.slice(0, -2).trimEnd();
+    return truncated();
+  }
+
   function header(page: number, occurrences = false, details?: string) {
     pdf.setFillColor(...blue);
     pdf.rect(0, 0, pageWidth, pageHeight, "F");
@@ -111,7 +121,8 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
       } else if (details) {
         line(details, margin, 64, tableWidth);
       } else {
-        line(`Alunos ativos: ${turma.students.length}`, margin, 64, tableWidth);
+        const inactiveCount = turma.students.filter((student) => !student.active).length;
+        line(`Alunos: ${turma.students.length} · Inactivos: ${inactiveCount}`, margin, 64, tableWidth);
       }
     }
     pdf.setFillColor(...red);
@@ -225,9 +236,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
           pdf.setFontSize(7);
           pdf.text(String(page * rowsPerPage + row + 1), margin + columns[0].width / 2, y + rowHeight * 0.72, { align: "center" });
           const nameColumn = columns[1];
-          pdf.setFontSize(7);
-          let name = student.name;
-          while (name.length > 1 && pdf.getTextWidth(name) > nameColumn.width - 3) name = `${name.slice(0, -2).trimEnd()}…`;
+          const name = fitStudentName(student, nameColumn.width - 3, 7, 5);
           pdf.text(name, margin + columns[0].width + 1.5, y + rowHeight * 0.72);
         }
       }
@@ -281,11 +290,7 @@ export async function generateTurmaDocumentPdf(school: School, turma: Turma, typ
         pdf.setTextColor(...ink);
         pdf.setFontSize(7.5);
         pdf.text(String(page * perPage + row + 1), margin + numberWidth / 2, y + 3.8, { align: "center" });
-        let size = 8;
-        pdf.setFontSize(size);
-        while (size > 5.5 && pdf.getTextWidth(student.name) > nameWidth - 4) pdf.setFontSize(size -= 0.5);
-        let name = student.name;
-        while (name.length > 1 && pdf.getTextWidth(name) > nameWidth - 4) name = `${name.slice(0, -2).trimEnd()}…`;
+        const name = fitStudentName(student, nameWidth - 4, 8, 5.5);
         pdf.text(name, margin + numberWidth + 2, y + 3.8);
       }
     }

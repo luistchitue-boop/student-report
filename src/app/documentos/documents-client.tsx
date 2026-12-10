@@ -133,7 +133,7 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
       <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) closeDialog(); }}>
         <DialogContent className="flex max-h-[90svh] flex-col overflow-hidden sm:max-w-3xl">
           <DialogCloseButton />
-          <DialogHeader className="pr-8"><DialogTitle>Documentos · {selected?.name}</DialogTitle><DialogDescription>Pesquise e selecione um documento para pré-visualizar e imprimir. Os documentos usam os alunos ativos da turma.</DialogDescription></DialogHeader>
+          <DialogHeader className="pr-8"><DialogTitle>Documentos · {selected?.name}</DialogTitle><DialogDescription>Pesquise e selecione um documento para pré-visualizar e imprimir. Os alunos inactivos também aparecem na ordem da turma, identificados como inactivos.</DialogDescription></DialogHeader>
           <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input type="search" className="pl-9" value={documentQuery} onChange={(event) => setDocumentQuery(event.target.value)} placeholder="Pesquisar documento" aria-label="Pesquisar documento" /></div>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
             {canSetRosterOrder && <section className="grid gap-3 rounded-xl border bg-muted/20 p-4" aria-label="Ordem dos alunos nos documentos">

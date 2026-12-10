@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   try {
     const turma = await prisma.turma.findFirst({
       where: { id: turmaId, schoolId: school.schoolId, academicYear: school.academicYear },
-      select: { name: true, educationType: true, isExamClass: true, students: { where: { active: true }, orderBy: studentRosterOrderBy, select: { name: true } } },
+      select: { name: true, educationType: true, isExamClass: true, students: { orderBy: studentRosterOrderBy, select: { name: true, active: true } } },
     });
     if (!turma) return Response.json({ error: "Turma não encontrada na escola ativa." }, { status: 404 });
     if (type === "presenca-provas" && !turma.educationType) {

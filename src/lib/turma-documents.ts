@@ -7,7 +7,7 @@ export const turmaDocuments = [
   {
     id: "lista-alunos",
     title: "Lista de alunos",
-    description: "Lista nominal dos alunos ativos da turma para consulta ou impressão.",
+    description: "Lista nominal dos alunos da turma, incluindo os inactivos identificados.",
   },
   {
     id: "folha-presenca",

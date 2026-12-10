@@ -32,7 +32,7 @@ try {
 }
 
 const school = { id: "sample", name: "Escola de Exemplo", logoUrl: null, website: null };
-const makeTurma = (count) => ({ name: "6A", educationType: "ENSINO_GERAL", isExamClass: true, students: Array.from({ length: count }, (_, index) => ({ name: `Aluno ${index + 1}` })) });
+const makeTurma = (count) => ({ name: "6A", educationType: "ENSINO_GERAL", isExamClass: true, students: Array.from({ length: count }, (_, index) => ({ name: `Aluno ${index + 1}`, active: true })) });
 
 test("exam attendance includes one occurrence page after all roster pages", async () => {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -54,6 +54,27 @@ test("other turma documents paginate after 33 roster entries", async () => {
     const bytes = await generateTurmaDocumentPdf(school, makeTurma(34), type);
     assert.equal((await PDFDocument.load(bytes)).getPageCount(), 2);
   }
+});
+
+test("documents retain inactive students in roster order and label them", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const turma = {
+    ...makeTurma(3),
+    students: [
+      { name: "Ana Primeiro", active: true },
+      { name: "Bruno Inactivo", active: false },
+      { name: "Carla Terceira", active: true },
+    ],
+  };
+  const bytes = await generateTurmaDocumentPdf(school, turma, "lista-alunos");
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+  const pdf = await task.promise;
+  const page = await pdf.getPage(1);
+  const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+  assert.ok(text.indexOf("Ana Primeiro") < text.indexOf("Bruno Inactivo"));
+  assert.ok(text.includes("Bruno Inactivo (Inactivo)"));
+  assert.ok(text.indexOf("Bruno Inactivo") < text.indexOf("Carla Terceira"));
+  await task.destroy();
 });
 
 test("school map templates are generated with dynamic turma data and expected fields", async () => {
