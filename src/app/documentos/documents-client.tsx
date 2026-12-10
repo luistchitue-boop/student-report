@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDownToLine, CheckCircle2, ChevronRight, FileText, FolderOpen, Search, Upload, Users } from "lucide-react";
+import { ArrowDownToLine, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, FolderOpen, Search, Upload, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,7 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
   const [documentQuery, setDocumentQuery] = useState("");
   const [preview, setPreview] = useState<{ url: string; type: TurmaDocumentType; title: string } | null>(null);
   const [loading, setLoading] = useState<TurmaDocumentType | null>(null);
+  const [xlsxLoading, setXlsxLoading] = useState<TurmaDocumentType | null>(null);
   const [error, setError] = useState("");
   const [rosterReview, setRosterReview] = useState<RosterReview | null>(null);
   const [rosterBusy, setRosterBusy] = useState(false);
@@ -41,6 +42,7 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
     setSelected(null);
     setPreview(null);
     setLoading(null);
+    setXlsxLoading(null);
     setError("");
     setDocumentQuery("");
     setRosterReview(null);
@@ -95,6 +97,7 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
     const controller = new AbortController();
     request.current = controller;
     setLoading(document.id);
+    setXlsxLoading(null);
     setError("");
     setPreview(null);
     try {
@@ -110,6 +113,37 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível gerar o documento.");
     } finally {
       if (!controller.signal.aborted) { setLoading(null); request.current = null; }
+    }
+  }
+
+  async function downloadSpreadsheet(item: (typeof turmaDocuments)[number]) {
+    if (!selected) return;
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(null);
+    setXlsxLoading(item.id);
+    setError("");
+    try {
+      const params = new URLSearchParams({ turmaId: selected.id, type: item.id, format: "xlsx" });
+      const response = await fetch(`/api/documentos?${params}`, { cache: "no-store", signal: controller.signal });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Não foi possível gerar a folha de cálculo.");
+      }
+      const blob = await response.blob();
+      if (!controller.signal.aborted) {
+        const url = URL.createObjectURL(blob);
+        const anchor = window.document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${item.id}.xlsx`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível gerar a folha de cálculo.");
+    } finally {
+      if (!controller.signal.aborted) { setXlsxLoading(null); request.current = null; }
     }
   }
 
@@ -154,11 +188,14 @@ export function DocumentsClient({ turmas, canSetRosterOrder }: { turmas: Turma[]
               </div>}
             </section>}
             <div className="grid gap-2" aria-label="Documentos disponíveis">
-              {matchingDocuments.map((document) => <button key={document.id} type="button" onClick={() => void openDocument(document)} disabled={loading !== null || rosterBusy} className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-left transition hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileText className="size-5" /></span>
-                <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm font-semibold">{document.title}</span><span className="text-xs text-muted-foreground">{document.description}</span></span>
-                <span className="text-xs text-muted-foreground">{loading === document.id ? "A gerar…" : "PDF"}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </button>)}
+              {matchingDocuments.map((document) => <div key={document.id} className="flex items-center gap-2 rounded-xl border bg-card p-3">
+                <button type="button" onClick={() => void openDocument(document)} disabled={loading !== null || xlsxLoading !== null || rosterBusy} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left transition hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileText className="size-5" /></span>
+                  <span className="grid min-w-0 flex-1 gap-1"><span className="text-sm font-semibold">{document.title}</span><span className="text-xs text-muted-foreground">{document.description}</span></span>
+                  <span className="text-xs text-muted-foreground">{loading === document.id ? "A gerar…" : "PDF"}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </button>
+                <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={loading !== null || xlsxLoading !== null || rosterBusy} onClick={() => void downloadSpreadsheet(document)}><FileSpreadsheet className="size-4" />{xlsxLoading === document.id ? "A gerar…" : "XLSX"}</Button>
+              </div>)}
               {!matchingDocuments.length && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Nenhum documento corresponde à pesquisa.</p>}
             </div>
             {loading && <p role="status" className="text-sm text-muted-foreground">A preparar o documento…</p>}
