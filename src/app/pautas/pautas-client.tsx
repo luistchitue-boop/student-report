@@ -222,6 +222,18 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     if (nextStudent) await loadCouncilStudentContext(nextStudent.id, conselhoPeriodKey);
   }
 
+  async function finishCouncilStudents() {
+    if (councilStudent) {
+      setConselhoDecisions((current) => ({
+        ...current,
+        [councilStudent.id]: { ...councilDecision },
+      }));
+    }
+    setConselhoStudentIndex(activeStudents.length);
+    setConselhoStudentContext(null);
+    setWeeklySummaryLoading(false);
+  }
+
   async function saveConselho() {
     if (!turmaId || !data?.matrix || !conselhoMeetingDate) return;
     setConselhoSaving(true);
@@ -231,6 +243,21 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
       const trimestreCouncil = conselhoPeriodKey.startsWith("TRIMESTRAL-");
       const conselhoTrimester = trimestreCouncil ? conselhoPeriodKey.slice("TRIMESTRAL-".length) as "I" | "II" | "III" : null;
       const conselhoFase = !trimestreCouncil ? conselhoPeriodKey.slice("FINAL-".length) as FaseAvaliacao : null;
+      const currentDecision = councilStudent ? conselhoDecisions[councilStudent.id] ?? emptyCouncilDecision : null;
+      const deliberations: Array<{ studentId: string; situacaoCalculada: string; decisao: string; observacao: string; comportamento: string | null }> = activeStudents.map((student) => ({
+        studentId: student.id,
+        situacaoCalculada: student.situation,
+        decisao: conselhoDecisions[student.id]?.decisao ?? "PENDENTE",
+        observacao: conselhoDecisions[student.id]?.observacao ?? "",
+        comportamento: conselhoDecisions[student.id]?.comportamento || null,
+      }));
+      if (currentDecision && councilStudent && !deliberations.some((entry) => entry.studentId === councilStudent.id)) deliberations.push({
+        studentId: councilStudent.id,
+        situacaoCalculada: councilStudent.situation,
+        decisao: currentDecision.decisao,
+        observacao: currentDecision.observacao,
+        comportamento: currentDecision.comportamento || null,
+      });
       const response = await fetch("/api/pautas/conselho", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -243,13 +270,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
           meetingDate: conselhoMeetingDate,
           participantes: conselhoParticipants,
           ata: conselhoAta,
-          deliberacoes: activeStudents.map((student) => ({
-            studentId: student.id,
-            situacaoCalculada: student.situation,
-            decisao: conselhoDecisions[student.id]?.decisao ?? "PENDENTE",
-            observacao: conselhoDecisions[student.id]?.observacao ?? "",
-            comportamento: conselhoDecisions[student.id]?.comportamento ?? "",
-          })),
+          deliberacoes: deliberations,
         }),
       });
       const result = await response.json();
@@ -331,34 +352,33 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
 
     </>}
     <Dialog open={conselhoOpen} onOpenChange={setConselhoOpen}>
-      <DialogContent className="flex max-h-[90svh] flex-col overflow-hidden sm:max-w-5xl">
+      <DialogContent className="flex h-[94svh] max-h-[94svh] flex-col overflow-hidden sm:max-w-6xl">
         <DialogCloseButton />
-        <DialogHeader className="pr-8">
+        <DialogHeader className="pr-10">
           <DialogTitle>Conselho de notas · {turma?.name}</DialogTitle>
-          <DialogDescription>{conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `Deliberações do ${conselhoPeriodKey.slice(-1)}º trimestre` : `Deliberações finais · ${fase}`}. Registe a reunião, reveja as situações calculadas e documente a decisão do conselho.</DialogDescription>
+          <DialogDescription>{conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `Deliberações do ${conselhoPeriodKey.slice(-1)}º trimestre` : `Deliberações finais · ${fase}`}. Reveja cada aluno em modo de apresentação; a acta e os participantes surgem depois do último aluno.</DialogDescription>
         </DialogHeader>
         {conselhoLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">A carregar conselho de notas…</p> : <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
-          <div className="grid gap-4 sm:grid-cols-2"><div className="grid gap-2"><Label htmlFor="conselho-date">Data da reunião</Label><Input id="conselho-date" type="date" value={conselhoMeetingDate} onChange={(event) => setConselhoMeetingDate(event.target.value)} disabled={!canEdit || conselhoSaving} /></div><div className="grid gap-2"><Label htmlFor="conselho-participants">Participantes</Label><Input id="conselho-participants" value={conselhoParticipants} onChange={(event) => setConselhoParticipants(event.target.value)} placeholder="Nomes dos membros do conselho" disabled={!canEdit || conselhoSaving} /></div></div>
-          <div className="grid gap-2"><Label htmlFor="conselho-ata">Acta / observações gerais</Label><Textarea id="conselho-ata" value={conselhoAta} onChange={(event) => setConselhoAta(event.target.value)} placeholder="Registe os principais assuntos e decisões da reunião." className="min-h-24" disabled={!canEdit || conselhoSaving} /></div>
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-          {councilStudent ? <div className="grid gap-5 rounded-xl border bg-muted/10 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <Avatar className="size-16"><AvatarImage src={conselhoStudentContext?.student.avatarUrl ?? councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound /></AvatarFallback></Avatar>
-                <div><p className="text-xs text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length}</p><h3 className="text-lg font-semibold">{councilStudent.name}</h3><p className="text-sm text-muted-foreground">Situação calculada: {councilStudent.situation.replaceAll("_", " ")}</p></div>
+          {councilStudent ? <div className="flex min-h-full flex-col justify-center gap-6 rounded-xl border bg-muted/10 p-5 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-5">
+              <div className="flex items-center gap-5">
+                <Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={conselhoStudentContext?.student.avatarUrl ?? councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar>
+                <div className="grid gap-2"><p className="text-base text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length}</p><h3 className="text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3><p className="text-xl text-muted-foreground">Situação calculada: {councilStudent.situation.replaceAll("_", " ")}</p></div>
               </div>
-              <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => void moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || weeklySummaryLoading}><ArrowLeft /> Anterior</Button><Button type="button" variant="outline" onClick={() => void moveCouncilStudent(1)} disabled={conselhoStudentIndex >= activeStudents.length - 1 || weeklySummaryLoading}>Próximo <ArrowRight /></Button></div>
+              <div className="flex gap-3"><Button type="button" size="lg" variant="outline" onClick={() => void moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || weeklySummaryLoading}><ArrowLeft /> Anterior</Button>{conselhoStudentIndex < activeStudents.length - 1 ? <Button type="button" size="lg" onClick={() => void moveCouncilStudent(1)} disabled={weeklySummaryLoading}>Próximo <ArrowRight /></Button> : <Button type="button" size="lg" onClick={() => void finishCouncilStudents()} disabled={weeklySummaryLoading}>Acta da reunião <ArrowRight /></Button>}</div>
             </div>
-            <div className="overflow-x-auto rounded-lg border"><table className="w-full text-sm"><thead className="bg-muted/50"><tr><th className="px-3 py-2 text-left">Disciplina</th><th className="px-3 py-2 text-center">MAC</th>{turma?.educationType === "ENSINO_TECNICO" && <th className="px-3 py-2 text-center">NPP</th>}<th className="px-3 py-2 text-center">NPT</th><th className="px-3 py-2 text-center">MT</th></tr></thead><tbody>{councilSubjectGrades.map((subject) => { const grade = subject as PautaSubject & Record<string, number | null>; return <tr key={subject.disciplina} className="border-t"><td className="px-3 py-2 font-medium">{subject.disciplina}</td><td className="px-3 py-2 text-center">{grade[`mac${councilTrimesterNumber}`] ?? "—"}</td>{turma?.educationType === "ENSINO_TECNICO" && <td className="px-3 py-2 text-center">{subject.npp ?? "—"}</td>}<td className="px-3 py-2 text-center">{grade[`npt${councilTrimesterNumber}`] ?? "—"}</td><td className="px-3 py-2 text-center font-semibold">{grade[`mt${councilTrimesterNumber}`] ?? "—"}</td></tr>; })}</tbody></table></div>
-            <Card className="shadow-none"><CardHeader className="pb-2"><CardTitle className="text-base">Resumo AI das notas semanais</CardTitle><CardDescription>Síntese das observações semanais do aluno no trimestre do conselho.</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-sm">{weeklySummaryLoading ? "A preparar resumo…" : conselhoStudentContext?.weeklySummary || "Não há notas semanais registadas para este período."}</p></CardContent></Card>
-            <div className="grid gap-4 sm:grid-cols-2"><div className="grid gap-2"><Label>Comportamento</Label><Select value={councilDecision.comportamento} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, comportamento: value ?? "" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger><SelectValue placeholder="Selecione o comportamento" /></SelectTrigger><SelectContent>{[{ value: "Muito bom", label: "Muito bom" }, { value: "Bom", label: "Bom" }, { value: "Razoavel", label: "Razoável" }, { value: "Mau", label: "Mau" }].map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label>Deliberação</Label><Select value={councilDecision.decisao} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, decisao: value ?? "PENDENTE" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{(conselhoPeriodKey.startsWith("TRIMESTRAL-") ? trimesterCouncilDecisions : finalCouncilDecisions).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div></div>
-            <div className="grid gap-2"><Label>Observação individual</Label><Textarea value={councilDecision.observacao} maxLength={2000} onChange={(event) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, observacao: event.target.value } }))} placeholder="Registe a fundamentação ou o acompanhamento acordado." disabled={!canEdit || conselhoSaving} /></div>
-          </div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Não há alunos ativos nesta turma para o conselho.</p>}
+            <div className="overflow-x-auto rounded-lg border bg-background"><table className="w-full text-lg"><thead className="bg-muted/50"><tr><th className="px-4 py-4 text-left">Disciplina</th><th className="px-4 py-4 text-center">MAC</th>{turma?.educationType === "ENSINO_TECNICO" && <th className="px-4 py-4 text-center">NPP</th>}<th className="px-4 py-4 text-center">NPT</th><th className="px-4 py-4 text-center">MT</th></tr></thead><tbody>{councilSubjectGrades.map((subject) => { const grade = subject as PautaSubject & Record<string, number | null>; return <tr key={subject.disciplina} className="border-t"><td className="px-4 py-4 font-medium">{subject.disciplina}</td><td className="px-4 py-4 text-center">{grade[`mac${councilTrimesterNumber}`] ?? "—"}</td>{turma?.educationType === "ENSINO_TECNICO" && <td className="px-4 py-4 text-center">{subject.npp ?? "—"}</td>}<td className="px-4 py-4 text-center">{grade[`npt${councilTrimesterNumber}`] ?? "—"}</td><td className="px-4 py-4 text-center font-semibold">{grade[`mt${councilTrimesterNumber}`] ?? "—"}</td></tr>; })}</tbody></table></div>
+            <Card className="bg-background shadow-none"><CardHeader className="pb-2"><CardTitle className="text-xl">Resumo AI das notas semanais</CardTitle><CardDescription className="text-base">Síntese das observações semanais no trimestre do conselho.</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-lg leading-relaxed">{weeklySummaryLoading ? "A preparar resumo…" : conselhoStudentContext?.weeklySummary || "Não há notas semanais registadas para este período."}</p></CardContent></Card>
+            <div className="grid gap-5 sm:grid-cols-2"><div className="grid gap-2"><Label className="text-base">Comportamento</Label><Select value={councilDecision.comportamento} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, comportamento: value ?? "" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger className="h-12 text-lg"><SelectValue placeholder="Selecione o comportamento" /></SelectTrigger><SelectContent>{[{ value: "Muito bom", label: "Muito bom" }, { value: "Bom", label: "Bom" }, { value: "Razoavel", label: "Razoável" }, { value: "Mau", label: "Mau" }].map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label className="text-base">Deliberação</Label><Select value={councilDecision.decisao} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, decisao: value ?? "PENDENTE" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger className="h-12 text-lg"><SelectValue /></SelectTrigger><SelectContent>{(conselhoPeriodKey.startsWith("TRIMESTRAL-") ? trimesterCouncilDecisions : finalCouncilDecisions).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div></div>
+            <div className="grid gap-2"><Label className="text-base">Observação individual</Label><Textarea value={councilDecision.observacao} maxLength={2000} onChange={(event) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, observacao: event.target.value } }))} placeholder="Registe a fundamentação ou o acompanhamento acordado." className="min-h-28 text-lg" disabled={!canEdit || conselhoSaving} /></div>
+          </div> : <p className="rounded-lg border border-dashed p-6 text-center text-lg text-muted-foreground">Não há alunos ativos nesta turma para o conselho.</p>}
+          {conselhoStudentIndex >= activeStudents.length && <div className="grid gap-5 rounded-xl border bg-muted/10 p-5 sm:p-8"><div><h3 className="text-2xl font-semibold">Acta do conselho</h3><p className="text-base text-muted-foreground">Registo final da reunião após deliberação de todos os alunos.</p></div><div className="grid gap-5 sm:grid-cols-2"><div className="grid gap-2"><Label className="text-base" htmlFor="conselho-date">Data da reunião</Label><Input className="h-12 text-lg" id="conselho-date" type="date" value={conselhoMeetingDate} onChange={(event) => setConselhoMeetingDate(event.target.value)} disabled={!canEdit || conselhoSaving} /></div><div className="grid gap-2"><Label className="text-base" htmlFor="conselho-participants">Participantes</Label><Input className="h-12 text-lg" id="conselho-participants" value={conselhoParticipants} onChange={(event) => setConselhoParticipants(event.target.value)} placeholder="Nomes dos membros do conselho" disabled={!canEdit || conselhoSaving} /></div></div><div className="grid gap-2"><Label className="text-base" htmlFor="conselho-ata">Acta / observações gerais</Label><Textarea id="conselho-ata" value={conselhoAta} onChange={(event) => setConselhoAta(event.target.value)} placeholder="Registe os principais assuntos, decisões gerais e encaminhamentos da reunião." className="min-h-48 text-lg leading-relaxed" disabled={!canEdit || conselhoSaving} /></div><Button type="button" variant="outline" size="lg" className="w-fit" onClick={() => { setConselhoStudentIndex(Math.max(0, activeStudents.length - 1)); if (activeStudents.length) void loadCouncilStudentContext(activeStudents[activeStudents.length - 1].id, conselhoPeriodKey); }}> <ArrowLeft /> Voltar ao último aluno</Button></div>}
           {conselhoData && <p className="text-xs text-muted-foreground">Conselho guardado em {new Date(conselhoData.meetingDate).toLocaleDateString("pt-AO")}.</p>}
           {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
         </div>}
         {!canEdit && <p className="text-sm text-muted-foreground">A Direção pode consultar as deliberações. Apenas administradores podem registar ou alterar decisões.</p>}
-        {canEdit && <DialogFooter><Button type="button" onClick={() => void saveConselho()} disabled={conselhoLoading || conselhoSaving || !conselhoMeetingDate}><Save /> {conselhoSaving ? "A guardar…" : "Guardar conselho"}</Button></DialogFooter>}
+        {canEdit && conselhoStudentIndex >= activeStudents.length && <DialogFooter><Button type="button" size="lg" onClick={() => void saveConselho()} disabled={conselhoLoading || conselhoSaving || !conselhoMeetingDate}><Save /> {conselhoSaving ? "A guardar…" : "Guardar acta e conselho"}</Button></DialogFooter>}
       </DialogContent>
     </Dialog>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
