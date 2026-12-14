@@ -20,6 +20,24 @@ test("MAC and intermediate trimester grades retain two decimals", () => {
   assert.equal(pauta.calcularMT3({ classe: 11, temExameFinal: false, mac1: 10, npt1: 10, mac2: 10, npt2: 10, mac3: 9, npt3: 12 }), 10.5);
 });
 
+test("pauta MAC uses the latest cumulative monthly AC1 through each trimester report month", () => {
+  const grades = [
+    { term: "Semanal:2026-09-07:2026-09-11", value: 10, assessmentType: null },
+    { term: "Semanal:2026-10-05:2026-10-09", value: 12, assessmentType: null },
+    { term: "Semanal:2026-11-02:2026-11-06", value: 14, assessmentType: null },
+    { term: "Semanal:2026-12-07:2026-12-11", value: 20, assessmentType: null },
+    { term: "Semanal:2027-01-04:2027-01-08", value: 16, assessmentType: null },
+    { term: "Semanal:2027-03-01:2027-03-05", value: 18, assessmentType: null },
+    { term: "Trimestral:II", value: 19, assessmentType: "NPT" },
+  ];
+  assert.equal(pauta.getTrimesterMonthlyReportCutoff("2026/2027", "I"), "2026-11-30");
+  assert.equal(pauta.calcularMACMaisRecenteAC1(grades, "2026/2027", "I"), 12);
+  assert.equal(pauta.getTrimesterMonthlyReportCutoff("2026/2027", "II"), "2027-03-31");
+  assert.equal(pauta.calcularMACMaisRecenteAC1(grades, "2026/2027", "II"), 15);
+  assert.equal(pauta.getTrimesterMonthlyReportCutoff("2026/2027", "III"), "2027-06-30");
+  assert.equal(pauta.calcularMACMaisRecenteAC1(grades, "2026/2027", "III"), 15);
+});
+
 test("final discipline grade rounds 9.49 down and 9.50 up", () => {
   const base = { classe: 11, temExameFinal: false, mt1: 9.49, mt2: 9.49, mt3: 9.49 };
   assert.equal(pauta.calcularMFD(base).mfd, 9);

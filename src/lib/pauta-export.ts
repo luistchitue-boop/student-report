@@ -319,7 +319,7 @@ export function generatePautaPdf(data: PautaExportData) {
         pdf.setFontSize(6);
         pdf.setTextColor(...ink);
         pdf.text(`Disciplinas: ${subjects.length} · ${componentSummary(subjects)}`, margin, pageHeight - 19, { maxWidth: pageWidth - margin * 2 });
-        if (isTrimester) pdf.text("MAC: Média das Avaliações Contínuas · NPP: Nota Parcial · NPT: Nota da Prova Trimestral · MT: Média Trimestral · S.E.A. = Sem Elementos de Avaliação", margin, pageHeight - 14, { maxWidth: pageWidth - margin * 2 });
+        if (isTrimester) pdf.text("MAC: AC1 acumulado do último relatório mensal do trimestre · NPP: Nota Parcial · NPT: Nota da Prova Trimestral · MT: Média Trimestral · S.E.A. = Sem Elementos de Avaliação", margin, pageHeight - 14, { maxWidth: pageWidth - margin * 2 });
       }
       const pageSubjectStart = band * subjectsPerBand + 1;
       const pageSubjectEnd = Math.min(subjects.length, pageSubjectStart + visibleSubjects.length - 1);

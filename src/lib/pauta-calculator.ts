@@ -97,6 +97,27 @@ export function calcularMAC(avaliacoesContinuas: number[]): number | null {
   return arredondarIntermedio(avaliacoesContinuas.reduce((sum, value) => sum + value, 0) / avaliacoesContinuas.length);
 }
 
+const weeklyAc1TermPattern = /^Semanal:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/;
+
+export function getTrimesterMonthlyReportCutoff(academicYear: string, trimester: "I" | "II" | "III"): string {
+  const startYear = Number(academicYear.slice(0, 4));
+  if (!Number.isInteger(startYear) || startYear < 1900 || startYear > 9998) return "";
+  if (trimester === "I") return `${startYear}-11-30`;
+  if (trimester === "II") return `${startYear + 1}-03-31`;
+  return `${startYear + 1}-06-30`;
+}
+
+export function calcularMACMaisRecenteAC1(grades: Array<{ term: string; value: number; assessmentType: string | null }>, academicYear: string, trimester: "I" | "II" | "III"): number | null {
+  const cutoff = getTrimesterMonthlyReportCutoff(academicYear, trimester);
+  if (!cutoff) return null;
+  const weeklyAc1 = grades.filter((grade) => {
+    if (grade.assessmentType !== null) return false;
+    const term = weeklyAc1TermPattern.exec(grade.term);
+    return Boolean(term && term[2] <= cutoff);
+  });
+  return calcularMAC(weeklyAc1.map((grade) => grade.value));
+}
+
 export function calcularMT(mac: number | null, npt: number | null): number | null {
   if (mac === null || npt === null || !Number.isFinite(mac) || !Number.isFinite(npt) || mac < 0 || mac > 20 || npt < 0 || npt > 20) return null;
   return arredondarIntermedio((mac + npt) / 2);
