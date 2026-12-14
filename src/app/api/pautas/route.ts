@@ -152,7 +152,7 @@ export async function GET(request: NextRequest) {
       trimester,
       phase: fase,
       paperSize,
-      disciplinas: pauta.matrix.disciplinas.map((subject) => subject.disciplina),
+      disciplinas: pauta.matrix.disciplinas.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente })),
       students: pauta.students.map((student) => ({
         name: student.name,
         active: student.active,
@@ -162,6 +162,7 @@ export async function GET(request: NextRequest) {
         comportamento: reportType === "TRIMESTRAL" && student.subjects.every((subject) => subject[`mac${trimesterIndex}` as "mac1" | "mac2" | "mac3"] == null && subject[`npt${trimesterIndex}` as "npt1" | "npt2" | "npt3"] == null && subject.npp == null) ? "S.E.A." : "",
         subjects: student.subjects.map((subject) => ({
           disciplina: subject.disciplina,
+          componente: subject.componente,
           npp: subject.npp,
           mac: subject[`mac${trimesterIndex}` as "mac1" | "mac2" | "mac3"],
           npt: subject[`npt${trimesterIndex}` as "npt1" | "npt2" | "npt3"],
