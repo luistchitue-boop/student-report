@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownToLine, FileSpreadsheet, FileText, RefreshCw, Save } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { FileSpreadsheet, FileText, RefreshCw, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,7 +17,6 @@ type PautaData = { matrix: { curso: string; classe: ClassePauta; disciplinas: Su
 type FinalKind = "MEDIA_GLOBAL_10_12" | "NEC" | "NPAP";
 const gradeFields = ["mac1", "npt1", "mac2", "npt2", "mac3", "npt3"] as const;
 const emptyConfig = (disciplina: string): SubjectConfig => ({ disciplina, componente: "SOCIOCULTURAL", isNuclear: false, temExameFinal: false, tipoExame: "NENHUM", pesoExameEscrito: 0.4, pesoExamePratico: 0.6, limiteFaltas: null });
-const situationLabels: Record<string, string> = { TRANSITA: "Transita", ADMITIDO_EXAME: "Admitido a exame", RECURSO: "Recurso", NAO_TRANSITA: "Não transita", REPROVADO_FALTAS: "Reprovado por faltas", CONCLUIDO: "Concluído" };
 const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
 
 export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEdit: boolean }) {
@@ -33,7 +31,6 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   const [reportType, setReportType] = useState<"TRIMESTRAL" | "FINAL">("FINAL");
   const [trimester, setTrimester] = useState<"I" | "II" | "III">("I");
   const [paperSize, setPaperSize] = useState<"a2" | "a3" | "a4">("a3");
-  const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedStudent, setSelectedStudent] = useState("");
   const [recordKind, setRecordKind] = useState<"AVALIACOES" | "EXAME" | FinalKind>("AVALIACOES");
@@ -86,7 +83,6 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     return () => { cancelled = true; };
   }, [load]);
 
-  useEffect(() => () => { if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl); }, [pdfPreviewUrl]);
 
   async function send(body: Record<string, unknown>) {
     setBusy(true); setError(""); setNotice("");
@@ -144,11 +140,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
       anchor.href = url;
       anchor.download = `pauta-${reportType.toLowerCase()}-${turma?.name.replace(/[^\p{L}\p{N}-]+/gu, "-") ?? "turma"}${reportType === "TRIMESTRAL" ? `-${trimester.toLowerCase()}` : ""}.${format}`;
       anchor.click();
-      if (format === "pdf") {
-        setPdfPreviewUrl(url);
-      } else {
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível exportar a pauta.");
     } finally { setBusy(false); }
@@ -205,19 +197,6 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
         <div className="flex flex-wrap items-end gap-2"><Button variant="outline" onClick={() => void exportPauta("pdf")} disabled={busy}><FileText /> {busy ? "A gerar…" : `Exportar PDF ${paperSize.toUpperCase()}`}</Button><Button onClick={() => void exportPauta("xlsx")} disabled={busy}><FileSpreadsheet /> Exportar XLSX</Button></div>
       </CardContent></Card>
 
-      <Card><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>{data.matrix.curso} · {data.matrix.classe}.ª classe · {reportType === "TRIMESTRAL" ? `Pauta do ${trimester}º trimestre` : "Pauta final"}</CardTitle><CardDescription>{reportType === "TRIMESTRAL" ? "Notas MAC, NPT e MT por disciplina, com os dados do trimestre selecionado." : "MFD por disciplina, negativas e situação final do aluno."}</CardDescription></div><Badge variant="secondary">{data.students.length} alunos</Badge></CardHeader><CardContent>
-        <div className="overflow-x-auto rounded-lg border"><table className="min-w-[1100px] w-full text-sm"><thead className="bg-muted/50">
-          {reportType === "TRIMESTRAL" ? <>
-            <tr><th rowSpan={2} className="sticky left-0 z-10 bg-muted/50 px-3 py-2 text-left">N.º ord.</th><th rowSpan={2} className="sticky left-10 z-10 bg-muted/50 px-3 py-2 text-left">Nome do(a) aluno(a)</th>{data.matrix.disciplinas.map((subject) => <th key={subject.disciplina} colSpan={4} className="px-3 py-2 text-center">{subject.disciplina}</th>)}<th rowSpan={2} className="px-3 py-2">Comport.</th><th rowSpan={2} className="px-3 py-2">N.º ord.</th></tr>
-            <tr>{data.matrix.disciplinas.flatMap((subject) => [<th key={`${subject.disciplina}-mac`} className="px-2 py-2">MAC</th>, <th key={`${subject.disciplina}-npp`} className="px-2 py-2">NPP</th>, <th key={`${subject.disciplina}-npt`} className="px-2 py-2">NPT</th>, <th key={`${subject.disciplina}-mt`} className="px-2 py-2">MT{trimester}</th>])}</tr>
-          </> : <tr><th className="sticky left-0 z-10 bg-muted/50 px-3 py-2 text-left">N.º</th><th className="sticky left-10 z-10 bg-muted/50 px-3 py-2 text-left">Aluno</th>{data.matrix.disciplinas.map((subject) => <th key={subject.disciplina} className="px-3 py-2 text-center">{subject.disciplina}<br />MFD</th>)}<th className="px-3 py-2">Negativas</th><th className="px-3 py-2">Situação</th>{data.matrix.classe === 13 && <th className="px-3 py-2">CFC</th>}</tr>}
-        </thead><tbody>{data.students.map((student, studentIndex) => <tr key={student.id} className={`border-t ${!student.active ? "text-muted-foreground" : ""}`}>
-          <td className="sticky left-0 bg-background px-3 py-2 tabular-nums">{studentIndex + 1}</td><td className="sticky left-10 bg-background px-3 py-2 font-medium">{student.name}{!student.active && <Badge className="ml-2" variant="outline">Inactivo</Badge>}</td>
-          {reportType === "TRIMESTRAL" ? <>{student.subjects.flatMap((subject) => { const suffix = trimester === "I" ? "1" : trimester === "II" ? "2" : "3"; const grade = subject as PautaSubject & Record<string, number | null>; return [<td key={`${subject.disciplina}-mac`} className="px-3 py-2 text-center">{grade[`mac${suffix}`] ?? "—"}</td>, <td key={`${subject.disciplina}-npp`} className="px-3 py-2 text-center">{subject.npp ?? "—"}</td>, <td key={`${subject.disciplina}-npt`} className="px-3 py-2 text-center">{grade[`npt${suffix}`] ?? "—"}</td>, <td key={`${subject.disciplina}-mt`} className="px-3 py-2 text-center font-semibold">{grade[`mt${suffix}`] ?? "—"}</td>]; })}<td className="px-3 py-2 text-center">{student.subjects.every((subject) => { const grade = subject as PautaSubject & Record<string, number | null>; return grade[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}`] == null && grade[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}`] == null; }) ? "S.E.A." : ""}</td><td className="px-3 py-2 text-center">{studentIndex + 1}</td></> : <>{student.subjects.map((subject) => <td key={subject.disciplina} className="px-3 py-2 text-center font-semibold">{subject.mfd ?? "—"}{subject.admitidoExame && <div className="text-[10px] font-normal text-primary">{subject.examePendente ? "Exame pendente" : "Admitido a exame"}</div>}</td>)}<td className="px-3 py-2 text-center">{student.negativeCount}</td><td className="px-3 py-2 text-center"><Badge variant={student.situation === "TRANSITA" || student.situation === "CONCLUIDO" ? "default" : "secondary"}>{situationLabels[student.situation] ?? student.situation}</Badge></td>{data.matrix!.classe === 13 && <td className="px-3 py-2 text-center font-semibold">{student.cfc ?? "—"}</td>}</>}
-        </tr>)}</tbody></table></div>
-        <p className="mt-3 text-xs text-muted-foreground">Os alunos inactivos são mantidos na ordem oficial, identificados como inactivos. Os valores intermédios usam duas casas decimais; MFD e CFC são arredondadas à unidade.</p>
-      </CardContent></Card>
-      {pdfPreviewUrl && <Card><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle>Pré-visualização PDF</CardTitle><CardDescription>Pré-visualização do documento com o estilo de impressão da secção Documentos.</CardDescription></div><a href={pdfPreviewUrl} download={`pauta-${reportType.toLowerCase()}-${turma?.name.replace(/[^\\p{L}\\p{N}-]+/gu, "-") ?? "turma"}.pdf`} className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted"><ArrowDownToLine className="size-4" /> Descarregar PDF</a></CardHeader><CardContent><iframe title="Pré-visualização da pauta" src={pdfPreviewUrl} className="h-[65vh] min-h-96 w-full rounded-lg border bg-muted/20" /></CardContent></Card>}
     </>}
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
