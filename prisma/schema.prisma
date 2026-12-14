@@ -306,6 +306,30 @@ enum Trimester {
   III
 }
 
+enum PautaComponente {
+  SOCIOCULTURAL
+  CIENTIFICA
+  TECNICA_PRATICA
+}
+
+enum PautaTipoExame {
+  NENHUM
+  ESCRITO
+  PRATICO
+  COMBINADO
+}
+
+enum PautaEpocaExame {
+  ORDINARIA
+  RECURSO
+}
+
+enum PautaAvaliacaoFinalTipo {
+  MEDIA_GLOBAL_10_12
+  NEC
+  NPAP
+}
+
 model Teacher {
   id        String   @id @default(cuid())
   userId    String   @unique
@@ -348,6 +372,8 @@ model Turma {
   lessonPlans LessonPlan[]
   assessmentAssignments AssessmentAssignment[]
   assessments Assessment[]
+  matrizCurricular MatrizCurricular?
+  notasConclusaoPauta NotaConclusaoPauta[]
 
   @@unique([schoolId, academicYear, code])
   @@index([schoolId, academicYear])
@@ -411,6 +437,9 @@ model Student {
   reportDeliveries ReportDelivery[]
   internshipAssignments InternshipStudentAssignment[]
   internshipPerformanceReports InternshipPerformanceReport[]
+  examesPauta ExamePauta[]
+  avaliacoesPauta PautaAvaliacaoTrimestral[]
+  notasConclusaoPauta NotaConclusaoPauta[]
 
   @@index([turmaId, rosterOrder])
   @@index([studentIdentityId])
@@ -522,6 +551,96 @@ model Grade {
   createdAt      DateTime            @default(now())
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model MatrizCurricular {
+  id                         String   @id @default(cuid())
+  turmaId                    String   @unique
+  curso                      String
+  classe                     Int
+  pesoCurricular             Float    @default(0.5)
+  pesoEstagio                Float    @default(0.2)
+  pesoPAP                    Float    @default(0.3)
+  exameRecursoDirecto        Boolean  @default(false)
+  limiteFaltasTotal          Int?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  turma       Turma              @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  disciplinas MatrizDisciplina[]
+
+  @@index([classe, curso])
+}
+
+model MatrizDisciplina {
+  id                  String           @id @default(cuid())
+  matrizId            String
+  disciplina          String
+  componente          PautaComponente  @default(SOCIOCULTURAL)
+  isNuclear           Boolean          @default(false)
+  temExameFinal       Boolean          @default(false)
+  tipoExame           PautaTipoExame   @default(NENHUM)
+  pesoExameEscrito    Float            @default(0.4)
+  pesoExamePratico    Float            @default(0.6)
+  limiteFaltas        Int?
+
+  matriz MatrizCurricular @relation(fields: [matrizId], references: [id], onDelete: Cascade)
+  exames ExamePauta[]
+  avaliacoesTrimestrais PautaAvaliacaoTrimestral[]
+
+  @@unique([matrizId, disciplina])
+  @@index([matrizId, componente])
+}
+
+model PautaAvaliacaoTrimestral {
+  id                 String   @id @default(cuid())
+  matrizDisciplinaId String
+  studentId          String
+  mac1               Float?
+  npt1               Float?
+  mac2               Float?
+  npt2               Float?
+  mac3               Float?
+  npt3               Float?
+  updatedAt          DateTime @updatedAt
+
+  matrizDisciplina MatrizDisciplina @relation(fields: [matrizDisciplinaId], references: [id], onDelete: Cascade)
+  student          Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([matrizDisciplinaId, studentId])
+  @@index([studentId])
+}
+
+model ExamePauta {
+  id                 String          @id @default(cuid())
+  matrizDisciplinaId String
+  studentId          String
+  epoca              PautaEpocaExame @default(ORDINARIA)
+  nota               Float?
+  notaEscrita        Float?
+  notaPratica        Float?
+  updatedAt          DateTime        @updatedAt
+
+  matrizDisciplina MatrizDisciplina @relation(fields: [matrizDisciplinaId], references: [id], onDelete: Cascade)
+  student          Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([matrizDisciplinaId, studentId, epoca])
+  @@index([studentId, epoca])
+}
+
+model NotaConclusaoPauta {
+  id        String                 @id @default(cuid())
+  turmaId   String
+  studentId String
+  tipo      PautaAvaliacaoFinalTipo
+  valor     Float
+  updatedAt DateTime               @updatedAt
+
+  turma   Turma   @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([turmaId, studentId, tipo])
+  @@index([studentId, tipo])
 }
 
 model Absence {

@@ -119,7 +119,10 @@ export function AppSidebar({
     managementItems.push({ label: "Relatórios", href: "/admin/relatorios", icon: FileBarChart2 });
   }
   if (appRole === "ADMIN" || appRole === "DIRECCAO") {
-    mainItems.push({ label: "Documentos", href: "/documentos", icon: FolderOpen });
+    mainItems.push(
+      { label: "Pautas", href: "/pautas", icon: ClipboardCheck },
+      { label: "Documentos", href: "/documentos", icon: FolderOpen },
+    );
   }
   if (isRoot) managementItems.push({ label: "Administração global", href: "/root", icon: GlobeLock });
   managementItems.push({ label: "Definições", href: "/settings", icon: Settings });

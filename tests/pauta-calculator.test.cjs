@@ -1,0 +1,74 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Load TypeScript modules for Node's test runner. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+
+const filename = path.resolve(__dirname, "..", "src/lib/pauta-calculator.ts");
+const mod = new Module(filename, module);
+mod.filename = filename;
+mod.paths = Module._nodeModulePaths(path.dirname(filename));
+mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
+const pauta = mod.exports;
+
+test("MAC and intermediate trimester grades retain two decimals", () => {
+  assert.equal(pauta.calcularMAC([8, 9, 10]), 9);
+  assert.equal(pauta.calcularMT(9.49, 9.5), 9.5);
+  assert.equal(pauta.calcularMT3({ classe: 12, temExameFinal: true, mac1: 10.01, npt1: 11.02, mac2: 12.01, npt2: 13.02, mac3: 15.01, npt3: null }), 12.68);
+  assert.equal(pauta.calcularMT3({ classe: 11, temExameFinal: false, mac1: 10, npt1: 10, mac2: 10, npt2: 10, mac3: 9, npt3: 12 }), 10.5);
+});
+
+test("final discipline grade rounds 9.49 down and 9.50 up", () => {
+  const base = { classe: 11, temExameFinal: false, mt1: 9.49, mt2: 9.49, mt3: 9.49 };
+  assert.equal(pauta.calcularMFD(base).mfd, 9);
+  assert.equal(pauta.calcularMFD({ ...base, mt1: 9.5, mt2: 9.5, mt3: 9.5 }).mfd, 10);
+});
+
+test("12th-class student below MT3 admission threshold cannot take exam", () => {
+  const result = pauta.calcularMFD({ classe: 12, temExameFinal: true, mt1: 10, mt2: 10, mt3: 6.99, exame: { tipo: "ESCRITO", nota: 20 } });
+  assert.equal(result.admitidoExame, false);
+  assert.equal(result.examePendente, false);
+  assert.equal(result.mfd, 7);
+});
+
+test("combined examinations use configured 40/60 written and practical weights", () => {
+  assert.equal(pauta.calcularNotaExame({ tipo: "COMBINADO", notaEscrita: 10, notaPratica: 20, pesoEscrito: 0.4, pesoPratico: 0.6 }), 16);
+  const result = pauta.calcularMFD({ classe: 12, temExameFinal: true, mt1: 10, mt2: 12, mt3: 14, exame: { tipo: "COMBINADO", notaEscrita: 10, notaPratica: 20, pesoEscrito: 0.4, pesoPratico: 0.6 } });
+  assert.equal(result.mfd, 15);
+});
+
+test("two non-nuclear negatives permit transition in 10th class", () => {
+  assert.equal(pauta.avaliarTransicao({ classe: 10 }, [
+    { mfd: 9, isNuclear: false }, { mfd: 8, isNuclear: false }, { mfd: 12, isNuclear: true },
+  ]), "TRANSITA");
+});
+
+test("two nuclear negatives block transition in 10th class", () => {
+  assert.equal(pauta.avaliarTransicao({ classe: 10 }, [
+    { mfd: 9, isNuclear: true }, { mfd: 8, isNuclear: true },
+  ]), "NAO_TRANSITA");
+});
+
+test("12th class allows resource exam for up to two ordinary failures", () => {
+  assert.equal(pauta.avaliarTransicao({ classe: 12 }, [{ mfd: 9 }, { mfd: 8 }, { mfd: 10 }], "APOS_EXAMES_ORDINARIOS"), "RECURSO");
+  assert.equal(pauta.avaliarTransicao({ classe: 12 }, [{ mfd: 9 }, { mfd: 8 }, { mfd: 7 }], "APOS_EXAMES_RECURSO"), "NAO_TRANSITA");
+});
+
+test("12th-class admission phase reports exam eligibility before exam grades exist", () => {
+  assert.equal(pauta.avaliarTransicao({ classe: 12 }, [
+    { mfd: null, mt3: 7, temExameFinal: true },
+    { mfd: 12, mt3: 11, temExameFinal: false },
+  ], "ANTES_EXAMES"), "ADMITIDO_EXAME");
+});
+
+test("13th-class final course classification applies configurable weights and rounds", () => {
+  assert.equal(pauta.calcularCFC({ mediaGlobal10a12: 10, nec: 12, npap: 15 }), 12);
+  assert.equal(pauta.calcularCFC({ mediaGlobal10a12: 9.49, nec: 9.49, npap: 9.49 }), 9);
+  assert.equal(pauta.calcularCFC({ mediaGlobal10a12: 9.5, nec: 9.5, npap: 9.5 }), 10);
+});
+
+test("excessive unjustified absences fail the student", () => {
+  assert.equal(pauta.avaliarTransicao({ classe: 11, faltasInjustificadas: 11, limiteFaltas: 10 }, []), "REPROVADO_FALTAS");
+});

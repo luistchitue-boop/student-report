@@ -18,6 +18,7 @@ const sectionTitles = {
   biometrico: "Coordenação semanal",
   controlo: "Controlo",
   relatorios: "Relatórios escolares",
+  pautas: "Pautas escolares",
   logs: "Registo de atividade",
   internships: "Relatórios de estágio",
   presentations: "Apresentações",
