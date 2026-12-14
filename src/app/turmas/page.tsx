@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppShell } from "@/components/app-shell";
 import { getCoordinatorTurmas } from "@/lib/teacher-data";
-import TurmaDeleteAction from "./turma-delete-action";
 import TurmasActions from "./turmas-actions";
 import { StudentSearchDialog } from "./student-search-dialog";
 import { TopTurmasMonthlyRanking } from "./top-turmas-monthly-ranking";
@@ -171,11 +170,6 @@ export default async function TurmasPage({
                         </CardContent>
                       </Card>
                     </Link>
-                    {role === "ADMIN" && (
-                      <div className="absolute right-3 top-3 z-10">
-                        <TurmaDeleteAction turmaId={turma.id} turmaName={turma.name} />
-                      </div>
-                    )}
                   </article>
                 );
               })}

@@ -6,6 +6,7 @@ import { studentRosterOrderBy } from "@/lib/student-roster-order";
 import { avaliarTransicao, calcularCFC, calcularMAC, calcularPautaDisciplina, type AvaliacaoTrimestral, type ClassePauta, type Exame, type FaseAvaliacao, type MatrizCurricular } from "@/lib/pauta-calculator";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
+import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaReportType } from "@/lib/pauta-export";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -124,10 +125,50 @@ export async function GET(request: NextRequest) {
   const turmaId = request.nextUrl.searchParams.get("turmaId") ?? "";
   const phaseParam = request.nextUrl.searchParams.get("fase") ?? "ANTES_EXAMES";
   const fase: FaseAvaliacao = ["ANTES_EXAMES", "APOS_EXAMES_ORDINARIOS", "APOS_EXAMES_RECURSO"].includes(phaseParam) ? phaseParam as FaseAvaliacao : "ANTES_EXAMES";
+  const format = request.nextUrl.searchParams.get("format");
+  const reportTypeParam = request.nextUrl.searchParams.get("reportType") ?? "FINAL";
+  const reportType: PautaReportType = reportTypeParam === "TRIMESTRAL" ? "TRIMESTRAL" : "FINAL";
+  const trimesterParam = request.nextUrl.searchParams.get("trimester") ?? "I";
+  const trimester: "I" | "II" | "III" = ["I", "II", "III"].includes(trimesterParam) ? trimesterParam as "I" | "II" | "III" : "I";
+  const paperSizeParam = (request.nextUrl.searchParams.get("paperSize") ?? "a3").toLowerCase();
+  const paperSize: PautaPaperSize = ["a2", "a3", "a4"].includes(paperSizeParam) ? paperSizeParam as PautaPaperSize : "a3";
   if (!turmaId) return NextResponse.json({ error: "Selecione uma turma." }, { status: 400 });
   const turma = await findTurma(turmaId, access.userId, access.school.schoolId, access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR, access.school.role);
   if (!turma) return NextResponse.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });
-  return NextResponse.json({ turma: { id: turma.id, name: turma.name, educationType: turma.educationType, isInternship: turma.isInternship }, subjects: turma.subjects.map((subject) => subject.name), pauta: computePauta(turma, fase) }, { headers: { "Cache-Control": "private, no-store" } });
+  const pauta = computePauta(turma, fase);
+  if (format === "pdf" || format === "xlsx") {
+    if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar a pauta." }, { status: 409 });
+    const trimesterIndex = trimester === "I" ? "1" : trimester === "II" ? "2" : "3";
+    const exportData = {
+      schoolName: access.school.school.name,
+      turmaName: turma.name,
+      academicYear: access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR,
+      curso: pauta.matrix.curso,
+      classe: pauta.matrix.classe,
+      reportType,
+      trimester,
+      phase: fase,
+      paperSize,
+      students: pauta.students.map((student) => ({
+        name: student.name,
+        active: student.active,
+        situation: student.situation,
+        negativeCount: student.negativeCount,
+        cfc: student.cfc,
+        subjects: student.subjects.map((subject) => ({
+          disciplina: subject.disciplina,
+          mac: subject[`mac${trimesterIndex}` as "mac1" | "mac2" | "mac3"],
+          npt: subject[`npt${trimesterIndex}` as "npt1" | "npt2" | "npt3"],
+          mt: subject[`mt${trimesterIndex}` as "mt1" | "mt2" | "mt3"],
+          mfd: subject.mfd,
+        })),
+      })),
+    };
+    const bytes = format === "pdf" ? generatePautaPdf(exportData) : generatePautaXlsx(exportData);
+    const filename = `pauta-${reportType.toLocaleLowerCase()}-${turma.name.toLocaleLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-")}${reportType === "TRIMESTRAL" ? `-${trimester.toLowerCase()}` : ""}.${format}`;
+    return new Response(new Uint8Array(bytes), { headers: { "Content-Type": format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+  }
+  return NextResponse.json({ turma: { id: turma.id, name: turma.name, educationType: turma.educationType, isInternship: turma.isInternship }, subjects: turma.subjects.map((subject) => subject.name), pauta }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PUT(request: NextRequest) {

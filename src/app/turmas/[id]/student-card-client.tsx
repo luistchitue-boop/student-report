@@ -50,10 +50,9 @@ export function StudentCardClient({
   const [error, setError] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState(student.avatarUrl ?? "");
   const [avatarLoading, setAvatarLoading] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [destinationTurmaId, setDestinationTurmaId] = useState(availableTurmas[0]?.id ?? "");
   const [isTransferring, setIsTransferring] = useState(false);
-  const [confirmation, setConfirmation] = useState<"delete" | "transfer" | null>(null);
+  const [confirmation, setConfirmation] = useState<"transfer" | null>(null);
 
   const handleOpenModal = () => {
     setSelectedState(isActive);
@@ -122,20 +121,6 @@ export function StudentCardClient({
       setError(error instanceof Error ? error.message : "Erro ao conectar ao servidor.");
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    setIsDeleting(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/turmas/${turmaId}/students/${student.id}`, { method: "DELETE" });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Não foi possível eliminar o aluno.");
-      window.location.reload();
-    } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Não foi possível eliminar o aluno.");
-      setIsDeleting(false);
     }
   };
 
@@ -208,18 +193,16 @@ export function StudentCardClient({
           {confirmation ? (
             <>
               <DialogHeader>
-                <DialogTitle>{confirmation === "delete" ? "Eliminar aluno?" : "Confirmar transferência?"}</DialogTitle>
+                <DialogTitle>Confirmar transferência?</DialogTitle>
                 <DialogDescription>
-                  {confirmation === "delete"
-                    ? `O aluno ${student.name} e todos os seus dados serão eliminados. Esta ação não pode ser desfeita.`
-                    : `O aluno ${student.name} será transferido para ${destinationTurma?.name ?? "a turma selecionada"}.`}
+                  {`O aluno ${student.name} será transferido para ${destinationTurma?.name ?? "a turma selecionada"}.`}
                 </DialogDescription>
               </DialogHeader>
               {error && <p className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert"><CircleAlert className="mt-0.5 size-4 shrink-0" />{error}</p>}
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => { setConfirmation(null); setError(null); }} disabled={isDeleting || isTransferring}>Voltar</Button>
-                <Button type="button" variant={confirmation === "delete" ? "destructive" : "default"} onClick={() => confirmation === "delete" ? void handleDelete() : void handleTransfer()} disabled={isDeleting || isTransferring}>
-                  {isDeleting ? "A eliminar…" : isTransferring ? "A transferir…" : confirmation === "delete" ? "Eliminar aluno" : "Transferir aluno"}
+                <Button type="button" variant="outline" onClick={() => { setConfirmation(null); setError(null); }} disabled={isTransferring}>Voltar</Button>
+                <Button type="button" onClick={() => void handleTransfer()} disabled={isTransferring}>
+                  {isTransferring ? "A transferir…" : "Transferir aluno"}
                 </Button>
               </DialogFooter>
             </>
@@ -261,7 +244,7 @@ export function StudentCardClient({
               </div>
 
               <DialogFooter className="flex-col-reverse sm:flex-row sm:justify-between">
-                {isAdmin ? <Button type="button" variant="destructive" onClick={() => { setError(null); setConfirmation("delete"); }} disabled={isDeleting || isLoading || isTransferring}>Eliminar aluno</Button> : <span />}
+                {isAdmin ? <span className="text-xs text-muted-foreground">Para manter o histórico, marque como inativo em vez de eliminar.</span> : <span />}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                   <Button type="button" variant="outline" onClick={handleCloseModal}>Cancelar</Button>
                   <Button type="button" onClick={() => void handleSaveState()} disabled={isLoading || isTransferring || selectedState === isActive}>

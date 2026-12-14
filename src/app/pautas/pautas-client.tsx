@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, RefreshCw, Save } from "lucide-react";
+import { ArrowDownToLine, FileSpreadsheet, FileText, RefreshCw, Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +30,10 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   const [subjects, setSubjects] = useState<SubjectConfig[]>([]);
   const [weights, setWeights] = useState({ pesoCurricular: "0.5", pesoEstagio: "0.2", pesoPAP: "0.3", limiteFaltasTotal: "", exameRecursoDirecto: false });
   const [fase, setFase] = useState<FaseAvaliacao>("ANTES_EXAMES");
+  const [reportType, setReportType] = useState<"TRIMESTRAL" | "FINAL">("FINAL");
+  const [trimester, setTrimester] = useState<"I" | "II" | "III">("I");
+  const [paperSize, setPaperSize] = useState<"a2" | "a3" | "a4">("a3");
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedStudent, setSelectedStudent] = useState("");
   const [recordKind, setRecordKind] = useState<"AVALIACOES" | "EXAME" | FinalKind>("AVALIACOES");
@@ -82,6 +86,8 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     return () => { cancelled = true; };
   }, [load]);
 
+  useEffect(() => () => { if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl); }, [pdfPreviewUrl]);
+
   async function send(body: Record<string, unknown>) {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -120,14 +126,32 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     await send({ action: "save-final", studentId: selectedStudent, tipo: recordKind as FinalKind, valor: nullableNumber(finalValue) });
   }
 
-  function downloadCsv() {
-    if (!data?.students.length) return;
-    const headings = ["Aluno", ...data.matrix?.disciplinas.map((subject) => subject.disciplina) ?? [], "Disciplinas negativas", "Situação", "CFC"];
-    const rows = data.students.map((student) => [student.name, ...student.subjects.map((subject) => subject.mfd ?? ""), student.negativeCount, situationLabels[student.situation] ?? student.situation, student.cfc ?? ""]);
-    const csv = [headings, ...rows].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(";")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
-    const anchor = window.document.createElement("a"); anchor.href = url; anchor.download = `pauta-${turma?.name.replace(/[^\p{L}\p{N}-]+/gu, "-") ?? "turma"}.csv`; anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function exportPauta(format: "pdf" | "xlsx") {
+    if (!turmaId || !data?.matrix) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const params = new URLSearchParams({ turmaId, format, reportType, trimester, fase, paperSize });
+      const response = await fetch(`/api/pautas?${params}`, { cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Não foi possível exportar a pauta.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = `pauta-${reportType.toLowerCase()}-${turma?.name.replace(/[^\p{L}\p{N}-]+/gu, "-") ?? "turma"}${reportType === "TRIMESTRAL" ? `-${trimester.toLowerCase()}` : ""}.${format}`;
+      anchor.click();
+      if (format === "pdf") {
+        setPdfPreviewUrl(url);
+      } else {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível exportar a pauta.");
+    } finally { setBusy(false); }
   }
 
   const textFields = [["Peso curricular", "pesoCurricular"], ["Peso estágio", "pesoEstagio"], ["Peso PAP", "pesoPAP"], ["Limite total de faltas", "limiteFaltasTotal"]] as const;
@@ -172,9 +196,28 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     </Card>}
 
     {!data?.matrix && turmaId && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{canEdit ? "Configure e guarde a matriz curricular para gerar a pauta desta turma." : "A pauta desta turma ainda não foi configurada pela Administração."}</CardContent></Card>}
-    {data?.matrix && <Card><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>{data.matrix.curso} · {data.matrix.classe}.ª classe</CardTitle><CardDescription>Notas intermédias com duas casas decimais; MFD e CFC arredondadas à unidade.</CardDescription></div><div className="flex flex-wrap gap-2"><Badge variant="secondary">{data.students.length} alunos</Badge><Button variant="outline" size="sm" onClick={downloadCsv}><Download /> Exportar pauta</Button></div></CardHeader><CardContent className="grid gap-4">
-      {data.matrix.classe === 12 && <div className="grid max-w-sm gap-2"><Label>Fase de avaliação</Label><Select value={fase} onValueChange={(value) => setFase(value as FaseAvaliacao)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ANTES_EXAMES">Antes dos exames</SelectItem><SelectItem value="APOS_EXAMES_ORDINARIOS">Após exames ordinários</SelectItem><SelectItem value="APOS_EXAMES_RECURSO">Após exames de recurso</SelectItem></SelectContent></Select></div>}
-      <div className="overflow-x-auto rounded-lg border"><table className="min-w-[1100px] w-full text-sm"><thead className="bg-muted/50"><tr><th className="sticky left-0 bg-muted/50 px-3 py-2 text-left">Aluno</th>{data.matrix.disciplinas.map((subject) => <th key={subject.disciplina} className="px-3 py-2 text-center">{subject.disciplina}<br /><span className="font-normal">MFD</span></th>)}<th className="px-3 py-2">Negativas</th><th className="px-3 py-2">Situação</th>{data.matrix.classe === 13 && <th className="px-3 py-2">CFC</th>}</tr></thead><tbody>{data.students.map((student) => <tr key={student.id} className={`border-t ${!student.active ? "text-muted-foreground" : ""}`}><td className="sticky left-0 bg-background px-3 py-2 font-medium">{student.name}{!student.active && <Badge className="ml-2" variant="outline">Inactivo</Badge>}</td>{student.subjects.map((subject) => <td key={subject.disciplina} className="px-3 py-2 text-center"><div className="font-semibold">{subject.mfd ?? "—"}</div><div className="text-xs text-muted-foreground">{subject.mt1 ?? "—"} / {subject.mt2 ?? "—"} / {subject.mt3 ?? "—"}</div>{subject.admitidoExame && <div className="text-[10px] text-primary">{subject.examePendente ? "Admitido · exame pendente" : "Admitido a exame"}</div>}</td>)}<td className="px-3 py-2 text-center">{student.negativeCount}</td><td className="px-3 py-2 text-center"><Badge variant={student.situation === "TRANSITA" || student.situation === "CONCLUIDO" ? "default" : "secondary"}>{situationLabels[student.situation] ?? student.situation}</Badge></td>{data.matrix!.classe === 13 && <td className="px-3 py-2 text-center font-semibold">{student.cfc ?? "—"}</td>}</tr>)}</tbody></table></div><p className="text-xs text-muted-foreground">MAC/MFD e dados trimestrais indisponíveis aparecem como “—” até serem registadas avaliações compatíveis. Exames, classificações e matrizes são editáveis apenas por administradores; Direção tem acesso de consulta.</p></CardContent></Card>}
+    {data?.matrix && <>
+      <Card><CardHeader><CardTitle>Preparar pauta para impressão ou exportação</CardTitle><CardDescription>Escolha uma pauta trimestral ou final, ajuste o formato do papel e exporte em PDF ou Excel.</CardDescription></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-2"><Label>Tipo de pauta</Label><Select value={reportType} onValueChange={(value) => setReportType(value as "TRIMESTRAL" | "FINAL")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="TRIMESTRAL">Pauta trimestral</SelectItem><SelectItem value="FINAL">Pauta final</SelectItem></SelectContent></Select></div>
+        {reportType === "TRIMESTRAL" && <div className="grid gap-2"><Label>Trimestre</Label><Select value={trimester} onValueChange={(value) => setTrimester(value as "I" | "II" | "III")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["I", "II", "III"].map((value) => <SelectItem key={value} value={value}>{value} trimestre</SelectItem>)}</SelectContent></Select></div>}
+        {reportType === "FINAL" && data.matrix.classe === 12 && <div className="grid gap-2"><Label>Fase de avaliação</Label><Select value={fase} onValueChange={(value) => setFase(value as FaseAvaliacao)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ANTES_EXAMES">Antes dos exames</SelectItem><SelectItem value="APOS_EXAMES_ORDINARIOS">Após exames ordinários</SelectItem><SelectItem value="APOS_EXAMES_RECURSO">Após exames de recurso</SelectItem></SelectContent></Select></div>}
+        <div className="grid gap-2"><Label>Tamanho do papel</Label><Select value={paperSize} onValueChange={(value) => setPaperSize(value as "a2" | "a3" | "a4")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a4">A4 · 297 × 210 mm</SelectItem><SelectItem value="a3">A3 · 420 × 297 mm</SelectItem><SelectItem value="a2">A2 · 594 × 420 mm</SelectItem></SelectContent></Select></div>
+        <div className="flex flex-wrap items-end gap-2"><Button variant="outline" onClick={() => void exportPauta("pdf")} disabled={busy}><FileText /> {busy ? "A gerar…" : `Exportar PDF ${paperSize.toUpperCase()}`}</Button><Button onClick={() => void exportPauta("xlsx")} disabled={busy}><FileSpreadsheet /> Exportar XLSX</Button></div>
+      </CardContent></Card>
+
+      <Card><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>{data.matrix.curso} · {data.matrix.classe}.ª classe · {reportType === "TRIMESTRAL" ? `Pauta do ${trimester}º trimestre` : "Pauta final"}</CardTitle><CardDescription>{reportType === "TRIMESTRAL" ? "Notas MAC, NPT e MT por disciplina, com os dados do trimestre selecionado." : "MFD por disciplina, negativas e situação final do aluno."}</CardDescription></div><Badge variant="secondary">{data.students.length} alunos</Badge></CardHeader><CardContent>
+        <div className="overflow-x-auto rounded-lg border"><table className="min-w-[1100px] w-full text-sm"><thead className="bg-muted/50"><tr>
+          <th className="sticky left-0 z-10 bg-muted/50 px-3 py-2 text-left">N.º</th><th className="sticky left-10 z-10 bg-muted/50 px-3 py-2 text-left">Aluno</th>
+          {reportType === "TRIMESTRAL" ? data.matrix.disciplinas.flatMap((subject) => [<th key={`${subject.disciplina}-mac`} className="px-3 py-2 text-center">{subject.disciplina}<br />MAC</th>, <th key={`${subject.disciplina}-npt`} className="px-3 py-2 text-center">{subject.disciplina}<br />NPT</th>, <th key={`${subject.disciplina}-mt`} className="px-3 py-2 text-center">{subject.disciplina}<br />MT</th>]) : data.matrix.disciplinas.map((subject) => <th key={subject.disciplina} className="px-3 py-2 text-center">{subject.disciplina}<br />MFD</th>)}
+          {reportType === "FINAL" && <><th className="px-3 py-2">Negativas</th><th className="px-3 py-2">Situação</th>{data.matrix.classe === 13 && <th className="px-3 py-2">CFC</th>}</>}
+        </tr></thead><tbody>{data.students.map((student, studentIndex) => <tr key={student.id} className={`border-t ${!student.active ? "text-muted-foreground" : ""}`}>
+          <td className="sticky left-0 bg-background px-3 py-2 tabular-nums">{studentIndex + 1}</td><td className="sticky left-10 bg-background px-3 py-2 font-medium">{student.name}{!student.active && <Badge className="ml-2" variant="outline">Inactivo</Badge>}</td>
+          {reportType === "TRIMESTRAL" ? student.subjects.flatMap((subject) => { const suffix = trimester === "I" ? "1" : trimester === "II" ? "2" : "3"; const grade = subject as PautaSubject & Record<string, number | null>; return [<td key={`${subject.disciplina}-mac`} className="px-3 py-2 text-center">{grade[`mac${suffix}`] ?? "—"}</td>, <td key={`${subject.disciplina}-npt`} className="px-3 py-2 text-center">{grade[`npt${suffix}`] ?? "—"}</td>, <td key={`${subject.disciplina}-mt`} className="px-3 py-2 text-center font-semibold">{grade[`mt${suffix}`] ?? "—"}</td>]; }) : <>{student.subjects.map((subject) => <td key={subject.disciplina} className="px-3 py-2 text-center font-semibold">{subject.mfd ?? "—"}{subject.admitidoExame && <div className="text-[10px] font-normal text-primary">{subject.examePendente ? "Exame pendente" : "Admitido a exame"}</div>}</td>)}<td className="px-3 py-2 text-center">{student.negativeCount}</td><td className="px-3 py-2 text-center"><Badge variant={student.situation === "TRANSITA" || student.situation === "CONCLUIDO" ? "default" : "secondary"}>{situationLabels[student.situation] ?? student.situation}</Badge></td>{data.matrix!.classe === 13 && <td className="px-3 py-2 text-center font-semibold">{student.cfc ?? "—"}</td>}</>}
+        </tr>)}</tbody></table></div>
+        <p className="mt-3 text-xs text-muted-foreground">Os alunos inactivos são mantidos na ordem oficial, identificados como inactivos. Os valores intermédios usam duas casas decimais; MFD e CFC são arredondadas à unidade.</p>
+      </CardContent></Card>
+      {pdfPreviewUrl && <Card><CardHeader className="flex flex-row items-center justify-between gap-3"><div><CardTitle>Pré-visualização PDF</CardTitle><CardDescription>Pré-visualização do documento com o estilo de impressão da secção Documentos.</CardDescription></div><a href={pdfPreviewUrl} download={`pauta-${reportType.toLowerCase()}-${turma?.name.replace(/[^\\p{L}\\p{N}-]+/gu, "-") ?? "turma"}.pdf`} className="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted"><ArrowDownToLine className="size-4" /> Descarregar PDF</a></CardHeader><CardContent><iframe title="Pré-visualização da pauta" src={pdfPreviewUrl} className="h-[65vh] min-h-96 w-full rounded-lg border bg-muted/20" /></CardContent></Card>}
+    </>}
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
   </div>;
