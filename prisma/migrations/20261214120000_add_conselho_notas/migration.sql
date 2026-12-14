@@ -21,6 +21,7 @@ CREATE TABLE "ConselhoNotaAluno" (
     "studentId" TEXT NOT NULL,
     "situacaoCalculada" TEXT NOT NULL,
     "decisao" TEXT NOT NULL DEFAULT 'PENDENTE',
+    "comportamento" TEXT,
     "observacao" TEXT NOT NULL DEFAULT '',
     "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "ConselhoNotaAluno_pkey" PRIMARY KEY ("id")

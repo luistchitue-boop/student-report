@@ -676,6 +676,7 @@ model ConselhoNotaAluno {
   studentId          String
   situacaoCalculada  String
   decisao            String   @default("PENDENTE")
+  comportamento      String?
   observacao         String   @default("") @db.Text
   updatedAt          DateTime @updatedAt
 
