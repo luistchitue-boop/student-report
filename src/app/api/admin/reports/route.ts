@@ -18,6 +18,7 @@ import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 import { monthlyGradeColor } from "@/lib/monthly-grade-color";
+import { latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
 
 declare global {
   var prismaAdminReports: PrismaClient | undefined;
@@ -784,8 +785,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "O armazenamento de relatórios não está configurado. Adicione BLOB_READ_WRITE_TOKEN." }, { status: 500 });
     }
 
-    const periodStartDate = new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`);
-    const periodEndNextDate = new Date(period.end.getFullYear(), period.end.getMonth(), period.end.getDate() + 1, 12);
+    const observationBounds = observationPeriodBounds(period.start, period.end);
     const currentPeriodStart = formatPeriodDate(period.start);
     const currentPeriodEnd = formatPeriodDate(period.end);
     const [periodEndYear, periodEndMonth, periodEndDay] = currentPeriodEnd.split("-").map(Number);
@@ -812,7 +812,7 @@ export async function POST(request: Request) {
           where: { active: true },
           include: {
             parents: { select: { id: true, name: true, email: true, phone: true } },
-            weeklyObservations: { where: { weekStart: { gte: periodStartDate, lt: periodEndNextDate } }, select: { weekStart: true, weekEnd: true, behavior: true, teacherObservation: true } },
+            weeklyObservations: { where: { weekStart: observationBounds }, orderBy: { weekStart: "asc" }, select: { weekStart: true, weekEnd: true, behavior: true, teacherObservation: true } },
             grades: { where: { term: { startsWith: "Semanal:" } } },
             absences: { where: { dia: { gte: absenceStartDate, lt: absenceEndExclusive } } },
           },
@@ -879,6 +879,7 @@ export async function POST(request: Request) {
           continue;
         }
         const teacherObservation = await proofreadCoordinatorObservation(student.weeklyObservations[0]?.teacherObservation);
+        const behavior = latestRecordedBehavior(student.weeklyObservations);
         if (preview) {
           const pdf = await generateStudentReportPdf({
             school: schoolContext.school,
@@ -892,7 +893,7 @@ export async function POST(request: Request) {
             periodEnd: period.end,
             hasPreviousPeriod: Boolean(previousPeriod),
             avatarUrl: student.avatarUrl,
-            behavior: student.weeklyObservations[0]?.behavior,
+            behavior,
             teacherObservation,
             grades: currentGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
             weeklyGrades: weeklyGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
@@ -946,7 +947,7 @@ export async function POST(request: Request) {
           periodEnd: period.end,
           hasPreviousPeriod: Boolean(previousPeriod),
           avatarUrl: student.avatarUrl,
-          behavior: student.weeklyObservations[0]?.behavior,
+          behavior,
           teacherObservation,
           grades: currentGrades.map((grade: { subject: string; value: number | string; term: string }) => ({
             subject: grade.subject,

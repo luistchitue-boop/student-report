@@ -123,7 +123,7 @@ export async function PUT(request: NextRequest) {
     const periodClosed = await isTurmaWeeklyPeriodClosed(student.turmaId, officialPeriod.start, officialPeriod.end, prisma);
     if (periodClosed) return NextResponse.json({ error: "Este período está fechado para esta turma. Não é possível registar observações." }, { status: 403 });
 
-    if (!teacherObservation) {
+    if (!teacherObservation && !behavior) {
       await prisma.studentWeeklyObservation.deleteMany({ where: { studentId, weekStart } });
       return NextResponse.json({ success: true, saved: false });
     }

@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
+import { observationPeriodBounds } from "@/lib/report-observations";
 
 const prisma = new PrismaClient();
 
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
           id: true,
           name: true,
           grades: { where: { term: { in: periodGradeTerms }, assessmentType: null }, select: { subject: true } },
-          weeklyObservations: { where: { weekStart: { gte: period.start, lte: period.end } }, select: { behavior: true } },
+          weeklyObservations: { where: { weekStart: observationPeriodBounds(period.start, period.end) }, select: { behavior: true } },
         },
       },
     },

@@ -5,6 +5,7 @@ import { isSendableEmailAddress } from "@/lib/email-address";
 import { hasMonthlyReportData } from "@/lib/monthly-report-data";
 import { formatPeriodDate, getWeeklyCoordinationPeriods, type MonthlyPeriod } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
+import { observationPeriodBounds } from "@/lib/report-observations";
 
 declare global {
   var prismaAdminDeliveryStatus: PrismaClient | undefined;
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
     .filter((week) => week.start >= period.start && week.end <= period.end)
     .map((week) => `Semanal:${formatPeriodDate(week.start)}:${formatPeriodDate(week.end)}`));
   const periodStartDate = new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`);
-  const periodEndNextDate = new Date(period.end.getFullYear(), period.end.getMonth(), period.end.getDate() + 1, 12);
+  const observationBounds = observationPeriodBounds(period.start, period.end);
   const [periodEndYear, periodEndMonth, periodEndDay] = formatPeriodDate(period.end).split("-").map(Number);
   const absenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
   const [turmas, activeStudents, deliveries] = await Promise.all([
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
         parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } },
         grades: { where: { term: { startsWith: "Semanal:" } }, select: { term: true } },
         absences: { where: { dia: { gte: periodStartDate, lt: absenceEndExclusive } }, select: { id: true } },
-        weeklyObservations: { where: { weekStart: { gte: periodStartDate, lt: periodEndNextDate } }, select: { behavior: true, teacherObservation: true } },
+        weeklyObservations: { where: { weekStart: observationBounds }, select: { behavior: true, teacherObservation: true } },
       },
     }),
     prisma.reportDelivery.findMany({
