@@ -330,6 +330,11 @@ enum PautaAvaliacaoFinalTipo {
   NPAP
 }
 
+enum ConselhoTipo {
+  TRIMESTRAL
+  FINAL
+}
+
 model Teacher {
   id        String   @id @default(cuid())
   userId    String   @unique
@@ -374,6 +379,7 @@ model Turma {
   assessments Assessment[]
   matrizCurricular MatrizCurricular?
   notasConclusaoPauta NotaConclusaoPauta[]
+  conselhosNotas ConselhoNotas[]
 
   @@unique([schoolId, academicYear, code])
   @@index([schoolId, academicYear])
@@ -440,6 +446,7 @@ model Student {
   examesPauta ExamePauta[]
   avaliacoesPauta PautaAvaliacaoTrimestral[]
   notasConclusaoPauta NotaConclusaoPauta[]
+  conselhosNotas ConselhoNotaAluno[]
 
   @@index([turmaId, rosterOrder])
   @@index([studentIdentityId])
@@ -641,6 +648,42 @@ model NotaConclusaoPauta {
 
   @@unique([turmaId, studentId, tipo])
   @@index([studentId, tipo])
+}
+
+model ConselhoNotas {
+  id           String       @id @default(cuid())
+  turmaId      String
+  periodKey    String
+  tipo         ConselhoTipo
+  trimester    Trimester?
+  fase         String?
+  meetingDate  DateTime
+  participantes String      @default("") @db.Text
+  ata          String       @default("") @db.Text
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  turma       Turma                @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  deliberacoes ConselhoNotaAluno[]
+
+  @@unique([turmaId, periodKey])
+  @@index([turmaId, tipo, meetingDate])
+}
+
+model ConselhoNotaAluno {
+  id                 String   @id @default(cuid())
+  conselhoId         String
+  studentId          String
+  situacaoCalculada  String
+  decisao            String   @default("PENDENTE")
+  observacao         String   @default("") @db.Text
+  updatedAt          DateTime @updatedAt
+
+  conselho ConselhoNotas @relation(fields: [conselhoId], references: [id], onDelete: Cascade)
+  student  Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([conselhoId, studentId])
+  @@index([studentId, updatedAt])
 }
 
 model Absence {
