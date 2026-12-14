@@ -361,7 +361,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
         {conselhoLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">A carregar conselho de notas…</p> : <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
           {councilStudent ? <div className="flex min-h-full flex-col justify-center gap-6 rounded-xl border bg-muted/10 p-5 sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-5">
+            <div className="sticky top-0 z-30 -mx-5 -mt-5 flex flex-wrap items-center justify-between gap-5 bg-background/95 px-5 pt-5 pb-4 shadow-sm backdrop-blur-md sm:-mx-8 sm:-mt-8 sm:px-8 sm:pt-8">
               <div className="flex items-center gap-5">
                 <Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={conselhoStudentContext?.student.avatarUrl ?? councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar>
                 <div className="grid gap-2"><p className="text-base text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length}</p><h3 className="text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3><p className="text-xl text-muted-foreground">Situação calculada: {councilStudent.situation.replaceAll("_", " ")}</p></div>
