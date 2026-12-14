@@ -19,8 +19,8 @@ const pauta = {
   schoolName: "Escola de Exemplo", turmaName: "10.ª A", academicYear: "2026/2027", curso: "Informática", classe: 10,
   reportType: "TRIMESTRAL", trimester: "I", phase: "ANTES_EXAMES", paperSize: "a3",
   students: [{ name: "Ana Exemplo", active: true, situation: "TRANSITA", negativeCount: 0, cfc: null, subjects: [
-    { disciplina: "Matemática", mac: 12.34, npt: 14, mt: 13.17, mfd: 13 },
-    { disciplina: "Informática", mac: 15, npt: 16, mt: 15.5, mfd: 16 },
+    { disciplina: "Matemática", mac: 12.34, npp: 13, npt: 14, mt: 13.17, mfd: 13 },
+    { disciplina: "Informática", mac: 15, npp: 15.5, npt: 16, mt: 15.5, mfd: 16 },
   ] }],
 };
 
@@ -40,11 +40,32 @@ test("trimester XLSX includes MAC, NPT, MT, order, and inactive status", () => {
   const workbook = XLSX.read(bytes, { type: "buffer" });
   const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
   const flattened = rows.flat().map(String);
-  assert.ok(flattened.includes("Matemática · MACI"));
-  assert.ok(flattened.includes("Matemática · NPTI"));
-  assert.ok(flattened.includes("Matemática · MTI"));
+  assert.ok(flattened.includes("Matemática"));
+  assert.ok(flattened.includes("MAC"));
+  assert.ok(flattened.includes("NPP"));
+  assert.ok(flattened.includes("NPT"));
+  assert.ok(flattened.includes("MTI"));
+  assert.equal(rows[10][3], 13, "NPP marks should be kept in the separate NPP column");
   assert.ok(flattened.includes("Aluno Inactivo (Inactivo)"));
   assert.ok(flattened.indexOf("Ana Exemplo") < flattened.indexOf("Aluno Inactivo (Inactivo)"));
+  assert.ok(workbook.Sheets[workbook.SheetNames[0]]["!merges"].some((range) => range.s.r === 8 && range.e.c - range.s.c === 3));
+});
+
+test("trimester PDF has grouped subject headers and all four mark columns", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const bytes = generatePautaPdf(pauta);
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+  const document = await task.promise;
+  const page = await document.getPage(1);
+  const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+  for (const heading of ["Matemática", "MAC", "NPP", "NPT", "MTI", "Comport.", "N.º ord."]) assert.ok(text.includes(heading), `Missing ${heading}`);
+  await task.destroy();
+});
+
+test("technical trimester pauta keeps ten subjects in one A3 subject band", async () => {
+  const manySubjects = Array.from({ length: 10 }, (_, index) => ({ disciplina: `Disciplina ${index + 1}`, mac: 12, npp: 13, npt: 14, mt: 13, mfd: 13 }));
+  const bytes = generatePautaPdf({ ...pauta, students: [{ ...pauta.students[0], subjects: manySubjects }] });
+  assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
 });
 
 test("final pauta XLSX contains final grade, situation, and 13th-class CFC columns", () => {

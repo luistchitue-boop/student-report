@@ -82,7 +82,7 @@ async function findTurma(turmaId: string, userId: string, schoolId: string, acad
   });
 }
 
-function computePauta(turma: PautaTurma, fase: FaseAvaliacao) {
+function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "II" | "III" = "I") {
   const matrix = turma.matrizCurricular;
   if (!matrix) return null;
   const config = mapMatriz(matrix);
@@ -93,17 +93,19 @@ function computePauta(turma: PautaTurma, fase: FaseAvaliacao) {
       const average = (values: number[]) => calcularMAC(values);
       const npt = (trimester: "I" | "II" | "III") => grades.find((grade) => grade.trimester === trimester && grade.assessmentType === "NPT")?.value ?? null;
       const savedAssessment = student.avaliacoesPauta.find((item) => item.matrizDisciplinaId === subjectConfig.id);
+      const nppGrades = grades.filter((grade) => grade.assessmentType === "NPP" && grade.trimester === trimester);
+      const npp = nppGrades.length ? calcularMAC(nppGrades.map((grade) => grade.value)) : null;
       const assessment: AvaliacaoTrimestral = {
-        mac1: savedAssessment?.mac1 ?? average(continuous("I")), npt1: savedAssessment?.npt1 ?? npt("I"),
-        mac2: savedAssessment?.mac2 ?? average(continuous("II")), npt2: savedAssessment?.npt2 ?? npt("II"),
-        mac3: savedAssessment?.mac3 ?? average(continuous("III")), npt3: savedAssessment?.npt3 ?? npt("III"),
+        mac1: average(continuous("I")) ?? savedAssessment?.mac1 ?? null, npt1: npt("I") ?? savedAssessment?.npt1 ?? null,
+        mac2: average(continuous("II")) ?? savedAssessment?.mac2 ?? null, npt2: npt("II") ?? savedAssessment?.npt2 ?? null,
+        mac3: average(continuous("III")) ?? savedAssessment?.mac3 ?? null, npt3: npt("III") ?? savedAssessment?.npt3 ?? null,
       };
       const ordinary = fase === "ANTES_EXAMES" ? undefined : student.examesPauta.find((exam) => exam.matrizDisciplinaId === subjectConfig.id && exam.epoca === PautaEpocaExame.ORDINARIA);
       const resource = fase === "APOS_EXAMES_RECURSO" ? student.examesPauta.find((exam) => exam.matrizDisciplinaId === subjectConfig.id && exam.epoca === PautaEpocaExame.RECURSO) : undefined;
       const examData = (exam: typeof ordinary): Exame | null => exam ? { tipo: subjectConfig.tipoExame, nota: exam.nota, notaEscrita: exam.notaEscrita, notaPratica: exam.notaPratica, pesoEscrito: subjectConfig.pesoExameEscrito, pesoPratico: subjectConfig.pesoExamePratico } : null;
       const absenceCount = student.absences.filter((absence) => absence.subject === subjectConfig.disciplina).length;
       const result = calcularPautaDisciplina({ disciplina: subjectConfig.disciplina, matriz: { disciplina: subjectConfig.disciplina, componente: subjectConfig.componente, isNuclear: subjectConfig.isNuclear, temExameFinal: subjectConfig.temExameFinal, tipoExame: subjectConfig.tipoExame, pesoExameEscrito: subjectConfig.pesoExameEscrito, pesoExamePratico: subjectConfig.pesoExamePratico }, avaliacoes: assessment, classe: config.classe, exame: examData(ordinary), exameRecurso: examData(resource), exameRecursoDirecto: config.exameRecursoDirecto, faltasInjustificadas: absenceCount, limiteFaltas: subjectConfig.limiteFaltas });
-      return { ...result, componente: subjectConfig.componente, exameOrdinario: examData(ordinary), exameRecurso: examData(resource), faltasInjustificadas: absenceCount };
+      return { ...result, componente: subjectConfig.componente, npp, exameOrdinario: examData(ordinary), exameRecurso: examData(resource), faltasInjustificadas: absenceCount };
     });
     const finalGrades = student.notasConclusaoPauta;
     const mediaGlobal10a12 = finalGrades.find((grade) => grade.tipo === PautaAvaliacaoFinalTipo.MEDIA_GLOBAL_10_12)?.valor ?? null;
@@ -135,12 +137,13 @@ export async function GET(request: NextRequest) {
   if (!turmaId) return NextResponse.json({ error: "Selecione uma turma." }, { status: 400 });
   const turma = await findTurma(turmaId, access.userId, access.school.schoolId, access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR, access.school.role);
   if (!turma) return NextResponse.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });
-  const pauta = computePauta(turma, fase);
+  const pauta = computePauta(turma, fase, trimester);
   if (format === "pdf" || format === "xlsx") {
     if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar a pauta." }, { status: 409 });
     const trimesterIndex = trimester === "I" ? "1" : trimester === "II" ? "2" : "3";
     const exportData = {
       schoolName: access.school.school.name,
+      schoolAddress: access.school.school.address,
       turmaName: turma.name,
       academicYear: access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR,
       curso: pauta.matrix.curso,
@@ -149,14 +152,17 @@ export async function GET(request: NextRequest) {
       trimester,
       phase: fase,
       paperSize,
+      disciplinas: pauta.matrix.disciplinas.map((subject) => subject.disciplina),
       students: pauta.students.map((student) => ({
         name: student.name,
         active: student.active,
         situation: student.situation,
         negativeCount: student.negativeCount,
         cfc: student.cfc,
+        comportamento: reportType === "TRIMESTRAL" && student.subjects.every((subject) => subject[`mac${trimesterIndex}` as "mac1" | "mac2" | "mac3"] == null && subject[`npt${trimesterIndex}` as "npt1" | "npt2" | "npt3"] == null && subject.npp == null) ? "S.E.A." : "",
         subjects: student.subjects.map((subject) => ({
           disciplina: subject.disciplina,
+          npp: subject.npp,
           mac: subject[`mac${trimesterIndex}` as "mac1" | "mac2" | "mac3"],
           npt: subject[`npt${trimesterIndex}` as "npt1" | "npt2" | "npt3"],
           mt: subject[`mt${trimesterIndex}` as "mt1" | "mt2" | "mt3"],
