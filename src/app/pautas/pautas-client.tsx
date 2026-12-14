@@ -26,6 +26,11 @@ const emptyConfig = (disciplina: string): SubjectConfig => ({ disciplina, compon
 const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
 const emptyCouncilDecision = { decisao: "PENDENTE", observacao: "", comportamento: "" };
 
+function studentDisplayName(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0];
+}
+
 export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEdit: boolean }) {
   const [turmaId, setTurmaId] = useState(turmas[0]?.id ?? "");
   const [data, setData] = useState<PautaData | null>(null);
@@ -353,18 +358,18 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     </>}
     <Dialog open={conselhoOpen} onOpenChange={setConselhoOpen}>
       <DialogContent className="flex h-[94svh] max-h-[94svh] flex-col overflow-hidden p-0 sm:max-w-6xl">
-        <DialogCloseButton />
-        <DialogHeader className="pr-10">
+        <DialogCloseButton className="z-40" />
+        <DialogHeader className="sr-only">
           <DialogTitle>Conselho de notas · {turma?.name}</DialogTitle>
           <DialogDescription>{conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `Deliberações do ${conselhoPeriodKey.slice(-1)}º trimestre` : `Deliberações finais · ${fase}`}. Reveja cada aluno em modo de apresentação; a acta e os participantes surgem depois do último aluno.</DialogDescription>
         </DialogHeader>
-        {conselhoLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">A carregar conselho de notas…</p> : <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6 pr-5">
+        {conselhoLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">A carregar conselho de notas…</p> : <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-10 pb-6 pr-5">
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
           {councilStudent ? <div className="flex flex-col gap-6 rounded-xl border bg-muted/10 p-5 sm:p-8">
             <div className="sticky top-0 z-30 -mx-5 -mt-5 flex min-h-64 flex-wrap items-center justify-between gap-5 border-b bg-background/95 px-5 pt-5 pb-4 shadow-sm backdrop-blur-md sm:-mx-8 sm:px-8 sm:pt-8">
               <div className="flex items-center gap-5">
-                <Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={conselhoStudentContext?.student.avatarUrl ?? councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar>
-                <div className="grid gap-2"><p className="text-base text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length}</p><h3 className="text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3>{!conselhoPeriodKey.startsWith("TRIMESTRAL-") && <p className="text-xl text-muted-foreground">Situação calculada: {councilStudent.situation.replaceAll("_", " ")}</p>}</div>
+                <Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={conselhoStudentContext?.student.avatarUrl ?? councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${studentDisplayName(councilStudent.name)}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar>
+                <div className="grid gap-2"><p className="text-base text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length}</p><h3 className="text-3xl font-semibold sm:text-4xl">{studentDisplayName(councilStudent.name)}</h3>{!conselhoPeriodKey.startsWith("TRIMESTRAL-") && <p className="text-xl text-muted-foreground">Situação calculada: {councilStudent.situation.replaceAll("_", " ")}</p>}</div>
               </div>
               <div className="flex gap-3"><Button type="button" size="lg" variant="outline" onClick={() => void moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || weeklySummaryLoading}><ArrowLeft /> Anterior</Button>{conselhoStudentIndex < activeStudents.length - 1 ? <Button type="button" size="lg" onClick={() => void moveCouncilStudent(1)} disabled={weeklySummaryLoading}>Próximo <ArrowRight /></Button> : <Button type="button" size="lg" onClick={() => void finishCouncilStudents()} disabled={weeklySummaryLoading}>Acta da reunião <ArrowRight /></Button>}</div>
             </div>
