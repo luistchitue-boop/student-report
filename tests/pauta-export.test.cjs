@@ -5,7 +5,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const XLSX = require("xlsx");
+const XLSX = require("xlsx-js-style");
+const { strFromU8, unzipSync } = require("fflate");
 const { PDFDocument } = require("pdf-lib");
 
 const filename = path.resolve(__dirname, "..", "src/lib/pauta-export.ts");
@@ -13,11 +14,12 @@ const mod = new Module(filename, module);
 mod.filename = filename;
 mod.paths = Module._nodeModulePaths(path.dirname(filename));
 mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
-const { generatePautaPdf, generatePautaXlsx } = mod.exports;
+const { generatePautaPdf, generatePautaXlsx, isFailingPautaGrade } = mod.exports;
 
 const pauta = {
   schoolName: "Escola de Exemplo", turmaName: "10.ª A", academicYear: "2026/2027", curso: "Informática", classe: 10,
   reportType: "TRIMESTRAL", trimester: "I", phase: "ANTES_EXAMES", paperSize: "a3",
+  gradeScale: 20,
   disciplinas: [
     { disciplina: "Matemática", componente: "CIENTIFICA" },
     { disciplina: "Informática", componente: "TECNICA_PRATICA" },
@@ -37,6 +39,51 @@ test("pauta PDF supports A2, A3, and A4 landscape sizes", async () => {
     assert.ok(width > height, `${paperSize} should be landscape`);
     assert.ok(Math.abs(width - expectedWidths[paperSize]) < 2, `${paperSize} should use the requested paper width`);
   }
+});
+
+test("negative-grade threshold is half the configured scale, exclusive at the pass mark", () => {
+  assert.equal(isFailingPautaGrade(4.99, 10), true);
+  assert.equal(isFailingPautaGrade(5, 10), false);
+  assert.equal(isFailingPautaGrade(9.99, 20), true);
+  assert.equal(isFailingPautaGrade(10, 20), false);
+});
+
+test("XLSX exports paint failing trimester marks red using the turma scale", () => {
+  const failingMarks = {
+    ...pauta,
+    students: [{ ...pauta.students[0], subjects: [
+      { ...pauta.students[0].subjects[0], mac: 4.99, npp: 10, npt: 9.99, mt: 9.99 },
+      pauta.students[0].subjects[1],
+    ] }],
+  };
+  const failingBytes = generatePautaXlsx(failingMarks);
+  const failingSheetXml = strFromU8(unzipSync(new Uint8Array(failingBytes))["xl/worksheets/sheet1.xml"]);
+  const failingStylesXml = strFromU8(unzipSync(new Uint8Array(failingBytes))["xl/styles.xml"]);
+  const macStyle = failingSheetXml.match(/<c r="C14" s="(\d+)"/)?.[1];
+  const nppStyle = failingSheetXml.match(/<c r="D14"(?: s="(\d+)")?/ )?.[1] ?? "0";
+  const nptStyle = failingSheetXml.match(/<c r="E14" s="(\d+)"/)?.[1];
+  const mtStyle = failingSheetXml.match(/<c r="F14" s="(\d+)"/)?.[1];
+  assert.ok(macStyle);
+  assert.notEqual(nppStyle, macStyle, "passing NPP should not use the red fail style");
+  assert.equal(nptStyle, macStyle);
+  assert.equal(mtStyle, macStyle);
+  assert.match(failingStylesXml, /<color rgb="FFFF0000"\/>/);
+
+  const scaleTenBytes = generatePautaXlsx({ ...failingMarks, gradeScale: 10 });
+  const scaleTenSheetXml = strFromU8(unzipSync(new Uint8Array(scaleTenBytes))["xl/worksheets/sheet1.xml"]);
+  const scaleTenRedStyle = scaleTenSheetXml.match(/<c r="C14" s="(\d+)"/)?.[1];
+  assert.ok(scaleTenRedStyle);
+  for (const cell of ["D14", "E14", "F14"]) {
+    const style = scaleTenSheetXml.match(new RegExp(`<c r="${cell}"(?: s="(\\d+)")?`))?.[1] ?? "0";
+    assert.notEqual(style, scaleTenRedStyle, `${cell} should pass on a 0–10 scale`);
+  }
+});
+
+test("negative marks use below-five for scale 10 and below-ten for scale 20", () => {
+  assert.equal(isFailingPautaGrade(4.99, 10), true);
+  assert.equal(isFailingPautaGrade(5, 10), false);
+  assert.equal(isFailingPautaGrade(9.99, 20), true);
+  assert.equal(isFailingPautaGrade(10, 20), false);
 });
 
 test("trimester XLSX follows the matrix components, discipline count, mark order, and inactive status", () => {

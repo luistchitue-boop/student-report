@@ -74,7 +74,7 @@ async function findTurma(turmaId: string, userId: string, schoolId: string, acad
   return prisma.turma.findFirst({
     where: { id: turmaId, schoolId, academicYear, ...(role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId } } } } : {}) },
     select: {
-      id: true, name: true, educationType: true, isInternship: true,
+      id: true, name: true, educationType: true, isInternship: true, gradeScale: true,
       matrizCurricular: { include: { disciplinas: { orderBy: { disciplina: "asc" }, include: { exames: true } } } },
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { orderBy: studentRosterOrderBy, select: { id: true, name: true, active: true, grades: { select: { subject: true, value: true, term: true, assessmentType: true, trimester: true } }, absences: { where: { justified: false }, select: { subject: true } }, examesPauta: { where: { epoca: { in: [PautaEpocaExame.ORDINARIA, PautaEpocaExame.RECURSO] } }, select: { id: true, studentId: true, epoca: true, nota: true, notaEscrita: true, notaPratica: true, matrizDisciplinaId: true } }, avaliacoesPauta: { select: { matrizDisciplinaId: true, mac1: true, npt1: true, mac2: true, npt2: true, mac3: true, npt3: true } }, notasConclusaoPauta: { select: { tipo: true, valor: true } } } },
@@ -146,6 +146,7 @@ export async function GET(request: NextRequest) {
       academicYear: access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR,
       curso: pauta.matrix.curso,
       classe: pauta.matrix.classe,
+      gradeScale: turma.gradeScale,
       reportType,
       trimester,
       phase: fase,

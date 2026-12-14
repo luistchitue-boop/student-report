@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import * as XLSX from "xlsx";
+import * as XLSX from "xlsx-js-style";
 import type { FaseAvaliacao } from "@/lib/pauta-calculator";
 
 export type PautaExportFormat = "pdf" | "xlsx";
@@ -15,6 +15,7 @@ export type PautaExportData = {
   academicYear: string;
   curso: string;
   classe: number;
+  gradeScale: number;
   reportType: PautaReportType;
   trimester: "I" | "II" | "III";
   phase: FaseAvaliacao;
@@ -58,6 +59,10 @@ function orderedSubjects(data: PautaExportData) {
 
 function componentSummary(subjects: PautaDisciplinaExport[]) {
   return componentOrder.map((component) => `${componentLabels[component]}: ${subjects.filter((subject) => subject.componente === component).length}`).join(" · ");
+}
+
+export function isFailingPautaGrade(value: number | null | undefined, gradeScale: number) {
+  return typeof value === "number" && Number.isFinite(value) && value < gradeScale / 2;
 }
 
 function reportTitle(data: PautaExportData) {
@@ -134,6 +139,28 @@ export function generatePautaXlsx(data: PautaExportData) {
     merges.push({ s: { r: groupedHeaderRow, c: trailingStart + 1 }, e: { r: headerRow, c: trailingStart + 1 } });
     sheet["!merges"] = merges;
   }
+  const dataStartRow = headerRow + 1;
+  const subjectColumnStart = 2;
+  for (let studentIndex = 0; studentIndex < data.students.length; studentIndex += 1) {
+    const student = data.students[studentIndex];
+    const ordered = subjects.map((configured) => student.subjects.find((subject) => subject.disciplina === configured.disciplina));
+    ordered.forEach((subject, subjectIndex) => {
+      const marks = data.reportType === "TRIMESTRAL"
+        ? [subject?.mac, subject?.npp, subject?.npt, subject?.mt]
+        : [subject?.mfd];
+      marks.forEach((mark, markIndex) => {
+        if (!isFailingPautaGrade(mark, data.gradeScale)) return;
+        const column = subjectColumnStart + (data.reportType === "TRIMESTRAL" ? subjectIndex * 4 + markIndex : subjectIndex);
+        const cell = sheet[XLSX.utils.encode_cell({ r: dataStartRow + studentIndex, c: column })];
+        if (cell) cell.s = { font: { color: { rgb: "FFFF0000" }, bold: true } };
+      });
+    });
+    if (data.reportType === "FINAL" && data.classe === 13 && isFailingPautaGrade(student.cfc, data.gradeScale)) {
+      const cfcColumn = subjectColumnStart + subjects.length + 2;
+      const cell = sheet[XLSX.utils.encode_cell({ r: dataStartRow + studentIndex, c: cfcColumn })];
+      if (cell) cell.s = { font: { color: { rgb: "FFFF0000" }, bold: true } };
+    }
+  }
   XLSX.utils.book_append_sheet(workbook, sheet, data.reportType === "TRIMESTRAL" ? `Trimestre ${data.trimester}` : "Pauta final");
   return XLSX.write(workbook, { type: "buffer", bookType: "xlsx" });
 }
@@ -162,6 +189,8 @@ export function generatePautaPdf(data: PautaExportData) {
   const totalPages = studentPages * subjectBands;
   const title = reportTitle(data);
   const formatMark = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  const failingColor = [190, 45, 45] as const;
+  const trimesterFinalColor = [25, 82, 150] as const;
 
   function header(pageNumber: number) {
     pdf.setFillColor(...paleBlue);
@@ -306,11 +335,19 @@ export function generatePautaPdf(data: PautaExportData) {
         }
         values.forEach((value, col) => {
           drawCell(x, y, widths[col], rowHeight, false);
-          const isFinalMark = isTrimester && (col - 2) % 4 === 3;
+          const finalSubject = !isTrimester && col >= 2 && col < 2 + visibleSubjects.length ? visibleSubjects[col - 2] : null;
+          const subjectMark = finalSubject ? student.subjects.find((entry) => entry.disciplina === finalSubject.disciplina)?.mfd : null;
           const missingTrimesterResult = value === "—" || value === "S.E.A.";
-          const mark = Number(value.replace(",", "."));
-          const color: readonly [number, number, number] = isFinalMark && Number.isFinite(mark) ? mark < 10 ? [190, 45, 45] : [25, 82, 150] : ink;
-          cellText(value, x, y, widths[col], rowHeight, isFinalMark && !missingTrimesterResult, col === 1 ? 6.5 : 6.2, color);
+          const gradeValue = isTrimester
+            ? student.subjects.find((entry) => entry.disciplina === visibleSubjects[Math.floor((col - 2) / 4)]?.disciplina)?.[(["mac", "npp", "npt", "mt"] as const)[(col - 2) % 4]]
+            : finalSubject ? subjectMark : data.classe === 13 && col === 2 + visibleSubjects.length + 2 ? student.cfc : null;
+          const isGradeCell = col >= 2 && col < 2 + visibleSubjects.length * (isTrimester ? 4 : 1) || (!isTrimester && data.classe === 13 && col === 2 + visibleSubjects.length + 2);
+          const isTrimesterMark = isTrimester && col >= 2 && col < 2 + visibleSubjects.length * 4;
+          const isTrimesterFinalMark = isTrimesterMark && (col - 2) % 4 === 3;
+          const color = isGradeCell && !missingTrimesterResult && isFailingPautaGrade(gradeValue, data.gradeScale)
+            ? failingColor
+            : isTrimesterFinalMark && !missingTrimesterResult ? trimesterFinalColor : ink;
+          cellText(value, x, y, widths[col], rowHeight, isGradeCell && !missingTrimesterResult && isFailingPautaGrade(gradeValue, data.gradeScale), col === 1 ? 6.5 : 6.2, color);
           x += widths[col];
         });
       });
