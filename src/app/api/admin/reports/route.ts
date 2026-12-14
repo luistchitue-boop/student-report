@@ -17,6 +17,7 @@ import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationP
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
+import { monthlyGradeColor } from "@/lib/monthly-grade-color";
 
 declare global {
   var prismaAdminReports: PrismaClient | undefined;
@@ -342,7 +343,7 @@ async function generateStudentReportPdf({
   const chartWidth = pageWidth - margin * 2;
   const passThreshold = gradeScale * 0.5;
   const highThreshold = gradeScale * 0.7;
-  const getGradeColor = (value: number): [number, number, number] => value >= highThreshold ? [57, 117, 93] : value >= passThreshold ? [215, 139, 48] : [194, 74, 67];
+  const getGradeColor = (value: number) => monthlyGradeColor(value, gradeScale);
   subjectAverages.forEach((item) => {
     const label = item.subject.length > 18 ? `${item.subject.slice(0, 17)}...` : item.subject;
     doc.setFontSize(9);
