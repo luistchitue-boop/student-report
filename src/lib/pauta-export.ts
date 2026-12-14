@@ -152,13 +152,19 @@ export function generatePautaXlsx(data: PautaExportData) {
         if (!isFailingPautaGrade(mark, data.gradeScale)) return;
         const column = subjectColumnStart + (data.reportType === "TRIMESTRAL" ? subjectIndex * 4 + markIndex : subjectIndex);
         const cell = sheet[XLSX.utils.encode_cell({ r: dataStartRow + studentIndex, c: column })];
-        if (cell) cell.s = { font: { color: { rgb: "FFFF0000" }, bold: true } };
+        if (cell) cell.s = { font: { sz: 14, color: { rgb: "FFFF0000" }, bold: true } };
+      });
+      marks.forEach((mark, markIndex) => {
+        if (typeof mark !== "number" || isFailingPautaGrade(mark, data.gradeScale)) return;
+        const column = subjectColumnStart + (data.reportType === "TRIMESTRAL" ? subjectIndex * 4 + markIndex : subjectIndex);
+        const cell = sheet[XLSX.utils.encode_cell({ r: dataStartRow + studentIndex, c: column })];
+        if (cell) cell.s = { font: { sz: 14, color: { rgb: "FF263445" }, bold: true } };
       });
     });
     if (data.reportType === "FINAL" && data.classe === 13 && isFailingPautaGrade(student.cfc, data.gradeScale)) {
       const cfcColumn = subjectColumnStart + subjects.length + 2;
       const cell = sheet[XLSX.utils.encode_cell({ r: dataStartRow + studentIndex, c: cfcColumn })];
-      if (cell) cell.s = { font: { color: { rgb: "FFFF0000" }, bold: true } };
+      if (cell) cell.s = { font: { sz: 14, color: { rgb: "FFFF0000" }, bold: true } };
     }
   }
   XLSX.utils.book_append_sheet(workbook, sheet, data.reportType === "TRIMESTRAL" ? `Trimestre ${data.trimester}` : "Pauta final");
@@ -347,7 +353,7 @@ export function generatePautaPdf(data: PautaExportData) {
           const color = isGradeCell && !missingTrimesterResult && isFailingPautaGrade(gradeValue, data.gradeScale)
             ? failingColor
             : isTrimesterFinalMark && !missingTrimesterResult ? trimesterFinalColor : ink;
-          cellText(value, x, y, widths[col], rowHeight, isGradeCell && !missingTrimesterResult && isFailingPautaGrade(gradeValue, data.gradeScale), col === 1 ? 6.5 : 6.2, color);
+          cellText(value, x, y, widths[col], rowHeight, isGradeCell && !missingTrimesterResult, isGradeCell ? 8.5 : col === 1 ? 7.5 : 7, color);
           x += widths[col];
         });
       });
