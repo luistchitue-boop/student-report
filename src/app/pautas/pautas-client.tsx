@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpenCheck, FileSpreadsheet, FileText, RefreshCw, Save, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,9 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { councilPeriodTrimester } from "@/lib/council-period";
 import type { ClassePauta, ComponenteCurricular, FaseAvaliacao, TipoExame } from "@/lib/pauta-calculator";
 
-type TurmaOption = { id: string; name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isInternship: boolean };
+type TurmaOption = { id: string; name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isInternship: boolean; gradeScale: number };
 type SubjectConfig = { id?: string; disciplina: string; componente: ComponenteCurricular; isNuclear: boolean; temExameFinal: boolean; tipoExame: TipoExame; pesoExameEscrito: number; pesoExamePratico: number; limiteFaltas: number | null };
 type PautaSubject = SubjectConfig & { mac1: number | null; npp: number | null; npt1: number | null; mac2: number | null; npt2: number | null; mac3: number | null; npt3: number | null; mt1: number | null; mt2: number | null; mt3: number | null; mfd: number | null; admitidoExame: boolean; examePendente: boolean };
 type PautaStudent = { id: string; name: string; active: boolean; avatarUrl?: string | null; subjects: PautaSubject[]; negativeCount: number; situation: string; cfc: number | null };
@@ -21,6 +22,8 @@ type ConselhoDeliberacao = { studentId: string; situacaoCalculada: string; decis
 type ConselhoData = { id: string; tipo: "TRIMESTRAL" | "FINAL"; periodKey: string; meetingDate: string; participantes: string; ata: string; deliberacoes: ConselhoDeliberacao[] } | null;
 type ConselhoStudentContext = { student: { id: string; name: string; avatarUrl: string | null }; weeklySummary: string; behavior: string | null };
 type FinalKind = "MEDIA_GLOBAL_10_12" | "NEC" | "NPAP";
+type CouncilGradeType = "NPP" | "NPT";
+type CouncilGradeJob = { turmaId: string; studentId: string; subject: string; trimester: "I" | "II" | "III"; assessmentType: CouncilGradeType; value: string; max: number; revision: number; busy: boolean; timer?: ReturnType<typeof setTimeout> };
 const gradeFields = ["mac1", "npt1", "mac2", "npt2", "mac3", "npt3"] as const;
 const emptyConfig = (disciplina: string): SubjectConfig => ({ disciplina, componente: "SOCIOCULTURAL", isNuclear: false, temExameFinal: false, tipoExame: "NENHUM", pesoExameEscrito: 0.4, pesoExamePratico: 0.6, limiteFaltas: null });
 const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
@@ -65,6 +68,10 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   const [conselhoStudentContext, setConselhoStudentContext] = useState<ConselhoStudentContext | null>(null);
   const [weeklySummaryLoading, setWeeklySummaryLoading] = useState(false);
   const [conselhoDecisions, setConselhoDecisions] = useState<Record<string, { decisao: string; observacao: string; comportamento: string }>>({});
+  const [councilGradeDrafts, setCouncilGradeDrafts] = useState<Record<string, string>>({});
+  const [councilGradeStatus, setCouncilGradeStatus] = useState<Record<string, string>>({});
+  const councilGradeJobs = useRef(new Map<string, CouncilGradeJob>());
+  const councilRefreshSequence = useRef(0);
   const turma = turmas.find((item) => item.id === turmaId);
   const activeStudents = data?.students.filter((student) => student.active) ?? [];
   const selectedConfig = subjects.find((subject) => subject.disciplina === selectedSubject);
@@ -74,17 +81,23 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   const councilStudent = activeStudents[conselhoStudentIndex] ?? null;
   const savedCouncilDecision = councilStudent ? conselhoDecisions[councilStudent.id] : undefined;
   const councilDecision = councilStudent ? { ...emptyCouncilDecision, ...savedCouncilDecision, comportamento: savedCouncilDecision?.comportamento || conselhoStudentContext?.behavior || "" } : emptyCouncilDecision;
-  const councilTrimester: "I" | "II" | "III" = conselhoPeriodKey.startsWith("TRIMESTRAL-") ? conselhoPeriodKey.slice(-1) as "I" | "II" | "III" : "III";
+  const councilTrimester = councilPeriodTrimester(conselhoPeriodKey);
   const councilTrimesterNumber = councilTrimester === "I" ? "1" : councilTrimester === "II" ? "2" : "3";
   const councilSubjectGrades = councilStudent?.subjects ?? [];
   const matrixDisciplineNames = useMemo(() => new Set(availableSubjects), [availableSubjects]);
   const isInternshipTurma = turma?.isInternship ?? false;
+  const currentPautaQuery = useRef({ turmaId, fase, trimester: reportType === "TRIMESTRAL" ? trimester || "III" : "III" });
+
+  useEffect(() => {
+    currentPautaQuery.current = { turmaId, fase, trimester: reportType === "TRIMESTRAL" ? trimester || "III" : "III" };
+  }, [turmaId, fase, reportType, trimester]);
 
   const load = useCallback(async (nextPhase = fase) => {
     if (!turmaId) { setData(null); return; }
+    councilRefreshSequence.current++;
     setError("");
     try {
-      const response = await fetch(`/api/pautas?turmaId=${encodeURIComponent(turmaId)}&fase=${nextPhase}&trimester=${trimester || "III"}`, { cache: "no-store" });
+      const response = await fetch(`/api/pautas?turmaId=${encodeURIComponent(turmaId)}&fase=${nextPhase}&trimester=${reportType === "TRIMESTRAL" ? trimester || "III" : "III"}`, { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível carregar a pauta.");
       setData(result.pauta);
@@ -106,7 +119,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível carregar a pauta.");
     }
-  }, [fase, isInternshipTurma, trimester, turmaId]);
+  }, [fase, isInternshipTurma, reportType, trimester, turmaId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,11 +192,107 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
 
   const councilPeriodKey = reportType === "TRIMESTRAL" ? `TRIMESTRAL-${trimester}` : `FINAL-${fase}`;
 
+  function councilGradeKey(studentId: string, subject: string, trimester: string, assessmentType: CouncilGradeType) {
+    return JSON.stringify([turmaId, studentId, subject, trimester, assessmentType]);
+  }
+
+  async function saveCouncilGrade(key: string) {
+    const job = councilGradeJobs.current.get(key);
+    if (!job || job.busy) return;
+    if (job.timer) clearTimeout(job.timer);
+    job.timer = undefined;
+    const value = job.value.trim() === "" ? null : Number(job.value);
+    if (value !== null && (!Number.isFinite(value) || value < 0 || value > job.max)) {
+      const message = `Nota inválida: use 0 a ${job.max}.`;
+      setCouncilGradeStatus((current) => ({ ...current, [key]: message }));
+      setError(`${job.assessmentType} · ${job.subject}: ${message}`);
+      return;
+    }
+    const revision = job.revision;
+    job.busy = true;
+    setCouncilGradeStatus((current) => ({ ...current, [key]: "A guardar…" }));
+    try {
+      const response = await fetch("/api/pautas/conselho/grades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ turmaId: job.turmaId, studentId: job.studentId, subject: job.subject, trimester: job.trimester, assessmentType: job.assessmentType, value }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível guardar a nota.");
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const channel = new BroadcastChannel("mini-pauta-grades");
+          channel.postMessage({ turmaId: job.turmaId, studentId: job.studentId, subject: job.subject, trimester: job.trimester, assessmentType: job.assessmentType, value });
+          channel.close();
+        }
+      } catch { /* The grade is already saved; other tabs will refresh from the server. */ }
+      const sequence = ++councilRefreshSequence.current;
+      const params = new URLSearchParams({ turmaId: job.turmaId, fase, trimester: job.trimester });
+      const updatedResponse = await fetch(`/api/pautas?${params}`, { cache: "no-store" });
+      if (!updatedResponse.ok) throw new Error("Nota guardada, mas não foi possível actualizar a pauta.");
+      const updated = await updatedResponse.json() as { pauta: PautaData | null };
+      const current = currentPautaQuery.current;
+      if (sequence === councilRefreshSequence.current && current.turmaId === job.turmaId && current.trimester === job.trimester && current.fase === fase) setData(updated.pauta);
+      if (job.revision === revision) {
+        setCouncilGradeDrafts((current) => { const next = { ...current }; delete next[key]; return next; });
+        setCouncilGradeStatus((current) => ({ ...current, [key]: "Guardada" }));
+        setError((current) => current.startsWith(`${job.assessmentType} · ${job.subject}: `) ? "" : current);
+      }
+    } catch (cause) {
+      if (job.revision === revision) {
+        const message = cause instanceof Error ? cause.message : "Não foi possível guardar a nota.";
+        setCouncilGradeStatus((current) => ({ ...current, [key]: message }));
+        setError(`${job.assessmentType} · ${job.subject}: ${message}`);
+      }
+    } finally {
+      job.busy = false;
+      if (job.revision !== revision) void saveCouncilGrade(key);
+    }
+  }
+
+  function changeCouncilGrade(subject: string, assessmentType: CouncilGradeType, value: string) {
+    if (!councilStudent || !turma) return;
+    const key = councilGradeKey(councilStudent.id, subject, councilTrimester, assessmentType);
+    const previous = councilGradeJobs.current.get(key);
+    if (previous?.timer) clearTimeout(previous.timer);
+    const job: CouncilGradeJob = previous ?? { turmaId, studentId: councilStudent.id, subject, trimester: councilTrimester, assessmentType, value, max: Math.min(turma.gradeScale, 20), revision: 0, busy: false };
+    job.value = value;
+    job.revision++;
+    job.timer = setTimeout(() => void saveCouncilGrade(key), 700);
+    councilGradeJobs.current.set(key, job);
+    setCouncilGradeDrafts((current) => ({ ...current, [key]: value }));
+    setCouncilGradeStatus((current) => ({ ...current, [key]: "Por guardar…" }));
+  }
+
+  function flushCouncilGrades() {
+    for (const [key, job] of councilGradeJobs.current) {
+      if (job.timer) void saveCouncilGrade(key);
+    }
+  }
+
+  function councilGradeInput(subject: PautaSubject, assessmentType: CouncilGradeType) {
+    if (!councilStudent || !turma) return null;
+    const key = councilGradeKey(councilStudent.id, subject.disciplina, councilTrimester, assessmentType);
+    const grade = assessmentType === "NPP" ? subject.npp : subject[`npt${councilTrimesterNumber}` as "npt1" | "npt2" | "npt3"];
+    const disabled = data?.matrix?.classe === 13 || (assessmentType === "NPT" && data?.matrix?.classe === 12 && councilTrimester === "III" && subject.temExameFinal);
+    return <div className="relative mx-auto max-w-32">
+      <Input type="number" inputMode="decimal" min="0" max={Math.min(turma.gradeScale, 20)} step="0.01" placeholder="—"
+        className="h-12 w-full border-0 bg-background text-center text-2xl font-extrabold tabular-nums [appearance:textfield] md:text-2xl [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        aria-label={`${assessmentType} · ${subject.disciplina} · ${councilTrimester} trimestre`}
+        value={councilGradeDrafts[key] ?? (grade == null ? "" : String(grade))} disabled={disabled}
+        onChange={(event) => changeCouncilGrade(subject.disciplina, assessmentType, event.target.value)}
+        onBlur={() => { if (councilGradeJobs.current.get(key)?.timer) void saveCouncilGrade(key); }} />
+      {councilGradeStatus[key] && <div className="absolute inset-x-0 top-full text-center">{councilGradeStatus[key] === "A guardar…" || councilGradeStatus[key] === "Por guardar…" ?
+        <span role="status" className="mx-auto block w-16"><span className="sr-only">{councilGradeStatus[key]}</span><span aria-hidden="true" className="block h-1 overflow-hidden rounded-full bg-primary/15"><span className="block h-full w-1/2 rounded-full bg-primary motion-safe:animate-[council-grade-saving_1s_ease-in-out_infinite_alternate]" /></span></span> :
+        <span role="status" title={councilGradeStatus[key]} className={`block truncate text-xs ${councilGradeStatus[key] === "Guardada" ? "text-muted-foreground" : "text-destructive"}`}>{councilGradeStatus[key]}</span>}</div>}
+    </div>;
+  }
+
   async function loadCouncilStudentContext(studentId: string, periodKey = councilPeriodKey) {
     if (!turmaId || !studentId) { setConselhoStudentContext(null); return; }
     setWeeklySummaryLoading(true);
     try {
-      const periodTrimester = periodKey.startsWith("TRIMESTRAL-") ? periodKey.slice(-1) : "III";
+      const periodTrimester = councilPeriodTrimester(periodKey);
       const params = new URLSearchParams({ turmaId, periodKey, studentId, trimester: periodTrimester });
       const response = await fetch(`/api/pautas/conselho?${params}`, { cache: "no-store" });
       const result = await response.json();
@@ -221,6 +330,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   }
 
   async function moveCouncilStudent(direction: -1 | 1) {
+    flushCouncilGrades();
     const nextIndex = Math.max(0, Math.min(activeStudents.length - 1, conselhoStudentIndex + direction));
     setConselhoStudentIndex(nextIndex);
     const nextStudent = activeStudents[nextIndex];
@@ -228,6 +338,7 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   }
 
   async function finishCouncilStudents() {
+    flushCouncilGrades();
     if (councilStudent) {
       setConselhoDecisions((current) => ({
         ...current,
@@ -356,12 +467,12 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
       </CardContent></Card>
 
     </>}
-    <Dialog open={conselhoOpen} onOpenChange={setConselhoOpen}>
+    <Dialog open={conselhoOpen} onOpenChange={(open) => { if (!open) flushCouncilGrades(); setConselhoOpen(open); }}>
       <DialogContent className="flex h-[94svh] max-h-[94svh] flex-col overflow-hidden p-0 sm:max-w-6xl">
         <DialogCloseButton className="z-40" />
         <DialogHeader className="sr-only">
           <DialogTitle>Conselho de notas · {turma?.name}</DialogTitle>
-          <DialogDescription>{conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `Deliberações do ${conselhoPeriodKey.slice(-1)}º trimestre` : `Deliberações finais · ${fase}`}. Reveja cada aluno em modo de apresentação; a acta e os participantes surgem depois do último aluno.</DialogDescription>
+          <DialogDescription>{conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `Deliberações do ${councilTrimester}º trimestre` : `Deliberações finais · ${fase}`}. Reveja cada aluno em modo de apresentação; a acta e os participantes surgem depois do último aluno.</DialogDescription>
         </DialogHeader>
         {conselhoLoading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">A carregar conselho de notas…</p> : <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pt-10 pb-6 pr-5">
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
@@ -373,7 +484,8 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
               </div>
               <div className="flex gap-3"><Button type="button" size="lg" variant="outline" onClick={() => void moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || weeklySummaryLoading}><ArrowLeft /> Anterior</Button>{conselhoStudentIndex < activeStudents.length - 1 ? <Button type="button" size="lg" onClick={() => void moveCouncilStudent(1)} disabled={weeklySummaryLoading}>Próximo <ArrowRight /></Button> : <Button type="button" size="lg" onClick={() => void finishCouncilStudents()} disabled={weeklySummaryLoading}>Acta da reunião <ArrowRight /></Button>}</div>
             </div>
-            <div className="overflow-x-clip overflow-y-visible rounded-lg border bg-background"><table className="w-full border-separate border-spacing-0 text-xl"><thead><tr><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-left text-lg font-bold shadow-sm">Disciplina</th><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">MAC</th>{turma?.educationType === "ENSINO_TECNICO" && <th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">NPP</th>}<th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">NPT</th><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">MT</th></tr></thead><tbody>{councilSubjectGrades.map((subject) => { const grade = subject as PautaSubject & Record<string, number | null>; return <tr key={subject.disciplina} className="border-t"><td className="px-5 py-5 text-lg font-semibold">{subject.disciplina}</td><td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums">{grade[`mac${councilTrimesterNumber}`] ?? "—"}</td>{turma?.educationType === "ENSINO_TECNICO" && <td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums">{subject.npp ?? "—"}</td>}<td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums">{grade[`npt${councilTrimesterNumber}`] ?? "—"}</td><td className="px-5 py-5 text-center text-2xl font-black tabular-nums">{grade[`mt${councilTrimesterNumber}`] ?? "—"}</td></tr>; })}</tbody></table></div>
+            <p className="text-sm text-muted-foreground">NPP e NPT · {councilTrimester} trimestre. As alterações são guardadas automaticamente na mini pauta.</p>
+            <div className="overflow-x-clip overflow-y-visible rounded-lg border bg-background"><table className="w-full border-separate border-spacing-0 text-xl [&_td]:align-middle"><thead><tr><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-left text-lg font-bold shadow-sm">Disciplina</th><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">MAC</th>{turma?.educationType === "ENSINO_TECNICO" && <th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">NPP</th>}<th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">NPT</th><th className="sticky top-64 z-20 border-b bg-muted px-5 py-5 text-center text-lg font-bold shadow-sm">MT</th></tr></thead><tbody>{councilSubjectGrades.map((subject) => { const grade = subject as PautaSubject & Record<string, number | null>; return <tr key={subject.disciplina} className="border-t"><td className="px-5 py-5 text-lg font-semibold">{subject.disciplina}</td><td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums">{grade[`mac${councilTrimesterNumber}`] ?? "—"}</td>{turma?.educationType === "ENSINO_TECNICO" && <td className="px-5 py-5 text-center">{councilGradeInput(subject, "NPP")}</td>}<td className="px-5 py-5 text-center">{councilGradeInput(subject, "NPT")}</td><td className="px-5 py-5 text-center text-2xl font-black tabular-nums">{grade[`mt${councilTrimesterNumber}`] ?? "—"}</td></tr>; })}</tbody></table></div>
             <Card className="bg-background shadow-none"><CardHeader className="pb-2"><CardTitle className="text-xl">Resumo AI das notas semanais</CardTitle><CardDescription className="text-base">Síntese das observações semanais no trimestre do conselho.</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-lg leading-relaxed">{weeklySummaryLoading ? "A preparar resumo…" : conselhoStudentContext?.weeklySummary || "Não há notas semanais registadas para este período."}</p></CardContent></Card>
             <div className="grid gap-5 sm:grid-cols-2"><div className="grid gap-2"><Label className="text-base">Comportamento</Label><Select value={councilDecision.comportamento} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, comportamento: value ?? "" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger className="h-12 text-lg"><SelectValue placeholder="Selecione o comportamento" /></SelectTrigger><SelectContent>{[{ value: "Muito bom", label: "Muito bom" }, { value: "Bom", label: "Bom" }, { value: "Razoavel", label: "Razoável" }, { value: "Mau", label: "Mau" }].map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-2"><Label className="text-base">Deliberação</Label><Select value={councilDecision.decisao} onValueChange={(value) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, decisao: value ?? "PENDENTE" } }))} disabled={!canEdit || conselhoSaving}><SelectTrigger className="h-12 text-lg"><SelectValue /></SelectTrigger><SelectContent>{(conselhoPeriodKey.startsWith("TRIMESTRAL-") ? trimesterCouncilDecisions : finalCouncilDecisions).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div></div>
             <div className="grid gap-2"><Label className="text-base">Observação individual</Label><Textarea value={councilDecision.observacao} maxLength={2000} onChange={(event) => setConselhoDecisions((current) => ({ ...current, [councilStudent.id]: { ...councilDecision, observacao: event.target.value } }))} placeholder="Registe a fundamentação ou o acompanhamento acordado." className="min-h-28 text-lg" disabled={!canEdit || conselhoSaving} /></div>

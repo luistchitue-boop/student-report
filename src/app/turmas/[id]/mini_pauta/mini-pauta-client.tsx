@@ -60,6 +60,8 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   const [assessmentType, setAssessmentType] = useState<GradeAssessmentType>("");
   const [trimester, setTrimester] = useState<Trimester>("");
   const [grades, setGrades] = useState<Record<string, string>>({});
+  const dirtyGradeIds = useRef(new Set<string>());
+  const gradeLoadSequence = useRef(0);
   const [status, setStatus] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -100,6 +102,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   }, []);
 
   function changeWeekStart(value: string) {
+    dirtyGradeIds.current.clear();
     setWeekStart(value);
     setWeekEnd(weeklyPeriods.find((period) => period.key === value)?.end.toISOString().slice(0, 10) ?? "");
     setGrades({});
@@ -127,7 +130,6 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
     if (!isTrimesterAssessment && isFuturePeriod(weekStart)) return;
 
     let cancelled = false;
-    Promise.resolve().then(() => { if (!cancelled) setIsLoading(true); });
     const query = new URLSearchParams({ turmaId: turma.id, subject });
     if (isTrimesterAssessment) {
       query.set("assessmentType", assessmentType);
@@ -136,32 +138,67 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
       query.set("weekStart", weekStart);
       query.set("weekEnd", weekEnd);
     }
-    fetch(`/api/mini-pauta?${query.toString()}`)
-      .then(async (response) => {
+    async function refreshGrades(initial: boolean) {
+      const sequence = ++gradeLoadSequence.current;
+      if (initial) setIsLoading(true);
+      try {
+        const response = await fetch(`/api/mini-pauta?${query.toString()}`, { cache: "no-store" });
         if (!response.ok) throw new Error("Não foi possível carregar as notas.");
-        return response.json();
-      })
-      .then((data: { grades?: Array<{ studentId: string; value: number }>; alreadyRecorded?: boolean }) => {
-        if (!cancelled) {
-          setGrades(Object.fromEntries((data.grades ?? []).map((grade) => [grade.studentId, String(grade.value)])));
-          if (data.alreadyRecorded || (data.grades ?? []).length > 0) {
+        const data = await response.json() as { grades?: Array<{ studentId: string; value: number }>; alreadyRecorded?: boolean };
+        if (!cancelled && sequence === gradeLoadSequence.current) {
+          const remote = Object.fromEntries((data.grades ?? []).map((grade) => [grade.studentId, String(grade.value)]));
+          setGrades((current) => {
+            for (const id of dirtyGradeIds.current) if (id in current) remote[id] = current[id];
+            return remote;
+          });
+          if (initial && (data.alreadyRecorded || (data.grades ?? []).length > 0)) {
             setStatus("Já existem notas para esta avaliação. Pode atualizar os valores; outros tipos e registos existentes serão preservados.");
-          } else {
+          } else if (initial) {
             setStatus("");
           }
         }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setStatus(error instanceof Error ? error.message : "Não foi possível carregar as notas.");
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+      } catch (error) {
+        if (!cancelled && initial) setStatus(error instanceof Error ? error.message : "Não foi possível carregar as notas.");
+      } finally {
+        if (!cancelled && initial) setIsLoading(false);
+      }
+    }
+    void refreshGrades(true);
+    const refreshVisible = () => { if (document.visibilityState === "visible") void refreshGrades(false); };
+    window.addEventListener("focus", refreshVisible);
+    window.addEventListener("mini-pauta-grades-changed", refreshVisible);
+    const interval = assessmentType === "NPP" || assessmentType === "NPT" ? window.setInterval(refreshVisible, 10000) : undefined;
 
     return () => {
       cancelled = true;
+      window.removeEventListener("focus", refreshVisible);
+      window.removeEventListener("mini-pauta-grades-changed", refreshVisible);
+      if (interval !== undefined) window.clearInterval(interval);
     };
   }, [assessmentType, gradePeriodSelected, isTrimesterAssessment, subject, trimester, turma.id, weekEnd, weekStart]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("mini-pauta-grades");
+    channel.onmessage = (event: MessageEvent<{ turmaId: string; studentId: string; subject: string; trimester: string; assessmentType: string; value: number | null }>) => {
+      const update = event.data;
+      if (!update || update.turmaId !== turma.id || update.subject !== subject || update.trimester !== trimester || update.assessmentType !== assessmentType) return;
+      gradeLoadSequence.current++;
+      if (dirtyGradeIds.current.has(update.studentId)) {
+        setStatus("Uma nota foi alterada no conselho. A sua edição ainda não guardada foi preservada; reveja-a antes de guardar.");
+        window.dispatchEvent(new Event("mini-pauta-grades-changed"));
+        return;
+      }
+      setGrades((current) => {
+        const next = { ...current };
+        if (update.value === null) delete next[update.studentId];
+        else next[update.studentId] = String(update.value);
+        return next;
+      });
+      window.dispatchEvent(new Event("mini-pauta-grades-changed"));
+    };
+    return () => channel.close();
+  }, [assessmentType, subject, trimester, turma.id]);
 
   async function saveGrades() {
     if (!subject || (isTrimesterAssessment ? !trimester : !weekStart || !weekEnd)) {
@@ -175,7 +212,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
     }
 
     const gradeEntries = Object.entries(grades)
-      .filter(([, value]) => value.trim() !== "")
+      .filter(([studentId, value]) => dirtyGradeIds.current.has(studentId) && value.trim() !== "")
       .map(([studentId, value]) => ({ studentId, value: Number(value) }));
 
     if (assessmentType && !trimester) {
@@ -198,7 +235,9 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível guardar a mini pauta.");
-      setStatus(data.saved ? `${data.saved} nota(s) guardada(s) ou atualizada(s). Outros tipos de avaliação e dados existentes foram preservados.` : "Nenhuma nota preenchida. Os registos existentes foram mantidos sem alterações.");
+      gradeLoadSequence.current++;
+      for (const entry of gradeEntries) dirtyGradeIds.current.delete(entry.studentId);
+      setStatus(data.saved ? `${data.saved} nota(s) guardada(s) ou atualizada(s). Outros tipos de avaliação e dados existentes foram preservados.` : "Nenhuma nota alterada para guardar. Os registos existentes foram mantidos sem alterações.");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Não foi possível guardar a mini pauta.");
     } finally {
@@ -211,6 +250,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
       setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Verifique os nomes, valores e limites da escala.`);
       return;
     }
+    for (const grade of result.grades) dirtyGradeIds.current.add(grade.studentId);
     setGrades((current) => ({
       ...current,
       ...Object.fromEntries(result.grades.map(({ studentId, value }) => [studentId, String(value)])),
@@ -386,14 +426,14 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
       <Card className="shadow-sm">
         <CardHeader><div className="flex items-start gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><BookOpen className="size-5" /></div><div><CardTitle>Detalhes da avaliação</CardTitle><CardDescription className="mt-1">Selecione a disciplina e o período de avaliação.</CardDescription></div></div></CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <GradeSelect id="grade-subject" label="Disciplina" value={subject} onChange={(value) => { setSubject(value); setGrades({}); setIsLoading(false); }} disabled={isSaving || isImporting || !turma.subjects.length} options={turma.subjects.length ? turma.subjects.map((entry) => ({ value: entry, label: entry })) : [{ value: "", label: "Sem disciplinas" }]} />
+          <GradeSelect id="grade-subject" label="Disciplina" value={subject} onChange={(value) => { dirtyGradeIds.current.clear(); setSubject(value); setGrades({}); setIsLoading(false); }} disabled={isSaving || isImporting || !turma.subjects.length} options={turma.subjects.length ? turma.subjects.map((entry) => ({ value: entry, label: entry })) : [{ value: "", label: "Sem disciplinas" }]} />
           {!isTrimesterAssessment && <GradeSelect id="grade-week" label="Período semanal" value={weekStart} onChange={changeWeekStart} disabled={isSaving || isImporting} options={[{ value: "", label: "Selecione um período" }, ...weeklyPeriods.map((period) => {
             const isClosed = closedPeriods.has(period.key);
             const isFuture = isFuturePeriod(period.key);
             return { value: period.key, label: `${period.start.toLocaleDateString("pt-AO")} - ${period.end.toLocaleDateString("pt-AO")}${isFuture ? " (futuro)" : ""}${isClosed ? " (fechado)" : ""}`, disabled: isFuture || isClosed };
           })]} />}
-          <GradeSelect id="grade-type" label="Tipo de nota" value={assessmentType} onChange={(value) => { setAssessmentType(value as GradeAssessmentType); if (!value) setTrimester(""); setGrades({}); setIsLoading(false); setStatus(value && !trimester ? "Selecione o trimestre I, II ou III para esta avaliação." : ""); }} disabled={isSaving || isImporting} options={assessmentOptions} />
-          <GradeSelect id="grade-trimester" label="Trimestre" value={trimester} onChange={(value) => { setTrimester(value as Trimester); setGrades({}); setIsLoading(false); }} disabled={!assessmentType || isSaving || isImporting} options={[{ value: "", label: assessmentType ? "Selecione" : "Não aplicável · AC1" }, ...["I", "II", "III"].map((value) => ({ value, label: value }))]} />
+          <GradeSelect id="grade-type" label="Tipo de nota" value={assessmentType} onChange={(value) => { dirtyGradeIds.current.clear(); setAssessmentType(value as GradeAssessmentType); if (!value) setTrimester(""); setGrades({}); setIsLoading(false); setStatus(value && !trimester ? "Selecione o trimestre I, II ou III para esta avaliação." : ""); }} disabled={isSaving || isImporting} options={assessmentOptions} />
+          <GradeSelect id="grade-trimester" label="Trimestre" value={trimester} onChange={(value) => { dirtyGradeIds.current.clear(); setTrimester(value as Trimester); setGrades({}); setIsLoading(false); }} disabled={!assessmentType || isSaving || isImporting} options={[{ value: "", label: assessmentType ? "Selecione" : "Não aplicável · AC1" }, ...["I", "II", "III"].map((value) => ({ value, label: value }))]} />
         </CardContent>
       </Card>
 
@@ -408,7 +448,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
               <label key={student.id} className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/20 p-4 transition-colors focus-within:border-primary/40 focus-within:bg-primary/5">
                 <Avatar className="size-12 shrink-0">{student.avatarUrl && <AvatarImage src={student.avatarUrl} alt={`Fotografia de ${displayName(student.name)}`} />}<AvatarFallback className="bg-primary/10 font-semibold text-primary">{displayName(student.name).charAt(0).toUpperCase()}</AvatarFallback></Avatar>
                 <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{displayName(student.name)}</span><span className="text-xs text-muted-foreground">Nota / {turma.gradeScale}</span></span>
-                <Input aria-label={`Nota de ${student.name}`} className="h-10 w-20 shrink-0 bg-background text-center" type="number" min="0" max={turma.gradeScale} step="0.1" value={grades[student.id] ?? ""} onChange={(event) => setGrades((current) => ({ ...current, [student.id]: event.target.value }))} placeholder="—" disabled={!gradePeriodSelected || isLoading || isSaving || isImporting} />
+                <Input aria-label={`Nota de ${student.name}`} className="h-10 w-20 shrink-0 bg-background text-center" type="number" min="0" max={turma.gradeScale} step="0.1" value={grades[student.id] ?? ""} onChange={(event) => { dirtyGradeIds.current.add(student.id); setGrades((current) => ({ ...current, [student.id]: event.target.value })); }} placeholder="—" disabled={!gradePeriodSelected || isLoading || isSaving || isImporting} />
               </label>
             ))}
           </div> : <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Não há alunos ativos nesta turma.</div>}

@@ -22,7 +22,7 @@ export default async function PautasPage() {
       ...(school.role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } } : {}),
     },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, educationType: true, isInternship: true },
+    select: { id: true, name: true, educationType: true, isInternship: true, gradeScale: true },
   });
 
   return (

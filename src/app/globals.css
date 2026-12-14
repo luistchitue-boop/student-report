@@ -129,6 +129,7 @@
 .school-switcher-control > svg { position:absolute; right:10px; pointer-events:none; color:var(--green); }
 .school-switcher-control > .school-switcher-spinner { animation:school-switch-spin .8s linear infinite; }
 @keyframes school-switch-spin { to { transform:rotate(360deg); } }
+@keyframes council-grade-saving { from { transform:translateX(0); } to { transform:translateX(100%); } }
 .school-switcher-role { padding-left:1px; color:#849087; font-size:.62rem; font-weight:600; }
 .school-switcher-error { margin-top:3px; color:#984b3d; font-size:.64rem; line-height:1.4; }
 .school-switcher.is-switching select { border-color:#a9c8af; }
