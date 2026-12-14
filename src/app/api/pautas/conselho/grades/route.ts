@@ -1,4 +1,4 @@
-import { PrismaClient, type GradeAssessmentType, type Trimester } from "@prisma/client";
+import { PrismaClient, type Trimester } from "@prisma/client";
 import { auth } from "@/auth";
 import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
@@ -27,12 +27,12 @@ export async function POST(request: Request) {
   const { turmaId, studentId, subject, trimester, assessmentType, value } = body as Record<string, unknown>;
   if (typeof turmaId !== "string" || !turmaId.trim() || typeof studentId !== "string" || !studentId.trim()
     || typeof subject !== "string" || !subject.trim() || !["I", "II", "III"].includes(trimester as string)
-    || !["NPP", "NPT"].includes(assessmentType as string)
+    || assessmentType !== "NPT"
     || (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 20))) {
     return Response.json({ error: "Aluno, disciplina, trimestre, tipo ou valor da nota inválidos." }, { status: 400 });
   }
 
-  const gradeType = assessmentType as GradeAssessmentType;
+  const gradeType = "NPT" as const;
   const gradeTrimester = trimester as Trimester;
   const term = `Trimestral:${gradeTrimester}`;
 
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
           ...(school.role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId: session.user!.id! } } } } : {}),
         },
         select: {
-          id: true, gradeScale: true, educationType: true,
+          id: true, gradeScale: true,
           subjects: { where: { name: subject }, select: { name: true } },
           matrizCurricular: { select: { classe: true, disciplinas: { where: { disciplina: subject }, select: { id: true, temExameFinal: true } } } },
         },
@@ -57,8 +57,7 @@ export async function POST(request: Request) {
         return { status: 400, error: "Configure uma disciplina e classe válidas para avaliações trimestrais." } as const;
       }
       if (value !== null && value > turma.gradeScale) return { status: 400, error: "A nota excede a escala da turma." } as const;
-      if (gradeType === "NPP" && turma.educationType !== "ENSINO_TECNICO") return { status: 400, error: "NPP é exclusiva do ensino técnico." } as const;
-      if (gradeType === "NPT" && gradeTrimester === "III" && matrix.classe === 12 && config.temExameFinal) {
+      if (gradeTrimester === "III" && matrix.classe === 12 && config.temExameFinal) {
         return { status: 400, error: "As disciplinas com exame na 12.ª classe não têm NPT3." } as const;
       }
 
@@ -69,13 +68,11 @@ export async function POST(request: Request) {
       const where = { studentId, subject, assessmentType: gradeType, trimester: gradeTrimester };
       await tx.grade.deleteMany({ where });
       if (value !== null) await tx.grade.create({ data: { ...where, term, value } });
-      if (gradeType === "NPT") {
-        const field = gradeTrimester === "I" ? "npt1" : gradeTrimester === "II" ? "npt2" : "npt3";
-        await tx.pautaAvaliacaoTrimestral.updateMany({
-          where: { matrizDisciplinaId: config.id, studentId },
-          data: { [field]: null },
-        });
-      }
+      const field = gradeTrimester === "I" ? "npt1" : gradeTrimester === "II" ? "npt2" : "npt3";
+      await tx.pautaAvaliacaoTrimestral.updateMany({
+        where: { matrizDisciplinaId: config.id, studentId },
+        data: { [field]: null },
+      });
       return { status: 200 } as const;
     });
 

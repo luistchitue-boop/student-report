@@ -98,7 +98,7 @@ test("authentication, school, year and assigned direction are enforced", async (
 test("rejects malformed input, unsupported types and grades outside both scales", async () => {
   const { state, base, post } = setup();
   assert.equal((await post("{" )).status, 400);
-  for (const changes of [{ trimester: "IV" }, { assessmentType: "AC2" }, { value: "10" }, { value: -1 }, { value: 20.01 }, { value: null, studentId: "" }, { value: undefined }]) {
+  for (const changes of [{ trimester: "IV" }, { assessmentType: "AC2" }, { assessmentType: "NPP" }, { value: "10" }, { value: -1 }, { value: 20.01 }, { value: null, studentId: "" }, { value: undefined }]) {
     assert.equal((await post({ ...base, ...changes })).status, 400, JSON.stringify(changes));
   }
   state.turma.gradeScale = 10;
@@ -129,7 +129,7 @@ test("checks active membership, subject, matrix, class and assessment rules", as
   matrix.disciplinas[0].temExameFinal = true;
   assert.equal((await post({ ...base, trimester: "III" })).status, 400);
   assert.equal((await post({ ...base, trimester: "II" })).status, 200);
-  assert.equal((await post({ ...base, trimester: "III", assessmentType: "NPP" })).status, 200);
+  assert.equal((await post({ ...base, trimester: "III", assessmentType: "NPP" })).status, 400);
 });
 
 test("replaces duplicates with one mini-pauta grade and clears only the matching NPT fallback", async () => {
@@ -151,9 +151,20 @@ test("replaces duplicates with one mini-pauta grade and clears only the matching
   assert.equal(state.logs[1].action, "Removeu nota");
 });
 
-test("clearing a fallback-only NPT works, while NPP does not alter fallback", async () => {
+test("NPP edits and deletes are rejected for both roles without altering grades", async () => {
   const { state, base, post } = setup();
-  assert.equal((await post({ ...base, assessmentType: "NPP", value: 12 })).status, 200);
+  state.grades = [{ ...base, assessmentType: "NPP", value: 12, term: "Trimestral:I" }];
+  for (const role of ["ADMIN", "DIRECCAO"]) {
+    state.school.role = role;
+    for (const value of [15, null]) assert.equal((await post({ ...base, assessmentType: "NPP", value })).status, 400);
+  }
+  assert.equal(state.grades[0].value, 12);
+  assert.equal(state.fallback.npt1, 8);
+  assert.equal(state.logs.length, 0);
+});
+
+test("clearing a fallback-only NPT works", async () => {
+  const { state, base, post } = setup();
   assert.equal(state.fallback.npt1, 8);
   assert.equal((await post({ ...base, trimester: "II", value: null })).status, 200);
   assert.equal(state.fallback.npt1, 8);
