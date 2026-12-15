@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, ReportDeliveryType } from "@prisma/client";
 import { auth } from "@/auth";
 import { isSendableEmailAddress } from "@/lib/email-address";
 import { hasMonthlyReportData } from "@/lib/monthly-report-data";
 import { formatPeriodDate, getWeeklyCoordinationPeriods, type MonthlyPeriod } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
 import { observationPeriodBounds } from "@/lib/report-observations";
+import { getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
+import { getTrimesterMonthlyReportCutoff } from "@/lib/pauta-calculator";
+import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
 declare global {
   var prismaAdminDeliveryStatus: PrismaClient | undefined;
@@ -52,6 +55,9 @@ export async function GET(request: NextRequest) {
   if (!period || period.start > new Date()) {
     return NextResponse.json({ error: "Selecione um período mensal válido." }, { status: 400 });
   }
+  const reportType = new URL(request.url).searchParams.get("reportType") === "TRIMESTER_BULLETIN" ? ReportDeliveryType.TRIMESTER_BULLETIN : ReportDeliveryType.MONTHLY;
+  const bulletinTrimester = reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? getBulletinTrimesterForReportMonth(period.start.getMonth()) : null;
+  if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !bulletinTrimester) return NextResponse.json({ error: "Boletim trimestral indisponível neste mês." }, { status: 400 });
 
   const scheduleYear = period.start.getMonth() >= 8 ? period.start.getFullYear() : period.start.getFullYear() - 1;
   const monthlyWeekTerms = new Set(getWeeklyCoordinationPeriods(scheduleYear)
@@ -60,7 +66,9 @@ export async function GET(request: NextRequest) {
   const periodStartDate = new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`);
   const observationBounds = observationPeriodBounds(period.start, period.end);
   const [periodEndYear, periodEndMonth, periodEndDay] = formatPeriodDate(period.end).split("-").map(Number);
-  const absenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
+  const bulletinBounds = bulletinTrimester ? trimesterCalendarBounds(schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, bulletinTrimester) : null;
+  const absenceStart = bulletinBounds?.start ?? periodStartDate;
+  const absenceEndExclusive = bulletinBounds?.endExclusive ?? new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
   const [turmas, activeStudents, deliveries] = await Promise.all([
     prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.student.findMany({
@@ -70,21 +78,25 @@ export async function GET(request: NextRequest) {
         name: true,
         turmaId: true,
         parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } },
-        grades: { where: { term: { startsWith: "Semanal:" } }, select: { term: true } },
-        absences: { where: { dia: { gte: periodStartDate, lt: absenceEndExclusive } }, select: { id: true } },
+        grades: { where: { OR: [{ term: { startsWith: "Semanal:" } }, { assessmentType: { in: ["AC2", "NPP", "NPT"] } }] }, select: { subject: true, term: true, assessmentType: true, trimester: true, value: true } },
+        absences: { where: { dia: { gte: absenceStart, lt: absenceEndExclusive } }, select: { id: true } },
         weeklyObservations: { where: { weekStart: observationBounds }, select: { behavior: true, teacherObservation: true } },
       },
     }),
     prisma.reportDelivery.findMany({
-      where: { periodStart: period.start, channel: "EMAIL", turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+      where: { periodStart: period.start, channel: "EMAIL", reportType, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true, turmaId: true, studentId: true, recipientName: true, recipientEmail: true, status: true, error: true, attemptedAt: true, student: { select: { name: true, parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } } } }, turma: { select: { name: true } } },
     }),
   ]);
-  const studentsWithMonthlyData = new Set(activeStudents.filter((student) => hasMonthlyReportData({
-    grades: student.grades.filter((grade) => monthlyWeekTerms.has(grade.term)),
-    absences: student.absences,
-    weeklyObservations: student.weeklyObservations,
-  })).map((student) => student.id));
+  const bulletinCutoff = bulletinTrimester ? getTrimesterMonthlyReportCutoff(schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, bulletinTrimester) : "";
+  const studentsWithMonthlyData = new Set(activeStudents.filter((student) => {
+    if (reportType === ReportDeliveryType.MONTHLY) {
+      return hasMonthlyReportData({ grades: student.grades.filter((grade) => monthlyWeekTerms.has(grade.term)), absences: student.absences, weeklyObservations: student.weeklyObservations });
+    }
+    const hasContinuousGrades = student.grades.some((grade) => grade.assessmentType === null && grade.term.startsWith("Semanal:") && grade.term.slice(-10) <= bulletinCutoff);
+    const hasTrimesterGrades = student.grades.some((grade) => grade.assessmentType !== null && grade.trimester === bulletinTrimester);
+    return student.absences.length > 0 || hasContinuousGrades || hasTrimesterGrades;
+  }).map((student) => student.id));
 
   const countsByTurma = new Map<string, { activeStudentIds: Set<string>; sentEmails: Set<string>; deliveredStudentIds: Set<string>; failed: number; bounced: number; delayed: number }>();
   for (const turma of turmas) countsByTurma.set(turma.id, { activeStudentIds: new Set(), sentEmails: new Set(), deliveredStudentIds: new Set(), failed: 0, bounced: 0, delayed: 0 });

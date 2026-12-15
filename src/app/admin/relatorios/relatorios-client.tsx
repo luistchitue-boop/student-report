@@ -13,6 +13,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatPeriodDate, getPeriodLabel, getReportPeriods, isDateInPeriod } from "@/lib/weekly-coordination";
+import { getBulletinTrimesterForReportMonth } from "@/lib/trimester-periods";
 import { DeliveryOverview } from "./delivery-overview";
 
 type Turma = {
@@ -32,6 +33,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const reportPeriods = getReportPeriods(Number(academicYear.slice(0, 4)));
   const currentPeriod = reportPeriods.find((period) => isDateInPeriod(new Date(), period));
   const [selectedPeriod, setSelectedPeriod] = useState(currentPeriod?.key ?? "");
+  const [reportType, setReportType] = useState<"MONTHLY" | "TRIMESTER_BULLETIN">("MONTHLY");
   const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
   const [selectedTurmas, setSelectedTurmas] = useState<string[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -51,10 +53,14 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const [completenessLoading, setCompletenessLoading] = useState(false);
   const [monthlyDeliverySummary, setMonthlyDeliverySummary] = useState<MonthlyDeliverySummary[]>([]);
   const [deliverySummaryPeriodKey, setDeliverySummaryPeriodKey] = useState("");
+  const [deliverySummaryReportType, setDeliverySummaryReportType] = useState<"MONTHLY" | "TRIMESTER_BULLETIN">("MONTHLY");
   const [deliverySummaryLoading, setDeliverySummaryLoading] = useState(false);
   const [deliverySummaryRefresh, setDeliverySummaryRefresh] = useState(0);
   const turmaIdsKey = turmas.map((turma) => turma.id).join("|");
-  const monthlyPeriod = reportPeriods.find((period) => period.key === selectedPeriod)?.type === "MONTHLY";
+  const selectedPeriodInfo = reportPeriods.find((period) => period.key === selectedPeriod);
+  const monthlyPeriod = selectedPeriodInfo?.type === "MONTHLY";
+  const bulletinTrimester = monthlyPeriod ? getBulletinTrimesterForReportMonth(selectedPeriodInfo!.start.getMonth()) : null;
+  const selectedReportIsMonthly = monthlyPeriod && reportType === "MONTHLY";
   const studentsForSelection = turmas.flatMap((turma) => turma.roster.filter((student) => student.active).map((student) => ({ ...student, turmaName: turma.name })));
   const filteredStudents = studentsForSelection.filter((student) => student.name.toLocaleLowerCase().includes(studentSearch.trim().toLocaleLowerCase()));
 
@@ -112,7 +118,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
 
   useEffect(() => {
     const turmaIds = turmaIdsKey ? turmaIdsKey.split("|") : [];
-    if (!selectedPeriod || !turmaIds.length) {
+    if (!selectedPeriod || !turmaIds.length || !selectedReportIsMonthly) {
       return;
     }
     let cancelled = false;
@@ -133,13 +139,13 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       .catch((error: unknown) => { if (!cancelled) setMessage(error instanceof Error ? error.message : "Não foi possível verificar a completude dos dados."); })
       .finally(() => { if (!cancelled) setCompletenessLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedPeriod, turmaIdsKey]);
+  }, [selectedPeriod, turmaIdsKey, selectedReportIsMonthly]);
 
   useEffect(() => {
     if (!canSend || channel !== "EMAIL" || !monthlyPeriod || !selectedPeriod) return;
     let cancelled = false;
     Promise.resolve().then(() => { if (!cancelled) setDeliverySummaryLoading(true); });
-    fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(selectedPeriod)}`)
+    fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(selectedPeriod)}&reportType=${reportType}`)
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Não foi possível consultar os envios do período.");
@@ -149,6 +155,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
         if (!cancelled) {
           setMonthlyDeliverySummary(data.summary ?? []);
           setDeliverySummaryPeriodKey(selectedPeriod);
+          setDeliverySummaryReportType(reportType);
         }
       })
       .catch((error: unknown) => {
@@ -156,7 +163,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       })
       .finally(() => { if (!cancelled) setDeliverySummaryLoading(false); });
     return () => { cancelled = true; };
-  }, [canSend, channel, monthlyPeriod, selectedPeriod, deliverySummaryRefresh]);
+  }, [canSend, channel, monthlyPeriod, reportType, selectedPeriod, deliverySummaryRefresh]);
 
   async function handlePreview() {
     if (!selectedPeriod || !selectedStudentId) return;
@@ -166,7 +173,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
     try {
       const selectedStudentTurma = turmas.find((turma) => turma.roster.some((student) => student.id === selectedStudentId));
       if (!selectedStudentTurma) throw new Error("Não foi possível localizar a turma do aluno.");
-      const response = await fetch("/api/admin/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preview: true, turmaIds: [selectedStudentTurma.id], studentIds: [selectedStudentId], periodKey: selectedPeriod }) });
+      const response = await fetch("/api/admin/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preview: true, turmaIds: [selectedStudentTurma.id], studentIds: [selectedStudentId], periodKey: selectedPeriod, reportType }) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Não foi possível gerar a pré-visualização.");
@@ -186,7 +193,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
     setMessage("");
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     try {
-      const response = await fetch("/api/admin/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preview: true, turmaIds: selectedTurmas, periodKey: selectedPeriod }) });
+      const response = await fetch("/api/admin/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ preview: true, turmaIds: selectedTurmas, periodKey: selectedPeriod, reportType }) });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Não foi possível gerar a pré-visualização.");
@@ -204,7 +211,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
     if (!selectedPeriod || !auditTurmaId) return;
     setAuditStatus("loading");
     try {
-      const response = await fetch(`/api/admin/reports?periodKey=${encodeURIComponent(selectedPeriod)}&turmaId=${encodeURIComponent(auditTurmaId)}&channel=${channel}`);
+      const response = await fetch(`/api/admin/reports?periodKey=${encodeURIComponent(selectedPeriod)}&turmaId=${encodeURIComponent(auditTurmaId)}&channel=${channel}&reportType=${reportType}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível consultar os envios.");
       setFailedDeliveries(data.deliveries ?? []);
@@ -248,14 +255,14 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       const response = await fetch("/api/admin/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ turmaIds, periodKey: selectedPeriod, channel, ...(studentId ? { studentIds: [studentId] } : {}), ...(studentId && channel === "EMAIL" ? { parentIds: selectedParentIds } : {}) }),
+        body: JSON.stringify({ turmaIds, periodKey: selectedPeriod, channel, reportType, ...(studentId ? { studentIds: [studentId] } : {}), ...(studentId && channel === "EMAIL" ? { parentIds: selectedParentIds } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar os relatórios.");
 
       const skippedNames = (data.skippedStudents ?? []).map((student: { studentName: string }) => student.studentName);
       setStatus(data.failed || skippedNames.length ? "error" : "success");
-      const blockedMessage = skippedNames.length ? ` Envio bloqueado sem dados mensais para: ${skippedNames.join(", ")}.` : "";
+      const blockedMessage = skippedNames.length ? ` Envio bloqueado sem dados para: ${skippedNames.join(", ")}.` : "";
       setMessage(`${data.sent ?? 0} de ${data.total ?? 0} envio(s) concluído(s) por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}. Taxa de sucesso: ${data.successRate ?? 0}%.${blockedMessage}`);
       setDeliveryResults(data.results ?? []);
       if (channel === "EMAIL" && monthlyPeriod) setDeliverySummaryRefresh((value) => value + 1);
@@ -266,8 +273,8 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
     }
   }
 
-  const currentCompleteness = completenessPeriodKey === selectedPeriod ? completeness : [];
-  const currentDeliverySummary = deliverySummaryPeriodKey === selectedPeriod ? monthlyDeliverySummary : [];
+  const currentCompleteness = selectedReportIsMonthly && completenessPeriodKey === selectedPeriod ? completeness : [];
+  const currentDeliverySummary = deliverySummaryPeriodKey === selectedPeriod && deliverySummaryReportType === reportType ? monthlyDeliverySummary : [];
   const selectedCompleteness = currentCompleteness.filter((item) => selectedTurmas.includes(item.turmaId));
   const completenessReady = selectedCompleteness.length === selectedTurmas.length && selectedTurmas.length > 0;
   const allSelectedTurmasComplete = completenessReady && selectedCompleteness.every((item) => item.complete);
@@ -314,6 +321,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                 const nextPeriod = value === "__none__" ? "" : value;
                 if (!nextPeriod) {
                   setSelectedPeriod("");
+                  setReportType("MONTHLY");
                   setSelectedTurmas([]);
                   setCompleteness([]);
                   setSelectedStudentId("");
@@ -325,6 +333,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                   return;
                 }
                 setSelectedPeriod(nextPeriod);
+                setReportType("MONTHLY");
                 setSelectedTurmas([]);
                 setCompleteness([]);
                 setSelectedStudentId("");
@@ -349,13 +358,32 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                 </SelectContent>
               </Select>
             </div>
+            {bulletinTrimester && <div className="grid min-w-0 gap-2">
+              <Label htmlFor="admin-report-type">Documento a enviar</Label>
+              <Select value={reportType} onValueChange={(value) => {
+                if (value !== "MONTHLY" && value !== "TRIMESTER_BULLETIN") return;
+                setReportType(value);
+                setSelectedTurmas([]);
+                setCompleteness([]);
+                setDeliveryResults([]);
+                setFailedDeliveries([]);
+                setAuditStatus("idle");
+                resetFeedback();
+              }}>
+                <SelectTrigger id="admin-report-type" className="h-10 w-full data-[size=default]:h-10"><SelectValue /></SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectItem value="MONTHLY">Relatório mensal</SelectItem>
+                  <SelectItem value="TRIMESTER_BULLETIN">Boletim trimestral · {bulletinTrimester}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>}
           </div>
 
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <h2 className="font-semibold">Turmas</h2>
-                <p className="text-sm text-muted-foreground">Selecione uma ou mais turmas para pré-visualizar ou enviar os relatórios.</p>
+                <p className="text-sm text-muted-foreground">{reportType === "TRIMESTER_BULLETIN" ? `O boletim individual do ${bulletinTrimester}º trimestre será enviado aos encarregados de cada aluno.` : "Selecione uma ou mais turmas para pré-visualizar ou enviar os relatórios."}</p>
               </div>
               <Badge variant={selectedTurmas.length ? "secondary" : "outline"}>{selectedTurmas.length} selecionada(s)</Badge>
             </div>
@@ -386,7 +414,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                             <span className="flex flex-wrap items-center justify-between gap-2 font-semibold text-foreground">{turma.name}{monthlyPeriod && channel === "EMAIL" && delivery ? <Badge variant="secondary" className="gap-1"><Check /> {delivery.sentEmailCount} e-mail(s) enviado(s)</Badge> : null}</span>
                             <span className="text-xs font-normal text-muted-foreground">{turma.students} alunos</span>
                           </Label>
-                          {monthlyPeriod && (
+                          {selectedReportIsMonthly && (
                             <div className="grid gap-2">
                               <div className="flex items-center justify-between gap-2 text-xs">
                                 <span className="text-muted-foreground">{completenessLoading && completenessPeriodKey !== selectedPeriod ? "A calcular completude..." : item ? "Completude dos dados" : "A aguardar dados"}</span>
@@ -409,7 +437,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
             )}
           </div>
 
-          {selectedPeriod && selectedTurmas.length > 0 && (
+          {selectedReportIsMonthly && selectedPeriod && selectedTurmas.length > 0 && (
             <Card className="border-border/70 shadow-none">
               <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3">
                 <div className="space-y-1">
@@ -523,7 +551,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
           {canSend && channel === "EMAIL" && selectedStudent && (
             <Card className="border-border/70 shadow-none">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Destinatários do relatório {monthlyPeriod ? "mensal" : "selecionado"}</CardTitle>
+                <CardTitle className="text-base">Destinatários do {reportType === "TRIMESTER_BULLETIN" ? `boletim do ${bulletinTrimester}º trimestre` : monthlyPeriod ? "relatório mensal" : "relatório selecionado"}</CardTitle>
                 <CardDescription>Selecione um ou mais encarregados. O envio será feito apenas para os contactos escolhidos.</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-2 px-4 pb-4">

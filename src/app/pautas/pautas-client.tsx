@@ -36,8 +36,8 @@ function studentDisplayName(name: string) {
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0];
 }
 
-export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEdit: boolean }) {
-  const [turmaId, setTurmaId] = useState(turmas[0]?.id ?? "");
+export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportType, initialTrimester }: { turmas: TurmaOption[]; canEdit: boolean; initialTurmaId: string; initialReportType: "" | "TRIMESTRAL"; initialTrimester: "" | "I" | "II" | "III" }) {
+  const [turmaId, setTurmaId] = useState(initialTurmaId);
   const [data, setData] = useState<PautaData | null>(null);
   const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
   const [curso, setCurso] = useState("");
@@ -45,8 +45,8 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
   const [subjects, setSubjects] = useState<SubjectConfig[]>([]);
   const [weights, setWeights] = useState({ pesoCurricular: "0.5", pesoEstagio: "0.2", pesoPAP: "0.3", limiteFaltasTotal: "", exameRecursoDirecto: false });
   const [fase, setFase] = useState<FaseAvaliacao>("ANTES_EXAMES");
-  const [reportType, setReportType] = useState<"" | "TRIMESTRAL" | "FINAL">("");
-  const [trimester, setTrimester] = useState<"" | "I" | "II" | "III">("");
+  const [reportType, setReportType] = useState<"" | "TRIMESTRAL" | "FINAL">(initialReportType);
+  const [trimester, setTrimester] = useState<"" | "I" | "II" | "III">(initialTrimester);
   const [paperSize, setPaperSize] = useState<"a2" | "a3" | "a4">("a3");
   const [selectedSubject, setSelectedSubject] = useState("");
   const [selectedStudent, setSelectedStudent] = useState("");
@@ -190,6 +190,30 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível exportar a pauta.");
+    } finally { setBusy(false); }
+  }
+
+  async function exportBoletimTrimestral() {
+    if (!turmaId || !data?.matrix || !trimester) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const params = new URLSearchParams({ turmaId, format: "boletim", trimester, paperSize });
+      const response = await fetch(`/api/pautas?${params}`, { cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Não foi possível exportar o boletim trimestral.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = `boletim-trimestral-${trimester.toLowerCase()}-${turma?.name.replace(/[^\p{L}\p{N}-]+/gu, "-") ?? "turma"}.pdf`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível exportar o boletim trimestral.");
     } finally { setBusy(false); }
   }
 
@@ -463,12 +487,12 @@ export function PautasClient({ turmas, canEdit }: { turmas: TurmaOption[]; canEd
 
     {!data?.matrix && turmaId && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{canEdit ? "Configure e guarde a matriz curricular para gerar a pauta desta turma." : "A pauta desta turma ainda não foi configurada pela Administração."}</CardContent></Card>}
     {data?.matrix && <>
-      <Card><CardHeader><CardTitle>Preparar pauta para impressão ou exportação</CardTitle><CardDescription>Escolha uma pauta trimestral ou final, ajuste o formato do papel e exporte em PDF ou Excel. {turma?.educationType === "ENSINO_GERAL" ? "No Ensino Geral, a MAC é a média entre o AC1 acumulado do trimestre e o AC2; o MT é a média entre MAC e NPT." : "No Ensino Técnico, a MAC corresponde ao AC1 acumulado mais recente do relatório mensal: Novembro no I trimestre, Março no II e Junho no III."}</CardDescription></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <Card><CardHeader><CardTitle>Preparar pauta para impressão ou exportação</CardTitle><CardDescription>Escolha uma pauta trimestral ou final, ajuste o formato do papel e exporte em PDF ou Excel. {turma?.educationType === "ENSINO_GERAL" ? "No Ensino Geral, a MAC é a média entre o AC1 acumulado do trimestre e o AC2; o MT é a média entre MAC e NPT." : "No Ensino Técnico, a MAC corresponde ao AC1 acumulado mais recente do relatório mensal: Novembro no I trimestre, Março no II e Junho no III."} O Boletim Trimestral inclui ainda o resumo mensal e o detalhe das faltas dos três meses.</CardDescription></CardHeader><CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="grid gap-2"><Label>Tipo de pauta</Label><Select value={reportType} onValueChange={(value) => { setReportType(value as "" | "TRIMESTRAL" | "FINAL"); if (value === "TRIMESTRAL") setTrimester(""); }}><SelectTrigger><SelectValue placeholder="Selecione o tipo de pauta" /></SelectTrigger><SelectContent><SelectItem value="TRIMESTRAL">Pauta trimestral</SelectItem><SelectItem value="FINAL">Pauta final</SelectItem></SelectContent></Select></div>
         {reportType === "TRIMESTRAL" && <div className="grid gap-2"><Label>Trimestre</Label><Select value={trimester} onValueChange={(value) => setTrimester(value as "I" | "II" | "III")}><SelectTrigger><SelectValue placeholder="Selecione o trimestre" /></SelectTrigger><SelectContent>{["I", "II", "III"].map((value) => <SelectItem key={value} value={value}>{value} trimestre</SelectItem>)}</SelectContent></Select></div>}
         {reportType === "FINAL" && data.matrix.classe === 12 && <div className="grid gap-2"><Label>Fase de avaliação</Label><Select value={fase} onValueChange={(value) => setFase(value as FaseAvaliacao)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ANTES_EXAMES">Antes dos exames</SelectItem><SelectItem value="APOS_EXAMES_ORDINARIOS">Após exames ordinários</SelectItem><SelectItem value="APOS_EXAMES_RECURSO">Após exames de recurso</SelectItem></SelectContent></Select></div>}
         <div className="grid gap-2"><Label>Tamanho do papel</Label><Select value={paperSize} onValueChange={(value) => setPaperSize(value as "a2" | "a3" | "a4")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a4">A4 · 297 × 210 mm</SelectItem><SelectItem value="a3">A3 · 420 × 297 mm</SelectItem><SelectItem value="a2">A2 · 594 × 420 mm</SelectItem></SelectContent></Select></div>
-        <div className="flex flex-wrap items-end gap-2"><Button variant="outline" onClick={() => void exportPauta("pdf")} disabled={busy || !reportType || reportType === "TRIMESTRAL" && !trimester}><FileText /> {busy ? "A gerar…" : `Exportar PDF ${paperSize.toUpperCase()}`}</Button><Button onClick={() => void exportPauta("xlsx")} disabled={busy || !reportType || reportType === "TRIMESTRAL" && !trimester}><FileSpreadsheet /> Exportar XLSX</Button></div>
+        <div className="flex flex-wrap items-end gap-2"><Button variant="outline" onClick={() => void exportPauta("pdf")} disabled={busy || !reportType || reportType === "TRIMESTRAL" && !trimester}><FileText /> {busy ? "A gerar…" : `Exportar PDF ${paperSize.toUpperCase()}`}</Button><Button onClick={() => void exportPauta("xlsx")} disabled={busy || !reportType || reportType === "TRIMESTRAL" && !trimester}><FileSpreadsheet /> Exportar XLSX</Button>{reportType === "TRIMESTRAL" && data.matrix.classe !== 13 && <Button variant="secondary" onClick={() => void exportBoletimTrimestral()} disabled={busy || !trimester}><FileText /> Boletim trimestral PDF</Button>}</div>
       </CardContent></Card>
 
     </>}

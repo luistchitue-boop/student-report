@@ -7,6 +7,7 @@ import { avaliarTransicao, calcularCFC, calcularMAC, calcularMACComAC2, calcular
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaReportType } from "@/lib/pauta-export";
+import { generateTrimesterBulletinPdf, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -140,12 +141,51 @@ export async function GET(request: NextRequest) {
   const reportTypeParam = request.nextUrl.searchParams.get("reportType") ?? "FINAL";
   const reportType: PautaReportType = reportTypeParam === "TRIMESTRAL" ? "TRIMESTRAL" : "FINAL";
   const trimesterParam = request.nextUrl.searchParams.get("trimester") ?? "I";
+  if (format === "boletim" && !["I", "II", "III"].includes(trimesterParam)) return NextResponse.json({ error: "Selecione um trimestre válido para o boletim." }, { status: 400 });
   const trimester: "I" | "II" | "III" = ["I", "II", "III"].includes(trimesterParam) ? trimesterParam as "I" | "II" | "III" : "I";
   const paperSizeParam = (request.nextUrl.searchParams.get("paperSize") ?? "a3").toLowerCase();
   const paperSize: PautaPaperSize = ["a2", "a3", "a4"].includes(paperSizeParam) ? paperSizeParam as PautaPaperSize : "a3";
   if (!turmaId) return NextResponse.json({ error: "Selecione uma turma." }, { status: 400 });
   const turma = await findTurma(turmaId, access.userId, access.school.schoolId, access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR, access.school.role);
   if (!turma) return NextResponse.json({ error: "Turma não encontrada ou sem permissão." }, { status: 404 });
+  if (format === "boletim") {
+    if (!turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe)) return NextResponse.json({ error: "Configure a matriz curricular de uma classe trimestral antes de exportar o boletim." }, { status: 409 });
+    const academicYear = access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+    const bounds = trimesterCalendarBounds(academicYear, trimester);
+    const studentIds = turma.students.map((student) => student.id);
+    const absences = studentIds.length ? await prisma.absence.findMany({
+      where: { studentId: { in: studentIds }, dia: { gte: bounds.start, lt: bounds.endExclusive } },
+      select: { studentId: true, subject: true, dia: true, tempo: true, faultType: true, justified: true },
+      orderBy: [{ dia: "asc" }, { tempo: "asc" }],
+    }) : [];
+    const absencesByStudent = new Map<string, typeof absences>();
+    for (const absence of absences) absencesByStudent.set(absence.studentId, [...(absencesByStudent.get(absence.studentId) ?? []), absence]);
+    const pauta = computePauta(turma, "ANTES_EXAMES", trimester, academicYear);
+    if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar o boletim." }, { status: 409 });
+    const bytes = generateTrimesterBulletinPdf({
+      schoolName: access.school.school.name,
+      schoolAddress: access.school.school.address,
+      academicYear,
+      turmaName: turma.name,
+      curso: pauta.matrix.curso,
+      classe: pauta.matrix.classe,
+      educationType: turma.educationType,
+      gradeScale: turma.gradeScale,
+      trimester,
+      start: bounds.start,
+      end: new Date(bounds.endExclusive.getTime() - 1),
+      paperSize,
+      disciplinas: pauta.matrix.disciplinas.map(({ disciplina, componente }) => ({ disciplina, componente })),
+      students: pauta.students.map((student) => ({
+        name: student.name,
+        active: student.active,
+        grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac1: subject.ac1, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"] })),
+        absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
+      })),
+    });
+    const filename = `boletim-trimestral-${trimester.toLowerCase()}-${turma.name.toLocaleLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-")}.pdf`;
+    return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+  }
   const pauta = computePauta(turma, fase, trimester, access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR);
   if (format === "pdf" || format === "xlsx") {
     if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar a pauta." }, { status: 409 });

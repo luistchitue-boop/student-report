@@ -21,30 +21,44 @@ function loadTypeScript(filename, mocks = {}) {
 }
 
 const realHelpers = Object.fromEntries([
-  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address",
+  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address", "pauta-calculator", "trimester-periods",
 ].map((name) => [`@/lib/${name}`, loadTypeScript(path.join(root, `src/lib/${name}.ts`))]));
 
 function observation(date, behavior, teacherObservation = "") {
   return { weekStart: new Date(date), weekEnd: new Date(date), behavior, teacherObservation };
 }
 
-function setup(observations) {
+function setup(observations, includeSibling = false) {
   const state = { queries: [], emails: [], deliveries: [], documents: [] };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
-    grades: [], absences: [],
+    grades: [
+      { subject: "Matemática", value: 12, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") },
+      { subject: "Matemática", value: 14, term: "Trimestral:I", assessmentType: "NPP", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+      { subject: "Matemática", value: 16, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+    ], absences: [{ subject: "Matemática", dia: new Date("2025-09-09T00:00:00Z"), tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false }],
   };
-  const turma = { id: "turma", name: "10 A", gradeScale: 20, coordinator: { name: "Professor" }, teacherAssignments: [] };
+  const sibling = {
+    id: "sibling", name: "Bruno Silva", active: true, avatarUrl: null,
+    parents: [{ id: "sibling-parent", name: "José Silva", email: "jose@escola.ao", phone: null }],
+    grades: [{ subject: "Matemática", value: 18, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") }],
+    absences: [],
+  };
+  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professor" }, teacherAssignments: [] };
   const prisma = {
     turma: { findMany: async (query) => {
       state.queries.push(query);
       if (query.select) return [{ id: turma.id }];
       // Simulate the nested Prisma date filter, rather than returning pre-filtered fixtures.
-      const { gte, lt } = query.include.students.include.weeklyObservations.where.weekStart;
-      const weeklyObservations = observations.filter(({ weekStart }) => weekStart >= gte && weekStart < lt)
-        .sort((a, b) => a.weekStart - b.weekStart);
-      return [{ ...turma, students: [{ ...student, weeklyObservations }] }];
+      const observationRange = query.include.students.include.weeklyObservations.where.weekStart;
+      const absenceRange = query.include.students.include.absences.where.dia;
+      const students = [student, ...(includeSibling ? [sibling] : [])].map((current) => ({
+        ...current,
+        weeklyObservations: observations.filter(({ weekStart }) => weekStart >= observationRange.gte && weekStart < observationRange.lt).sort((a, b) => a.weekStart - b.weekStart),
+        absences: current.absences.filter((absence) => absence.dia >= absenceRange.gte && absence.dia < absenceRange.lt),
+      }));
+      return [{ ...turma, students }];
     } },
     school: { findUnique: async () => ({ isActive: true, reportsEnabled: true }) },
     reportDelivery: { upsert: async (args) => { state.deliveries.push(args); } },
@@ -78,7 +92,7 @@ function setup(observations) {
     ...realHelpers,
     "next/server": { NextResponse: Object.assign(class extends Response {}, { json: (body, init) => Response.json(body, init) }) },
     "node:fs/promises": { readFile: async () => { throw new Error("No image assets in test"); } },
-    "@prisma/client": { PrismaClient: class { constructor() { return prisma; } } },
+    "@prisma/client": { PrismaClient: class { constructor() { return prisma; } }, ReportDeliveryType: { MONTHLY: "MONTHLY", TRIMESTER_BULLETIN: "TRIMESTER_BULLETIN" } },
     "resend": { Resend: class { constructor() { this.emails = { send: async (email) => { state.emails.push(email); return { data: { id: "sent-id" }, error: null }; } }; } } },
     "sharp": () => { throw new Error("Unexpected image processing"); },
     "twilio": () => { throw new Error("Unexpected WhatsApp send"); },
@@ -100,6 +114,11 @@ function setup(observations) {
     "@/lib/academic-year-closures": { isAcademicYearClosed: async () => false, ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado" },
     "@/lib/proofread-observation": { proofreadCoordinatorObservation: async (text) => text },
     "@/lib/school-report-email": { makeSchoolWebsiteQrTarget: () => null },
+    "@/lib/trimester-bulletin": loadTypeScript(path.join(root, "src/lib/trimester-bulletin.ts"), {
+      "@/lib/pauta-calculator": realHelpers["@/lib/pauta-calculator"],
+      "@/lib/trimester-periods": realHelpers["@/lib/trimester-periods"],
+      "jspdf": { jsPDF: FakePdf },
+    }),
   };
   // Isolate the route's cached Prisma client without altering any existing global.
   const originalPrisma = globalThis.prismaAdminReports;
@@ -186,3 +205,57 @@ for (const preview of [true, false]) {
     });
   }
 }
+
+test("December trimester bulletin is emailed as a private per-student PDF and tracked separately", async () => {
+  const { state, post } = setup([], true);
+  const previousKey = process.env.RESEND_API_KEY;
+  const previousFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sent, 2);
+    assert.equal(state.emails.length, 2);
+    assert.equal(state.deliveries.length, 2);
+    assert.ok(state.deliveries.every(({ create }) => create.reportType === "TRIMESTER_BULLETIN"));
+    const ana = state.emails.find((email) => email.to === "maria@escola.ao");
+    const bruno = state.emails.find((email) => email.to === "jose@escola.ao");
+    assert.match(ana.subject, /Boletim do Iº trimestre/);
+    assert.match(ana.html, /BOLETIM DO Iº TRIMESTRE/);
+    const anaText = JSON.parse(ana.attachments[0].content.toString()).join(" ");
+    const brunoText = JSON.parse(bruno.attachments[0].content.toString()).join(" ");
+    assert.ok(anaText.includes("BOLETIM TRIMESTRAL"));
+    assert.ok(anaText.includes("Ana Silva"));
+    assert.ok(!anaText.includes("Bruno Silva"), "parent PDF must not expose another student's record");
+    assert.ok(brunoText.includes("Bruno Silva"));
+    assert.ok(!brunoText.includes("Ana Silva"), "each parent receives only their own student's bulletin");
+    assert.ok(anaText.includes("NPP") && anaText.includes("NPT") && anaText.includes("MT"));
+    assert.ok(anaText.includes("1.ª Chamada"));
+    const query = state.queries.find((entry) => entry.include);
+    assert.deepEqual(query.include.students.include.absences.where.dia, {
+      gte: new Date("2025-09-01T00:00:00.000Z"), lt: new Date("2025-12-01T00:00:00.000Z"),
+    });
+  } finally {
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = previousKey;
+    if (previousFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = previousFrom;
+  }
+});
+
+test("trimester bulletin cannot be sent in a month outside its release schedule", async () => {
+  const { post } = setup([]);
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-11-01|2025-11-30", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Dezembro, Abril e Agosto/);
+  } finally { console.error = originalError; }
+});

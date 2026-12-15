@@ -93,6 +93,7 @@ export default async function TurmaDetailPage({
                 <Button variant="outline" render={<Link href={`/turmas/${turma.id}/mini_pauta`} />}><BookOpenCheck /> Mini pauta</Button>
               </>
             )}
+            {(role === "ADMIN" || role === "DIRECCAO") && <Button variant="outline" render={<Link href={`/pautas?turmaId=${encodeURIComponent(turma.id)}&reportType=TRIMESTRAL`} />}><BookOpenCheck /> Boletim trimestral</Button>}
             <TurmaDisciplinasClient turmaId={turma.id} initialSubjects={turma.subjects} isAdmin={role === "ADMIN"} />
             {role === "ADMIN" && <StudentImportClient turmaId={turma.id} />}
             <Button className="ml-auto" render={<Link href={`/turmas/${turma.id}/novo_aluno`} />}><UserPlus /> Novo aluno</Button>

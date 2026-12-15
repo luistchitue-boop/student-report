@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, ReportDeliveryType } from "@prisma/client";
 import { Resend } from "resend";
 import sharp from "sharp";
 import twilio from "twilio";
@@ -19,6 +19,7 @@ import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academ
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 import { monthlyGradeColor } from "@/lib/monthly-grade-color";
 import { latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
+import { calculateStudentBulletinGrades, generateTrimesterBulletinPdf, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 
 declare global {
   var prismaAdminReports: PrismaClient | undefined;
@@ -65,7 +66,7 @@ function buildReportEmailHtml({ logoUrl, reportUrl, studentName, firstName }: { 
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório escolar</title></head><body style="margin:0;padding:0;background:#fff9df;font-family:Arial,Helvetica,sans-serif;color:#173044"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#fff9df;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#ffffff"><tr><td style="background:#d9edf3;padding:24px 32px;border-bottom:4px solid #f3c0bd"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td valign="middle"><img src="${escapeHtml(logoUrl)}" width="56" height="56" alt="Logótipo da Nova Escola Politécnica do Huambo" style="display:block;width:56px;height:56px;object-fit:contain"></td><td valign="middle" style="padding-left:14px"><div style="font-size:18px;font-weight:bold;color:#173044;letter-spacing:.2px">Nova Escola Politécnica do Huambo</div><div style="font-size:10px;letter-spacing:2px;color:#176b8b;margin-top:4px">Garantindo um ensino de qualidade no Huambo</div></td></tr></table></td></tr><tr><td style="padding:38px 40px 34px"><div style="font-size:11px;letter-spacing:2px;color:#176b8b;font-weight:bold">RELATÓRIO ESCOLAR</div><h1 style="font-size:26px;line-height:1.25;color:#173044;margin:12px 0 18px">O seu relatório está pronto para leitura</h1><p style="font-size:15px;line-height:1.7;color:#405564;margin:0 0 18px">Estimado(a) ${safeFirstName},</p><p style="font-size:15px;line-height:1.7;color:#405564;margin:0 0 24px">Temos o prazer de partilhar o relatório escolar de <strong>${safeStudentName}</strong>. A nossa equipa preparou este documento com todo o cuidado para lhe dar uma visão clara da aprendizagem e do progresso do seu educando.</p>${linkSection}<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#fff1c2;border-left:4px solid #f3c0bd;margin:0 0 28px"><tr style="padding:20px 24px"><td style="padding:20px 24px;font-size:12px;line-height:1.5;color:#173044"><div style="margin:0 0 8px"><strong>Informações úteis</strong></div><p style="margin:0">A equipa escolar fica à sua disposição para qualquer dúvida sobre o desempenho do seu educando.</p></td></tr></table><p style="font-size:11px;line-height:1.5;color:#607583;margin:0">Com os melhores cumprimentos,<br>Nova Escola Politécnica do Huambo</p></td></tr><tr><td style="padding:24px 32px;background:#f0f0f0;font-size:10px;line-height:1.4;color:#666;text-align:center"><p style="margin:0">Mensagem automática. Por favor, não responda a este email.</p></td></tr></table></td></tr></table></body></html>`;
 }
 
-function getReportEmailOverride(options: { logoUrl: string; schoolName: string; reportUrl: string; studentName: string; firstName: string; periodLabel: string; emailTemplate?: string | null }): Record<string, string> {
+function getReportEmailOverride(options: { logoUrl: string; schoolName: string; reportUrl: string; studentName: string; firstName: string; periodLabel: string; documentTitle: string; emailTemplate?: string | null }): Record<string, string> {
   if (options.emailTemplate?.trim()) {
     const text = renderSchoolEmailTemplate(options.emailTemplate, {
       recipientName: options.firstName,
@@ -76,7 +77,11 @@ function getReportEmailOverride(options: { logoUrl: string; schoolName: string; 
     return { text, html: schoolEmailTemplateHtml(text, options.schoolName, options.logoUrl) };
   }
   const safeSchoolName = escapeHtml(options.schoolName);
+  const safeDocumentTitle = escapeHtml(options.documentTitle);
   const html = buildReportEmailHtml(options)
+    .replace(/RELATÓRIO ESCOLAR/g, safeDocumentTitle.toLocaleUpperCase("pt-AO"))
+    .replace("O seu relatório está pronto para leitura", `O seu ${safeDocumentTitle} está pronto para leitura`)
+    .replaceAll("relatório escolar de", `${safeDocumentTitle} de`)
     .replace(/Logótipo da Nova Escola Politécnica do Huambo/g, `Logótipo de ${safeSchoolName}`)
     .replace(/Nova Escola Politécnica do Huambo/g, safeSchoolName)
     .replace("Garantindo um ensino de qualidade no Huambo", "Acompanhamento do percurso escolar");
@@ -164,12 +169,13 @@ export async function GET(request: NextRequest) {
   const periodKey = searchParams.get("periodKey") ?? "";
   const turmaId = searchParams.get("turmaId") ?? "";
   const channel = searchParams.get("channel") === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
+  const reportType = searchParams.get("reportType") === "TRIMESTER_BULLETIN" ? ReportDeliveryType.TRIMESTER_BULLETIN : ReportDeliveryType.MONTHLY;
   const schoolYearStart = Number((schoolContext.academicYear ?? "2026/2027").slice(0, 4));
   const period = [...getWeeklyCoordinationPeriods(schoolYearStart), ...getMonthlyCoordinationPeriods(schoolYearStart)].find((item) => item.key === periodKey);
   if (!period || !turmaId) return NextResponse.json({ error: "Período e turma são obrigatórios." }, { status: 400 });
 
   const deliveries = await prisma.reportDelivery.findMany({
-    where: { turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, periodStart: period.start, channel, status: "FAILED" },
+    where: { turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, periodStart: period.start, channel, reportType, status: "FAILED" },
     orderBy: [{ student: { name: "asc" } }, { recipientEmail: "asc" }],
     select: { id: true, student: { select: { name: true } }, recipientName: true, recipientEmail: true, error: true, attemptedAt: true },
   });
@@ -684,6 +690,7 @@ export async function POST(request: Request) {
         studentId: true,
         periodStart: true,
         periodEnd: true,
+        reportType: true,
         recipientEmail: true,
         status: true,
         channel: true,
@@ -698,6 +705,7 @@ export async function POST(request: Request) {
     }
 
     const channel = retryDelivery ? "EMAIL" : body.channel === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
+    const reportType = retryDelivery?.reportType ?? (body.reportType === "TRIMESTER_BULLETIN" ? ReportDeliveryType.TRIMESTER_BULLETIN : ReportDeliveryType.MONTHLY);
     const rawTurmaIds = Array.isArray(body.turmaIds) ? body.turmaIds : [];
     const turmaIds = retryDelivery ? [retryDelivery.turmaId] : rawTurmaIds.filter((value: unknown): value is string => typeof value === "string" && Boolean(value));
     const rawStudentIds = Array.isArray(body.studentIds) ? body.studentIds : [];
@@ -737,6 +745,11 @@ export async function POST(request: Request) {
 
     if (!period) {
       return NextResponse.json({ error: "Selecione um período válido." }, { status: 400 });
+    }
+
+    const bulletinTrimester = period.type === "MONTHLY" ? getBulletinTrimesterForReportMonth(period.start.getMonth()) : null;
+    if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !bulletinTrimester) {
+      return NextResponse.json({ error: "O boletim trimestral só está disponível nos meses de Dezembro, Abril e Agosto." }, { status: 400 });
     }
 
     if (period.start > new Date()) {
@@ -789,8 +802,11 @@ export async function POST(request: Request) {
     const currentPeriodStart = formatPeriodDate(period.start);
     const currentPeriodEnd = formatPeriodDate(period.end);
     const [periodEndYear, periodEndMonth, periodEndDay] = currentPeriodEnd.split("-").map(Number);
-    const absenceStartDate = new Date(`${currentPeriodStart}T00:00:00.000Z`);
-    const absenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
+    const monthlyAbsenceStart = new Date(`${currentPeriodStart}T00:00:00.000Z`);
+    const monthlyAbsenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
+    const bulletinBounds = bulletinTrimester ? trimesterCalendarBounds(schoolContext.academicYear ?? "2026/2027", bulletinTrimester) : null;
+    const absenceStartDate = bulletinBounds?.start ?? monthlyAbsenceStart;
+    const absenceEndExclusive = bulletinBounds?.endExclusive ?? monthlyAbsenceEndExclusive;
     const previousPeriodStart = previousPeriod ? formatPeriodDate(previousPeriod.start) : null;
     const previousPeriodEnd = previousPeriod ? formatPeriodDate(previousPeriod.end) : null;
     const periodIndexInYear = weeklyPeriods.findIndex((item) => item.key === period.key);
@@ -802,6 +818,7 @@ export async function POST(request: Request) {
     const turmas = await prisma.turma.findMany({
       where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       include: {
+        matrizCurricular: { select: { curso: true, classe: true, disciplinas: { select: { disciplina: true, componente: true, temExameFinal: true } } } },
         coordinator: { select: { name: true } },
         teacherAssignments: {
           where: { isMain: true, teacher: { user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } } },
@@ -813,12 +830,15 @@ export async function POST(request: Request) {
           include: {
             parents: { select: { id: true, name: true, email: true, phone: true } },
             weeklyObservations: { where: { weekStart: observationBounds }, orderBy: { weekStart: "asc" }, select: { weekStart: true, weekEnd: true, behavior: true, teacherObservation: true } },
-            grades: { where: { term: { startsWith: "Semanal:" } } },
+            grades: { where: { OR: [{ term: { startsWith: "Semanal:" } }, { assessmentType: { in: ["AC2", "NPP", "NPT"] } }] }, select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } },
             absences: { where: { dia: { gte: absenceStartDate, lt: absenceEndExclusive } } },
           },
         },
       },
     });
+    if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && turmas.some((turma) => !turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
+      return NextResponse.json({ error: "Configure a matriz curricular trimestral de todas as turmas seleccionadas antes de emitir o boletim." }, { status: 409 });
+    }
 
     if (individualEmailSend) {
       const selectedStudent = turmas.flatMap((turma) => turma.students).find((student) => student.id === studentIds[0]);
@@ -842,9 +862,9 @@ export async function POST(request: Request) {
     const previewPdfs: Buffer[] = [];
     const skippedStudents: Array<{ studentId: string; studentName: string; reason: string }> = [];
     const saveDelivery = (data: { turmaId: string; studentId: string; recipientName?: string; recipientEmail: string; reportUrl?: string; providerEmailId?: string; status: "SENT" | "FAILED"; error?: string }) => prisma.reportDelivery.upsert({
-      where: { studentId_periodStart_recipientEmail_channel: { studentId: data.studentId, periodStart: period.start, recipientEmail: data.recipientEmail, channel } },
+      where: { studentId_periodStart_recipientEmail_channel_reportType: { studentId: data.studentId, periodStart: period.start, recipientEmail: data.recipientEmail, channel, reportType } },
       update: { turmaId: data.turmaId, periodEnd: period.end, recipientName: data.recipientName, reportUrl: data.reportUrl, providerEmailId: data.providerEmailId, status: data.status, error: data.error, attemptedAt: new Date() },
-      create: { ...data, channel, periodStart: period.start, periodEnd: period.end },
+      create: { ...data, channel, reportType, periodStart: period.start, periodEnd: period.end },
     });
 
     for (const turma of turmas) {
@@ -874,14 +894,42 @@ export async function POST(request: Request) {
         const currentAbsences = student.absences;
         const reportTeacherName = turma.teacherAssignments[0]?.teacher.name ?? turma.coordinator?.name ?? "";
         const reportTeacherPhone = turma.teacherAssignments[0]?.teacher.phone ?? null;
-        if (!preview && period.type === "MONTHLY" && !hasMonthlyReportData({ grades: currentPeriodGrades, absences: currentAbsences, weeklyObservations: student.weeklyObservations })) {
+        const teacherObservation = await proofreadCoordinatorObservation(student.weeklyObservations[0]?.teacherObservation);
+        const behavior = latestRecordedBehavior(student.weeklyObservations);
+        if (!preview && reportType === ReportDeliveryType.MONTHLY && period.type === "MONTHLY" && !hasMonthlyReportData({ grades: currentPeriodGrades, absences: currentAbsences, weeklyObservations: student.weeklyObservations })) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem dados registados para este mês." });
           continue;
         }
-        const teacherObservation = await proofreadCoordinatorObservation(student.weeklyObservations[0]?.teacherObservation);
-        const behavior = latestRecordedBehavior(student.weeklyObservations);
-        if (preview) {
-          const pdf = await generateStudentReportPdf({
+        const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
+          ? calculateStudentBulletinGrades({ grades: student.grades, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas.map(({ disciplina, componente, temExameFinal }) => ({ disciplina, componente, temExameFinal })) })
+          : null;
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac !== null || grade.npt !== null || grade.mt !== null || grade.npp != null || grade.ac2 != null) && currentAbsences.length === 0) {
+          skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações nem faltas registadas no trimestre." });
+          continue;
+        }
+        const generatePdf = async () => {
+          if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && bulletinBounds && bulletinGrades) {
+            const matrix = turma.matrizCurricular;
+            if (!matrix) throw new Error("Configure a matriz curricular antes de emitir o boletim.");
+            const disciplinas = matrix.disciplinas.map((discipline) => ({ disciplina: discipline.disciplina, componente: discipline.componente, temExameFinal: discipline.temExameFinal }));
+            return Buffer.from(generateTrimesterBulletinPdf({
+              schoolName: schoolContext.school.name,
+              schoolAddress: schoolContext.school.address,
+              academicYear: schoolContext.academicYear ?? "2026/2027",
+              turmaName: turma.name,
+              curso: matrix.curso,
+              classe: matrix.classe,
+              educationType: turma.educationType,
+              gradeScale: turma.gradeScale,
+              trimester: bulletinTrimester,
+              start: bulletinBounds.start,
+              end: new Date(bulletinBounds.endExclusive.getTime() - 1),
+              paperSize: "a4",
+              disciplinas,
+              students: [{ name: student.name, active: student.active, grades: bulletinGrades, absences: currentAbsences.map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })) }],
+            }));
+          }
+          return generateStudentReportPdf({
             school: schoolContext.school,
             studentName: student.name,
             turmaName: turma.name,
@@ -895,15 +943,18 @@ export async function POST(request: Request) {
             avatarUrl: student.avatarUrl,
             behavior,
             teacherObservation,
-            grades: currentGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-            weeklyGrades: weeklyGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-            globalGrades: globalGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
+            grades: currentGrades.map((grade) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
+            weeklyGrades: weeklyGrades.map((grade) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
+            globalGrades: globalGrades.map((grade) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
             weeklyPeriodLabels,
             weeklyPeriodTerms,
-            previousGrades: previousGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-            absences: currentAbsences.map((absence: { subject: string; dia: Date; tempo: string; faultType: string; justified: boolean }) => ({ subject: absence.subject, dia: absence.dia, tempo: absence.tempo, faultType: absence.faultType, justified: absence.justified })),
+            previousGrades: previousGrades.map((grade) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
+            absences: currentAbsences.map((absence) => ({ subject: absence.subject, dia: absence.dia, tempo: absence.tempo, faultType: absence.faultType, justified: absence.justified })),
             weeklyObservations: student.weeklyObservations.map((observation) => ({ weekStart: observation.weekStart, weekEnd: observation.weekEnd, behavior: observation.behavior, teacherObservation: observation.teacherObservation })),
           });
+        };
+        if (preview) {
+          const pdf = await generatePdf();
           previewPdfs.push(pdf);
           continue;
         }
@@ -935,39 +986,7 @@ export async function POST(request: Request) {
 
         if (!approvedParents.size) continue;
 
-        const pdf = await generateStudentReportPdf({
-          school: schoolContext.school,
-          studentName: student.name,
-          turmaName: turma.name,
-          gradeScale: turma.gradeScale,
-          teacherName: reportTeacherName,
-          teacherPhone: reportTeacherPhone,
-          periodType: period.type,
-          periodStart: period.start,
-          periodEnd: period.end,
-          hasPreviousPeriod: Boolean(previousPeriod),
-          avatarUrl: student.avatarUrl,
-          behavior,
-          teacherObservation,
-          grades: currentGrades.map((grade: { subject: string; value: number | string; term: string }) => ({
-            subject: grade.subject,
-            value: Number(grade.value),
-            term: grade.term,
-          })),
-          weeklyGrades: weeklyGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-          globalGrades: globalGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-          weeklyPeriodLabels,
-          weeklyPeriodTerms,
-          previousGrades: previousGrades.map((grade: { subject: string; value: number | string; term: string }) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term })),
-          absences: currentAbsences.map((absence: { subject: string; dia: Date; tempo: string; faultType: string; justified: boolean }) => ({
-            subject: absence.subject,
-            dia: absence.dia,
-            tempo: absence.tempo,
-            faultType: absence.faultType,
-            justified: absence.justified,
-          })),
-          weeklyObservations: student.weeklyObservations.map((observation) => ({ weekStart: observation.weekStart, weekEnd: observation.weekEnd, behavior: observation.behavior, teacherObservation: observation.teacherObservation })),
-        });
+        const pdf = await generatePdf();
 
         // For WhatsApp, upload to blob storage. For email, store PDF buffer for direct attachment.
         let reportUrl = "";
@@ -1024,7 +1043,10 @@ export async function POST(request: Request) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
     const logoUrl = schoolContext.school.logoUrl
       ?? (schoolContext.schoolId === "legacy-neph-school" ? `${appUrl.replace(/\/$/, "")}/school-logo.png` : "");
-    const periodLabel = `${formatPeriodDate(period.start)} a ${formatPeriodDate(period.end)}`;
+    const periodLabel = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && bulletinBounds
+      ? `${bulletinTrimester}º trimestre · ${formatPeriodDate(bulletinBounds.start)} a ${formatPeriodDate(new Date(bulletinBounds.endExclusive.getTime() - 1))}`
+      : `${formatPeriodDate(period.start)} a ${formatPeriodDate(period.end)}`;
+    const reportTitle = reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? `Boletim do ${bulletinTrimester}º trimestre` : "relatório escolar";
     let sent = 0;
     const results: Array<{ email: string; studentName: string; success: boolean; error?: string }> = [];
 
@@ -1041,7 +1063,7 @@ export async function POST(request: Request) {
           await twilio(TWILIO_ACCOUNT_SID!, TWILIO_AUTH_TOKEN!).messages.create({
             from: TWILIO_WHATSAPP_FROM!.startsWith("whatsapp:") ? TWILIO_WHATSAPP_FROM! : `whatsapp:${TWILIO_WHATSAPP_FROM}`,
             to: `whatsapp:${recipient.phone}`,
-            body: `Saudações, Sr.(a) ${recipient.firstName}.\n\nO relatório escolar de ${recipient.studentName}, referente ao período ${periodLabel}, está disponível neste link:\n${recipient.reportUrl}\n\nCom os melhores cumprimentos,\n${schoolContext.school.name}`,
+            body: `Saudações, Sr.(a) ${recipient.firstName}.\n\nO ${reportTitle} de ${recipient.studentName}, referente ao período ${periodLabel}, está disponível neste link:\n${recipient.reportUrl}\n\nCom os melhores cumprimentos,\n${schoolContext.school.name}`,
           });
           sent += 1;
           await saveDelivery({ turmaId: recipient.turmaId, studentId: recipient.studentId, recipientName: recipient.recipientName, recipientEmail: recipient.email, reportUrl: recipient.reportUrl, status: "SENT" });
@@ -1058,11 +1080,11 @@ export async function POST(request: Request) {
       const result = await resend!.emails.send({
         from: RESEND_FROM_EMAIL!,
         to: recipient.email,
-        subject: `O seu relatório escolar está pronto | ${recipient.studentName}`,
-        text: `Estimado(a) ${recipient.firstName},\n\nO relatório escolar de ${recipient.studentName}, referente ao período ${periodLabel}, está disponível em anexo.\n\nCom os melhores cumprimentos,\n${schoolContext.school.name}`,
+        subject: `O seu ${reportTitle} está pronto | ${recipient.studentName}`,
+        text: `Estimado(a) ${recipient.firstName},\n\nO ${reportTitle} de ${recipient.studentName}, referente ao período ${periodLabel}, está disponível em anexo.\n\nCom os melhores cumprimentos,\n${schoolContext.school.name}`,
         html: `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório escolar</title></head><body style="margin:0;padding:0;background:#fff9df;font-family:Arial,Helvetica,sans-serif;color:#173044"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#fff9df;padding:32px 12px"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background:#ffffff"><tr><td style="background:#d9edf3;padding:24px 32px;border-bottom:4px solid #f3c0bd"><table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td valign="middle"><img src="${logoUrl}" width="56" height="56" alt="Logótipo da Nova Escola Politécnica do Huambo" style="display:block;width:56px;height:56px;object-fit:contain"></td><td valign="middle" style="padding-left:14px"><div style="font-size:18px;font-weight:bold;color:#173044;letter-spacing:.2px">Nova Escola Politécnica do Huambo</div><div style="font-size:10px;letter-spacing:2px;color:#176b8b;margin-top:4px">Garantindo um ensino de qualidade no Huambo</div></td></tr></table></td></tr><tr><td style="padding:38px 40px 34px"><div style="font-size:11px;letter-spacing:2px;color:#176b8b;font-weight:bold">RELATÓRIO ESCOLAR</div><h1 style="font-size:26px;line-height:1.25;color:#173044;margin:12px 0 18px">O seu relatório está pronto para leitura</h1><p style="font-size:15px;line-height:1.7;color:#405564;margin:0 0 18px">Caro encarregado de educação,</p><p style="font-size:15px;line-height:1.7;color:#405564;margin:0 0 24px">Temos o prazer de partilhar o relatório escolar de <strong>${safeStudentName}</strong>. A nossa equipa preparou este documento com todo o cuidado para lhe dar uma visão clara da aprendizagem e do progresso do seu educando.</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#fff1c2;border-left:4px solid #f3c0bd;margin:0 0 28px"><tr><td style="padding:16px 18px;color:#405564;font-size:14px;line-height:1.6"><strong style="color:#173044">Período avaliado:</strong> ${periodLabel}<br><strong style="color:#173044">Documento:</strong> relatório escolar em anexo</td></tr></table><p style="font-size:15px;line-height:1.7;color:#405564;margin:0 0 24px">Consulte o ficheiro PDF anexado a esta mensagem.</p><p style="font-size:15px;line-height:1.7;color:#405564;margin:0">Com os melhores cumprimentos,<br><strong>Nova Escola Politécnica do Huambo</strong></p></td></tr><tr><td style="background:#173044;padding:18px 40px;color:#d9edf3;font-size:11px;line-height:1.5">Este é um envio automático. Para esclarecimentos, contacte a escola.</td></tr></table></td></tr></table></body></html>`,
-        ...getReportEmailOverride({ logoUrl, schoolName: schoolContext.school.name, reportUrl: "relatorio.pdf", studentName: recipient.studentName, firstName: recipient.firstName, periodLabel, emailTemplate: schoolContext.school.reportEmailTemplate }),
-        attachments: recipient.pdfBuffer ? [{ content: recipient.pdfBuffer, filename: `relatorio-${safeFileName(recipient.studentName)}.pdf` }] : undefined,
+        ...getReportEmailOverride({ logoUrl, schoolName: schoolContext.school.name, reportUrl: "relatorio.pdf", studentName: recipient.studentName, firstName: recipient.firstName, periodLabel, documentTitle: reportTitle, emailTemplate: schoolContext.school.reportEmailTemplate }),
+        attachments: recipient.pdfBuffer ? [{ content: recipient.pdfBuffer, filename: `${reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? `boletim-${bulletinTrimester?.toLowerCase()}` : "relatorio"}-${safeFileName(recipient.studentName)}.pdf` }] : undefined,
       });
 
       if (!result.error) {

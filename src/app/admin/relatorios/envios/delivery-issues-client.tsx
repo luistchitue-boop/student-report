@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, Clock3,
 import { isSendableEmailAddress } from "@/lib/email-address";
 import { getPaginationItems } from "@/lib/pagination";
 import { getMonthlyCoordinationPeriods, getPeriodLabel } from "@/lib/weekly-coordination";
+import { getBulletinTrimesterForReportMonth } from "@/lib/trimester-periods";
 import { assertReportAccess } from "@/lib/report-access-client";
 import { PageHeaderCard } from "@/components/page-header-card";
 import { Badge } from "@/components/ui/badge";
@@ -153,6 +154,7 @@ function exportIssuesPdf(issues: DeliveryIssue[], periodLabel: string, turmaName
 export function DeliveryIssuesClient({ academicYear }: { academicYear: string }) {
   const months = useMemo(() => getAvailableMonths(academicYear), [academicYear]);
   const [periodKey, setPeriodKey] = useState(() => months[0]?.key ?? "");
+  const [reportType, setReportType] = useState<"MONTHLY" | "TRIMESTER_BULLETIN">("MONTHLY");
   const [turmaId, setTurmaId] = useState("all");
   const [statusFilter, setStatusFilter] = useState<DeliveryStatusFilter>("ALL");
   const [validEmailOnly, setValidEmailOnly] = useState(false);
@@ -168,6 +170,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
   const [bulkProgress, setBulkProgress] = useState<{ completed: number; total: number; sent: number; failed: number; blocked: number } | null>(null);
   const [bulkResult, setBulkResult] = useState("");
   const [retryFeedback, setRetryFeedback] = useState<{ id: string; message: string; success: boolean } | null>(null);
+  const bulletinTrimester = getBulletinTrimesterForReportMonth(months.find((month) => month.key === periodKey)?.start.getMonth() ?? -1);
 
   useEffect(() => {
     if (!periodKey) return;
@@ -178,7 +181,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
         setError("");
       }
     });
-    fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(periodKey)}`)
+    fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(periodKey)}&reportType=${reportType}`)
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Não foi possível consultar os envios.");
@@ -193,7 +196,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : "Não foi possível consultar os envios."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [periodKey]);
+  }, [periodKey, reportType]);
 
   const filteredIssues = issues.filter((issue) =>
     (turmaId === "all" || issue.turmaId === turmaId)
@@ -204,7 +207,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
   const pageItems = getPaginationItems(currentPage, totalPages);
   const visibleIssues = filteredIssues.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedTurmaName = turmaId === "all" ? "Todas as turmas" : summary.find((turma) => turma.id === turmaId)?.name ?? "Turma";
-  const selectedPeriodLabel = getPeriodLabel(months.find((month) => month.key === periodKey) ?? months[0]);
+  const selectedPeriodLabel = reportType === "TRIMESTER_BULLETIN" && bulletinTrimester ? `Boletim do ${bulletinTrimester}º trimestre` : getPeriodLabel(months.find((month) => month.key === periodKey) ?? months[0]);
   const counts = filteredIssues.reduce((result, issue) => ({ ...result, [issue.status]: result[issue.status] + 1 }), { FAILED: 0, BOUNCED: 0, DELAYED: 0, NOT_SENT: 0 });
   const eligibleUnsentIssues = issues.filter((issue) =>
     issue.status === "NOT_SENT"
@@ -217,7 +220,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
     setRefreshing(true);
     setError("");
     try {
-      const response = await fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(periodKey)}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/reports/delivery-status?periodKey=${encodeURIComponent(periodKey)}&reportType=${reportType}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível atualizar o estado dos envios.");
       const latestIssues = (data.issues ?? []) as DeliveryIssue[];
@@ -244,7 +247,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(issue.status === "NOT_SENT" || contactChanged
-          ? { turmaIds: [issue.turmaId], studentIds: [issue.studentId], parentIds: issue.parentId ? [issue.parentId] : [], periodKey, channel: "EMAIL" }
+          ? { turmaIds: [issue.turmaId], studentIds: [issue.studentId], parentIds: issue.parentId ? [issue.parentId] : [], periodKey, channel: "EMAIL", reportType }
           : { retryDeliveryId: issue.id }),
       });
       const data = await response.json();
@@ -279,7 +282,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
         setBulkResult("Não há e-mails válidos ainda não enviados para o período e turma selecionados.");
         return;
       }
-      if (!window.confirm(`Enviar os relatórios para ${candidates.length} destinatário(s) válido(s) ainda não enviado(s)?`)) return;
+      if (!window.confirm(`Enviar ${reportType === "TRIMESTER_BULLETIN" ? "os boletins trimestrais" : "os relatórios"} para ${candidates.length} destinatário(s) válido(s) ainda não enviado(s)?`)) return;
 
       const batches: DeliveryIssue[][] = [];
       for (let index = 0; index < candidates.length; index += RECIPIENTS_PER_BATCH) {
@@ -301,6 +304,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 channel: "EMAIL",
+                reportType,
                 periodKey,
                 turmaIds: [...new Set(batch.map((issue) => issue.turmaId))],
                 studentIds: [...new Set(batch.map((issue) => issue.studentId))],
@@ -324,7 +328,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
 
       await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_BATCHES, batches.length) }, () => processNextBatch()));
       await refreshDeliveryStatus();
-      setBulkResult(`Envios concluídos: ${sent} enviado(s), ${failed} falhou/falharam, ${blocked} bloqueado(s) por falta de dados mensais.`);
+      setBulkResult(`Envios concluídos: ${sent} enviado(s), ${failed} falhou/falharam, ${blocked} bloqueado(s) por falta de dados ${reportType === "TRIMESTER_BULLETIN" ? "do trimestre" : "mensais"}.`);
     } finally {
       setBulkSending(false);
       setBulkProgress(null);
@@ -375,14 +379,21 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
           <CardTitle className="text-base">Filtros</CardTitle>
           <CardDescription>Filtre a lista por período, turma, estado ou validade do endereço.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <CardContent className="grid gap-4 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div className="grid min-w-0 gap-2">
             <Label htmlFor="issues-period">Período mensal</Label>
-            <Select value={periodKey || null} disabled={bulkSending} onValueChange={(value) => { if (value) { setPeriodKey(value); setPage(1); } }}>
+            <Select value={periodKey || null} disabled={bulkSending} onValueChange={(value) => { if (value) { setPeriodKey(value); setReportType("MONTHLY"); setPage(1); } }}>
               <SelectTrigger id="issues-period" className="h-10 w-full data-[size=default]:h-10"><SelectValue placeholder="Selecione um período" /></SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>{months.map((month) => <SelectItem key={month.key} value={month.key}>{getPeriodLabel(month)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          {bulletinTrimester && <div className="grid min-w-0 gap-2">
+            <Label htmlFor="issues-report-type">Documento</Label>
+            <Select value={reportType} disabled={bulkSending} onValueChange={(value) => { if (value === "MONTHLY" || value === "TRIMESTER_BULLETIN") { setReportType(value); setPage(1); } }}>
+              <SelectTrigger id="issues-report-type" className="h-10 w-full data-[size=default]:h-10"><SelectValue /></SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}><SelectItem value="MONTHLY">Relatório mensal</SelectItem><SelectItem value="TRIMESTER_BULLETIN">Boletim trimestral · {bulletinTrimester}</SelectItem></SelectContent>
+            </Select>
+          </div>}
           <div className="grid min-w-0 gap-2">
             <Label htmlFor="issues-turma">Turma</Label>
             <Select value={turmaId} disabled={bulkSending} onValueChange={(value) => { if (value) { setTurmaId(value); setPage(1); } }}>

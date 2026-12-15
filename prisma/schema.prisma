@@ -289,6 +289,11 @@ enum ReportDeliveryChannel {
   WHATSAPP
 }
 
+enum ReportDeliveryType {
+  MONTHLY
+  TRIMESTER_BULLETIN
+}
+
 enum TurmaEducationType {
   ENSINO_GERAL
   ENSINO_TECNICO
@@ -532,6 +537,7 @@ model ReportDelivery {
   recipientName  String?
   recipientEmail String
   channel        ReportDeliveryChannel
+  reportType     ReportDeliveryType   @default(MONTHLY)
   reportUrl      String?
   providerEmailId String?            @unique
   status         ReportDeliveryStatus
@@ -543,7 +549,7 @@ model ReportDelivery {
   turma   Turma   @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
-  @@unique([studentId, periodStart, recipientEmail, channel])
+  @@unique([studentId, periodStart, recipientEmail, channel, reportType])
   @@index([turmaId, periodStart, channel, status])
 }
 
