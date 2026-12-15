@@ -20,6 +20,24 @@ test("MAC and intermediate trimester grades retain two decimals", () => {
   assert.equal(pauta.calcularMT3({ classe: 11, temExameFinal: false, mac1: 10, npt1: 10, mac2: 10, npt2: 10, mac3: 9, npt3: 12 }), 10.5);
 });
 
+test("general education combines AC1 and AC2 into MAC and calculates MT3 with NPT3", () => {
+  assert.equal(pauta.calcularMACComAC2(12, 18), 15);
+  assert.equal(pauta.calcularMACComAC2(12, null), null);
+  const result = pauta.calcularPautaDisciplina({
+    disciplina: "Matemática",
+    matriz: { disciplina: "Matemática", componente: "CIENTIFICA", isNuclear: false, temExameFinal: true, tipoExame: "ESCRITO", pesoExameEscrito: 0.4, pesoExamePratico: 0.6 },
+    classe: 12,
+    usarNPT3: true,
+    avaliacoes: { mac1: 12, npt1: 14, mac2: 14, npt2: 16, mac3: 16, npt3: 18 },
+  });
+  assert.equal(result.mt3, 17);
+  assert.equal(result.admitidoExame, true);
+});
+
+test("technical grade-12 exam subjects retain the no-NPT3 admission-closing formula", () => {
+  assert.equal(pauta.calcularMT3({ classe: 12, temExameFinal: true, mac1: 10, npt1: 12, mac2: 14, npt2: 16, mac3: 18, npt3: null }), 14.67);
+});
+
 test("pauta MAC uses the latest cumulative monthly AC1 through each trimester report month", () => {
   const grades = [
     { term: "Semanal:2026-09-07:2026-09-11", value: 10, assessmentType: null },

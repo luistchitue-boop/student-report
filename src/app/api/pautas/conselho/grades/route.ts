@@ -44,7 +44,7 @@ export async function POST(request: Request) {
           ...(school.role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId: session.user!.id! } } } } : {}),
         },
         select: {
-          id: true, gradeScale: true,
+          id: true, gradeScale: true, educationType: true,
           subjects: { where: { name: subject }, select: { name: true } },
           matrizCurricular: { select: { classe: true, disciplinas: { where: { disciplina: subject }, select: { id: true, temExameFinal: true } } } },
         },
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         return { status: 400, error: "Configure uma disciplina e classe válidas para avaliações trimestrais." } as const;
       }
       if (value !== null && value > turma.gradeScale) return { status: 400, error: "A nota excede a escala da turma." } as const;
-      if (gradeTrimester === "III" && matrix.classe === 12 && config.temExameFinal) {
+      if (turma.educationType === "ENSINO_TECNICO" && gradeTrimester === "III" && matrix.classe === 12 && config.temExameFinal) {
         return { status: 400, error: "As disciplinas com exame na 12.ª classe não têm NPT3." } as const;
       }
 

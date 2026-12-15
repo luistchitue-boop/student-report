@@ -119,6 +119,34 @@ test("trimester PDF has grouped subject headers and all four mark columns", asyn
   await task.destroy();
 });
 
+test("general-education exports label and use AC2 instead of NPP", async () => {
+  const general = {
+    ...pauta,
+    educationType: "ENSINO_GERAL",
+    students: [{ ...pauta.students[0], subjects: [
+      { ...pauta.students[0].subjects[0], mac: 15, ac1: 12, ac2: 18, npp: null, npt: 16, mt: 15.5 },
+      { ...pauta.students[0].subjects[1], mac: 14, ac1: 10, ac2: 18, npp: null, npt: 16, mt: 15 },
+    ] }],
+  };
+  const workbook = XLSX.read(generatePautaXlsx(general), { type: "buffer" });
+  const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "" });
+  const flattened = rows.flat().map(String);
+  assert.ok(flattened.includes("AC2"));
+  assert.ok(!flattened.includes("NPP"));
+  const dataRow = rows.find((row) => row.includes("Ana Exemplo"));
+  assert.equal(dataRow[2], 15, "combined MAC should be exported");
+  assert.equal(dataRow[3], 18, "AC2 should replace NPP in the second mark column");
+
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const bytes = generatePautaPdf(general);
+  const document = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true }).promise;
+  const page = await document.getPage(1);
+  const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+  assert.ok(text.includes("AC2"));
+  assert.ok(!text.includes("NPP"));
+  await document.cleanup();
+});
+
 test("technical trimester pauta keeps ten subjects in one A3 subject band", async () => {
   const manySubjects = Array.from({ length: 10 }, (_, index) => ({ disciplina: `Disciplina ${index + 1}`, componente: index < 3 ? "SOCIOCULTURAL" : index < 6 ? "CIENTIFICA" : "TECNICA_PRATICA", mac: 12, npp: 13, npt: 14, mt: 13, mfd: 13 }));
   const disciplines = manySubjects.map(({ disciplina, componente }) => ({ disciplina, componente }));

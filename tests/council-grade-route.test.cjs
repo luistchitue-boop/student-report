@@ -129,6 +129,9 @@ test("checks active membership, subject, matrix, class and assessment rules", as
   matrix.disciplinas[0].temExameFinal = true;
   assert.equal((await post({ ...base, trimester: "III" })).status, 400);
   assert.equal((await post({ ...base, trimester: "II" })).status, 200);
+  state.turma.educationType = "ENSINO_GERAL";
+  assert.equal((await post({ ...base, trimester: "III" })).status, 200);
+  state.turma.educationType = "ENSINO_TECNICO";
   assert.equal((await post({ ...base, trimester: "III", assessmentType: "NPP" })).status, 400);
 });
 

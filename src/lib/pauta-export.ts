@@ -16,6 +16,7 @@ export type PautaExportData = {
   curso: string;
   classe: number;
   gradeScale: number;
+  educationType?: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
   reportType: PautaReportType;
   trimester: "I" | "II" | "III";
   phase: FaseAvaliacao;
@@ -28,7 +29,7 @@ export type PautaExportData = {
     negativeCount: number;
     cfc: number | null;
     comportamento?: string;
-    subjects: Array<{ disciplina: string; componente: PautaComponente; mac: number | null; npp: number | null; npt: number | null; mt: number | null; mfd: number | null }>;
+    subjects: Array<{ disciplina: string; componente: PautaComponente; mac: number | null; npp?: number | null; ac1?: number | null; ac2?: number | null; npt: number | null; mt: number | null; mfd: number | null }>;
   }>;
 };
 
@@ -75,21 +76,22 @@ function reportTitle(data: PautaExportData) {
 
 function worksheetRows(data: PautaExportData) {
   const subjects = orderedSubjects(data);
+  const continuousMark = data.educationType === "ENSINO_GERAL" ? "AC2" : "NPP";
   const componentHeadings = data.reportType === "TRIMESTRAL"
-    ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap((subject) => Array(4).fill(componentLabels[subject.componente])), "Comport.", "N.º ord."]
+              ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap((subject) => Array(4).fill(componentLabels[subject.componente])), "Comport.", "N.º ord."]
     : [];
   const disciplineHeadings = data.reportType === "TRIMESTRAL"
-    ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap((subject) => Array(4).fill(subject.disciplina)), "Comport.", "N.º ord."]
+              ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap((subject) => Array(4).fill(subject.disciplina)), "Comport.", "N.º ord."]
     : [];
   const headings = data.reportType === "TRIMESTRAL"
-    ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap(() => ["MAC", "NPP", "NPT", `MT${data.trimester}`]), "Comport.", "N.º ord."]
+    ? ["N.º ord.", "Nome do(a) aluno(a)", ...subjects.flatMap(() => ["MAC", continuousMark, "NPT", `MT${data.trimester}`]), "Comport.", "N.º ord."]
     : ["N.º", "Nome do(a) aluno(a)", ...subjects.map((subject) => `${componentLabels[subject.componente]} · ${subject.disciplina} · MFD`), "Negativas", "Situação", ...(data.classe === 13 ? ["CFC"] : [])];
   const rows = data.students.map((student, index) => {
-    const name = student.active ? student.name : `${student.name} (Inactivo)`;
+            const name = student.active ? student.name : `${student.name} (Inactivo)`;
     if (data.reportType === "TRIMESTRAL") {
       return [index + 1, name, ...subjects.flatMap((configured) => {
         const subject = student.subjects.find((entry) => entry.disciplina === configured.disciplina);
-        return [subject?.mac ?? null, subject?.npp ?? null, subject?.npt ?? null, subject?.mt ?? null];
+              return [subject?.mac ?? null, data.educationType === "ENSINO_GERAL" ? subject?.ac2 ?? null : subject?.npp ?? null, subject?.npt ?? null, subject?.mt ?? null];
       }), student.comportamento ?? "", index + 1];
     }
     return [index + 1, name, ...subjects.map((configured) => student.subjects.find((subject) => subject.disciplina === configured.disciplina)?.mfd ?? null), student.negativeCount, situationLabels[student.situation] ?? student.situation, ...(data.classe === 13 ? [student.cfc] : [])];
@@ -99,6 +101,7 @@ function worksheetRows(data: PautaExportData) {
 
 export function generatePautaXlsx(data: PautaExportData) {
   const workbook = XLSX.utils.book_new();
+  const continuousMark = data.educationType === "ENSINO_GERAL" ? "AC2" : "NPP";
   const { subjects, componentHeadings, disciplineHeadings, headings, rows } = worksheetRows(data);
   const metadata: unknown[][] = [
     ["Escola", data.schoolName],
@@ -109,7 +112,7 @@ export function generatePautaXlsx(data: PautaExportData) {
     ["N.º de disciplinas", subjects.length],
     ["Componente curricular", componentSummary(subjects)],
     ["Pauta", reportTitle(data)],
-    ...(data.reportType === "TRIMESTRAL" ? [["Estrutura", "N.º ord. | Nome do Aluno | (MAC, NPP, NPT, MT por disciplina) | Comport. | N.º ord."]] : []),
+    ...(data.reportType === "TRIMESTRAL" ? [["Estrutura", `N.º ord. | Nome do Aluno | (MAC, ${continuousMark}, NPT, MT por disciplina) | Comport. | N.º ord.`]] : []),
     [],
   ];
   const groupedHeaderRow = metadata.length;
@@ -146,7 +149,7 @@ export function generatePautaXlsx(data: PautaExportData) {
     const ordered = subjects.map((configured) => student.subjects.find((subject) => subject.disciplina === configured.disciplina));
     ordered.forEach((subject, subjectIndex) => {
       const marks = data.reportType === "TRIMESTRAL"
-        ? [subject?.mac, subject?.npp, subject?.npt, subject?.mt]
+        ? [subject?.mac, data.educationType === "ENSINO_GERAL" ? subject?.ac2 : subject?.npp, subject?.npt, subject?.mt]
         : [subject?.mfd];
       marks.forEach((mark, markIndex) => {
         if (!isFailingPautaGrade(mark, data.gradeScale)) return;
@@ -182,6 +185,7 @@ export function generatePautaPdf(data: PautaExportData) {
   const red = [225, 165, 165] as const;
   const students = data.students;
   const subjects = orderedSubjects(data);
+  const continuousMark = data.educationType === "ENSINO_GERAL" ? "AC2" : "NPP";
   const nameWidth = data.paperSize === "a4" ? 42 : 52;
   const isTrimester = data.reportType === "TRIMESTRAL";
   const behaviorWidth = data.paperSize === "a4" ? 15 : 19;
@@ -283,7 +287,7 @@ export function generatePautaPdf(data: PautaExportData) {
           cellText(fixedLabels[index], fixedX, top, widths[column], headerHeight, true, 6.2);
         });
         let subjectX = margin + widths[0] + widths[1];
-        const subLabels = ["MAC", "NPP", "NPT", `MT${data.trimester}`];
+        const subLabels = ["MAC", continuousMark, "NPT", `MT${data.trimester}`];
         for (let subjectIndex = 0; subjectIndex < visibleSubjects.length;) {
           const subject = visibleSubjects[subjectIndex];
           let componentEnd = subjectIndex;
@@ -331,7 +335,7 @@ export function generatePautaPdf(data: PautaExportData) {
         if (isTrimester) {
           for (const subject of visibleSubjects) {
             const grade = student.subjects.find((entry) => entry.disciplina === subject.disciplina);
-            values.push(formatMark(grade?.mac), formatMark(grade?.npp), formatMark(grade?.npt), formatMark(grade?.mt));
+            values.push(formatMark(grade?.mac), formatMark(data.educationType === "ENSINO_GERAL" ? grade?.ac2 : grade?.npp), formatMark(grade?.npt), formatMark(grade?.mt));
           }
           values.push(student.comportamento ?? "", String(studentPage * rowsPerPage + rowIndex + 1));
         } else {
@@ -345,7 +349,7 @@ export function generatePautaPdf(data: PautaExportData) {
           const subjectMark = finalSubject ? student.subjects.find((entry) => entry.disciplina === finalSubject.disciplina)?.mfd : null;
           const missingTrimesterResult = value === "—" || value === "S.E.A.";
           const gradeValue = isTrimester
-            ? student.subjects.find((entry) => entry.disciplina === visibleSubjects[Math.floor((col - 2) / 4)]?.disciplina)?.[(["mac", "npp", "npt", "mt"] as const)[(col - 2) % 4]]
+            ? student.subjects.find((entry) => entry.disciplina === visibleSubjects[Math.floor((col - 2) / 4)]?.disciplina)?.[(["mac", data.educationType === "ENSINO_GERAL" ? "ac2" : "npp", "npt", "mt"] as const)[(col - 2) % 4]]
             : finalSubject ? subjectMark : data.classe === 13 && col === 2 + visibleSubjects.length + 2 ? student.cfc : null;
           const isGradeCell = col >= 2 && col < 2 + visibleSubjects.length * (isTrimester ? 4 : 1) || (!isTrimester && data.classe === 13 && col === 2 + visibleSubjects.length + 2);
           const isTrimesterMark = isTrimester && col >= 2 && col < 2 + visibleSubjects.length * 4;
@@ -362,7 +366,7 @@ export function generatePautaPdf(data: PautaExportData) {
         pdf.setFontSize(6);
         pdf.setTextColor(...ink);
         pdf.text(`Disciplinas: ${subjects.length} · ${componentSummary(subjects)}`, margin, pageHeight - 19, { maxWidth: pageWidth - margin * 2 });
-        if (isTrimester) pdf.text("MAC: AC1 acumulado do último relatório mensal do trimestre · NPP: Nota Parcial · NPT: Nota da Prova Trimestral · MT: Média Trimestral · S.E.A. = Sem Elementos de Avaliação", margin, pageHeight - 14, { maxWidth: pageWidth - margin * 2 });
+        if (isTrimester) pdf.text(data.educationType === "ENSINO_GERAL" ? "MAC: média entre AC1 e AC2 · AC2: avaliação contínua 2 · NPT: Nota da Prova Trimestral · MT: Média Trimestral · S.E.A. = Sem Elementos de Avaliação" : "MAC: AC1 acumulado do último relatório mensal do trimestre · NPP: Nota Parcial · NPT: Nota da Prova Trimestral · MT: Média Trimestral · S.E.A. = Sem Elementos de Avaliação", margin, pageHeight - 14, { maxWidth: pageWidth - margin * 2 });
       }
       const pageSubjectStart = band * subjectsPerBand + 1;
       const pageSubjectEnd = Math.min(subjects.length, pageSubjectStart + visibleSubjects.length - 1);
