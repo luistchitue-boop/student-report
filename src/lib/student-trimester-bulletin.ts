@@ -19,6 +19,7 @@ export type StudentTrimesterBulletinData = {
   gradeScale: number;
   grades: BoletimGrade[];
   absences: BoletimAbsence[];
+  weeklyObservations?: Array<{ weekStart: Date | string; weekEnd: Date | string; teacherObservation: string | null }>;
   behavior?: string | null;
   teacherName?: string | null;
   teacherPhone?: string | null;
@@ -194,6 +195,53 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     tableRow([day(absence.dia), `${absence.subject} · ${absence.faultType.replaceAll("_", " ")}`, absence.tempo, absence.justified ? "Justificada" : "Injustificada"], detailWidths);
   }
   if (!absences.length) tableRow(["Sem faltas registadas.", "", "", ""], detailWidths);
+
+  const observations = (data.weeklyObservations ?? [])
+    .filter((observation) => {
+      const start = new Date(observation.weekStart);
+      return Number.isFinite(start.getTime()) && start >= data.start && start <= data.end && observation.teacherObservation?.trim();
+    })
+    .sort((a, b) => new Date(a.weekStart).getTime() - new Date(b.weekStart).getTime());
+  y += 28;
+  section("Observações semanais do coordenador", 65);
+  if (!observations.length) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...ink);
+    doc.text("Sem observações semanais registadas no trimestre.", margin, y + 10);
+    y += 24;
+  }
+  for (const observation of observations) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    const lines = doc.splitTextToSize(observation.teacherObservation!.trim(), contentWidth - 28) as string[];
+    const interval = `${day(observation.weekStart)} a ${day(observation.weekEnd)}`;
+    let offset = 0;
+    while (offset < lines.length) {
+      if (y + 50 > height - 46) {
+        header();
+        section("Observações semanais do coordenador (continuação)", 65);
+      }
+      doc.setTextColor(...ink);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.text(`${interval}${offset ? " (continuação)" : ""}`, margin, y + 11);
+      y += 16;
+      const lineCount = Math.min(lines.length - offset, Math.max(1, Math.floor((height - 46 - y - 16) / 14)));
+      const chunk = lines.slice(offset, offset + lineCount);
+      const cardHeight = lineCount * 14 + 12;
+      doc.setFillColor(252, 241, 235);
+      doc.setDrawColor(225, 172, 149);
+      doc.setLineWidth(0.5);
+      doc.roundedRect(margin, y, contentWidth, cardHeight, 7, 7, "FD");
+      doc.setTextColor(...ink);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(chunk, margin + 14, y + 14, { lineHeightFactor: 1.4, maxWidth: contentWidth - 28 });
+      y += cardHeight + 10;
+      offset += lineCount;
+    }
+  }
   if (data.teacherName || data.teacherPhone) {
     y += 28;
     ensureSpace(40);

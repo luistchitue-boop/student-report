@@ -905,8 +905,8 @@ export async function POST(request: Request) {
         const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
           ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
           : null;
-        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac !== null || grade.npt !== null || grade.mt !== null || grade.npp != null || grade.ac2 != null) && currentAbsences.length === 0) {
-          skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações nem faltas registadas no trimestre." });
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac !== null || grade.npt !== null || grade.mt !== null || grade.npp != null || grade.ac2 != null) && currentAbsences.length === 0 && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
+          skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações, faltas nem observações registadas no trimestre." });
           continue;
         }
         const generatePdf = async () => {
@@ -932,6 +932,7 @@ export async function POST(request: Request) {
               end: new Date(bulletinBounds.endExclusive.getTime() - 1),
               grades: bulletinGrades,
               absences: currentAbsences.map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
+              weeklyObservations: student.weeklyObservations,
               behavior,
               teacherName: reportTeacherName,
               teacherPhone: reportTeacherPhone,

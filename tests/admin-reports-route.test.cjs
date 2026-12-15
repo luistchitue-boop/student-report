@@ -57,7 +57,7 @@ function setup(observations, includeSibling = false) {
       const absenceRange = query.include.students.include.absences.where.dia;
       const students = [student, ...(includeSibling ? [sibling] : [])].map((current) => ({
         ...current,
-        weeklyObservations: observations.filter(({ weekStart }) => weekStart >= observationRange.gte && weekStart < observationRange.lt).sort((a, b) => a.weekStart - b.weekStart),
+        weeklyObservations: observations.filter(({ weekStart, studentId }) => (!studentId || studentId === current.id) && weekStart >= observationRange.gte && weekStart < observationRange.lt).sort((a, b) => a.weekStart - b.weekStart),
         absences: current.absences.filter((absence) => absence.dia >= absenceRange.gte && absence.dia < absenceRange.lt),
       }));
       return [{ ...turma, students }];
@@ -281,4 +281,42 @@ test("bulletin preview displays council fallback MAC and NPT when no mini-pauta 
   assert.match(text, /14\.00/);
   const query = state.queries.find((entry) => entry.include);
   assert.ok(query.include.students.include.avaliacoesPauta);
+});
+
+test("trimester preview and email contain only that student's in-period coordinator observations", async () => {
+  const observations = [
+    { ...observation("2025-09-01T00:00:00Z", "Bom", "Observação privada de Ana"), studentId: "student" },
+    { ...observation("2025-11-30T00:00:00Z", null, "Último dia do trimestre"), studentId: "student" },
+    { ...observation("2025-12-01T00:00:00Z", null, "Não pertence ao trimestre"), studentId: "student" },
+    { ...observation("2025-10-06T00:00:00Z", "Bom", "Observação privada de Bruno"), studentId: "sibling" },
+  ];
+  const { state, post, student } = setup(observations, true);
+  student.grades = [];
+  student.absences = [];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    for (const preview of [true, false]) {
+      const response = await post(new Request("http://localhost/api/admin/reports", {
+        method: "POST",
+        body: JSON.stringify({ preview, reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"] }),
+      }));
+      assert.equal(response.status, 200);
+      const output = preview ? Buffer.from(await response.arrayBuffer()) : state.emails.at(-1).attachments[0].content;
+      const text = JSON.parse(output.toString()).flat(Infinity).join(" ");
+      assert.ok(text.includes("Observação privada de Ana"));
+      assert.ok(text.includes("Último dia do trimestre"));
+      assert.ok(!text.includes("Observação privada de Bruno"));
+      assert.ok(!text.includes("Não pertence ao trimestre"));
+    }
+    assert.deepEqual(state.queries.find((entry) => entry.include).include.students.include.weeklyObservations.where.weekStart, {
+      gte: new Date("2025-09-01T00:00:00.000Z"), lt: new Date("2025-12-01T00:00:00.000Z"),
+    });
+    assert.equal(state.emails.length, 1, "an observation-only bulletin is eligible for sending");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
 });

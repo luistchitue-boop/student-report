@@ -67,3 +67,27 @@ test("general education uses AC2 and preserves details across multiple pages", a
   assert.ok(text.includes("15.00"));
   assert.ok(text.includes("Disciplina 48"), "last absence remains present after pagination");
 });
+
+test("weekly observations are chronological, date-labelled, trimester-scoped and paginate without truncation", async () => {
+  const longObservation = `INICIOOBS ${"Acompanhamento e progresso nas actividades. ".repeat(900)} FIMOBS`;
+  const weeklyObservations = [
+    { weekStart: "2026-11-23T00:00:00Z", weekEnd: "2026-11-27T00:00:00Z", teacherObservation: "TERCEIRA observação." },
+    { weekStart: "2026-09-07T00:00:00Z", weekEnd: "2026-09-11T00:00:00Z", teacherObservation: "PRIMEIRA observação." },
+    { weekStart: "2026-10-05T00:00:00Z", weekEnd: "2026-10-09T00:00:00Z", teacherObservation: longObservation },
+    { weekStart: "2026-10-12T00:00:00Z", weekEnd: "2026-10-16T00:00:00Z", teacherObservation: "  " },
+    { weekStart: "2026-12-01T00:00:00Z", weekEnd: "2026-12-05T00:00:00Z", teacherObservation: "FORA do trimestre." },
+  ];
+  const bytes = generateStudentTrimesterBulletinPdf({ ...input, weeklyObservations });
+  const doc = await PDFDocument.load(bytes);
+  assert.ok(doc.getPageCount() >= 3);
+  const text = await pdfText(bytes);
+  for (const phrase of ["Observações semanais do coordenador", "07/09/2026 a 11/09/2026", "PRIMEIRA observação.", "INICIOOBS", "FIMOBS", "TERCEIRA observação.", "continuação"]) assert.ok(text.includes(phrase), phrase);
+  assert.ok(text.indexOf("PRIMEIRA observação.") < text.indexOf("INICIOOBS"));
+  assert.ok(text.indexOf("FIMOBS") < text.indexOf("TERCEIRA observação."));
+  assert.ok(!text.includes("FORA do trimestre."));
+});
+
+test("bulletins explicitly show when no weekly observations are recorded", async () => {
+  const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, weeklyObservations: [] }));
+  assert.ok(text.includes("Sem observações semanais registadas no trimestre."));
+});

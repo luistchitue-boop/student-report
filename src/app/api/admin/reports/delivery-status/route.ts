@@ -64,9 +64,9 @@ export async function GET(request: NextRequest) {
     .filter((week) => week.start >= period.start && week.end <= period.end)
     .map((week) => `Semanal:${formatPeriodDate(week.start)}:${formatPeriodDate(week.end)}`));
   const periodStartDate = new Date(`${formatPeriodDate(period.start)}T00:00:00.000Z`);
-  const observationBounds = observationPeriodBounds(period.start, period.end);
   const [periodEndYear, periodEndMonth, periodEndDay] = formatPeriodDate(period.end).split("-").map(Number);
   const bulletinBounds = bulletinTrimester ? trimesterCalendarBounds(schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, bulletinTrimester) : null;
+  const observationBounds = bulletinBounds ? { gte: bulletinBounds.start, lt: bulletinBounds.endExclusive } : observationPeriodBounds(period.start, period.end);
   const absenceStart = bulletinBounds?.start ?? periodStartDate;
   const absenceEndExclusive = bulletinBounds?.endExclusive ?? new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
   const [turmas, activeStudents, deliveries] = await Promise.all([
@@ -95,7 +95,7 @@ export async function GET(request: NextRequest) {
     }
     const hasContinuousGrades = student.grades.some((grade) => grade.assessmentType === null && grade.term.startsWith("Semanal:") && grade.term.slice(-10) <= bulletinCutoff);
     const hasTrimesterGrades = student.grades.some((grade) => grade.assessmentType !== null && grade.trimester === bulletinTrimester);
-    return student.absences.length > 0 || hasContinuousGrades || hasTrimesterGrades;
+    return student.absences.length > 0 || hasContinuousGrades || hasTrimesterGrades || student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim());
   }).map((student) => student.id));
 
   const countsByTurma = new Map<string, { activeStudentIds: Set<string>; sentEmails: Set<string>; deliveredStudentIds: Set<string>; failed: number; bounced: number; delayed: number }>();
