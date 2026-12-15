@@ -21,7 +21,7 @@ function loadTypeScript(filename, mocks = {}) {
 }
 
 const realHelpers = Object.fromEntries([
-  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address", "pauta-calculator", "trimester-periods",
+  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address", "pauta-calculator", "trimester-periods", "school-report-email",
 ].map((name) => [`@/lib/${name}`, loadTypeScript(path.join(root, `src/lib/${name}.ts`))]));
 
 function observation(date, behavior, teacherObservation = "") {
@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], emails: [], deliveries: [], documents: [] };
+  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -111,11 +111,10 @@ function setup(observations, includeSibling = false) {
     "@/auth": { auth: async () => ({ user: { id: "admin" } }) },
     "@/lib/school-context": { getSchoolContext: async () => ({
       role: "ADMIN", schoolId: "school", academicYear: "2025/2026",
-      school: { id: "school", name: "Escola", reportsEnabled: true, logoUrl: null, address: null, website: null, reportEmailTemplate: null },
+      school: { id: "school", name: "Escola", reportsEnabled: true, logoUrl: null, address: null, website: null, reportEmailTemplate: state.reportEmailTemplate },
     }) },
     "@/lib/academic-year-closures": { isAcademicYearClosed: async () => false, ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado" },
     "@/lib/proofread-observation": { proofreadCoordinatorObservation: async (text) => text },
-    "@/lib/school-report-email": { makeSchoolWebsiteQrTarget: () => null },
     "@/lib/trimester-bulletin": loadTypeScript(path.join(root, "src/lib/trimester-bulletin.ts"), {
       "@/lib/pauta-calculator": realHelpers["@/lib/pauta-calculator"],
       "@/lib/trimester-periods": realHelpers["@/lib/trimester-periods"],
@@ -231,8 +230,10 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     assert.ok(state.deliveries.every(({ create }) => create.reportType === "TRIMESTER_BULLETIN"));
     const ana = state.emails.find((email) => email.to === "maria@escola.ao");
     const bruno = state.emails.find((email) => email.to === "jose@escola.ao");
-    assert.match(ana.subject, /Boletim do Iº trimestre/);
-    assert.match(ana.html, /BOLETIM DO Iº TRIMESTRE/);
+    assert.match(ana.subject, /boletim trimestral do Iº trimestre/i);
+    assert.match(ana.text, /boletim trimestral do Iº trimestre/i);
+    assert.match(ana.html, /BOLETIM TRIMESTRAL DO Iº TRIMESTRE/);
+    assert.match(ana.html, /notas, faltas e observações do trimestre/);
     const anaText = JSON.parse(ana.attachments[0].content.toString()).join(" ");
     const brunoText = JSON.parse(bruno.attachments[0].content.toString()).join(" ");
     assert.ok(anaText.includes("BOLETIM TRIMESTRAL"));
@@ -265,6 +266,32 @@ test("trimester bulletin cannot be sent in a month outside its release schedule"
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /Dezembro, Abril e Agosto/);
   } finally { console.error = originalError; }
+});
+
+test("custom school email templates still explicitly identify trimester bulletin attachments", async () => {
+  const { state, post } = setup([]);
+  state.reportEmailTemplate = "Olá {{recipientName}}, relatório de {{studentName}}. Escola: {{schoolName}}.";
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    const email = state.emails[0];
+    assert.match(email.subject, /boletim trimestral do Iº trimestre/i);
+    assert.match(email.text, /Olá Maria, relatório de Ana Silva/);
+    for (const body of [email.text, email.html]) {
+      assert.match(body, /boletim trimestral do Iº trimestre/i);
+      assert.match(body, /notas, faltas e observações do trimestre/i);
+    }
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
 });
 
 test("bulletin preview displays council fallback MAC and NPT when no mini-pauta grades exist", async () => {
