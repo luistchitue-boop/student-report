@@ -43,6 +43,8 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   const contentWidth = width - margin * 2;
   let page = 0;
   let y = 0;
+  let tableRowIndex = 0;
+  let currentTable: { labels: string[]; widths: number[] } | null = null;
 
   function header() {
     if (page) doc.addPage();
@@ -92,37 +94,40 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   }
 
   function tableHeader(labels: string[], widths: number[]) {
+    currentTable = { labels, widths };
+    tableRowIndex = 0;
+    doc.setFillColor(...terra);
+    doc.rect(margin, y, contentWidth, 23, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
     let x = margin;
     labels.forEach((label, index) => {
-      doc.setFillColor(235, 218, 207);
-      doc.rect(x, y, widths[index], 24, "F");
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
-      doc.setTextColor(...ink);
-      doc.text(label, index === 0 ? x + 7 : x + widths[index] / 2, y + 16, { align: index === 0 ? "left" : "center", maxWidth: widths[index] - 12 });
+      doc.text(label, index === 0 ? x + 7 : x + widths[index] / 2, y + 15, { align: index === 0 ? "left" : "center", maxWidth: widths[index] - 12 });
       x += widths[index];
     });
-    y += 24;
+    y += 23;
   }
 
   function tableRow(values: string[], widths: number[], colors?: Array<readonly [number, number, number]>) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
     const texts = values.map((value, index) => doc.splitTextToSize(value, widths[index] - 12) as string[]);
-    const rowHeight = Math.max(26, Math.max(...texts.map((text) => text.length)) * 11 + 12);
-    const continued = ensureSpace(rowHeight);
+    const rowHeight = Math.max(23, Math.max(...texts.map((text) => text.length)) * 11 + 12);
+    if (ensureSpace(rowHeight) && currentTable) tableHeader(currentTable.labels, currentTable.widths);
+    const fill: readonly [number, number, number] = tableRowIndex % 2 ? [255, 248, 244] : [252, 241, 235];
+    doc.setFillColor(...fill);
+    doc.rect(margin, y, contentWidth, rowHeight, "F");
     let x = margin;
     texts.forEach((text, index) => {
-      doc.setFillColor(255, 248, 242);
-      doc.setDrawColor(225, 207, 197);
-      doc.setLineWidth(0.35);
-      doc.rect(x, y, widths[index], rowHeight, "FD");
       doc.setTextColor(...(colors?.[index] ?? ink));
-      doc.setFont("helvetica", index === 0 ? "normal" : "bold");
+      doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(text, index === 0 ? x + 7 : x + widths[index] / 2, y + 16, { align: index === 0 ? "left" : "center" });
+      doc.text(text, index === 0 ? x + 7 : x + widths[index] / 2, y + 15, { align: index === 0 ? "left" : "center" });
       x += widths[index];
     });
     y += rowHeight;
-    return continued;
+    tableRowIndex++;
   }
 
   header();

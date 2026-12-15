@@ -91,3 +91,35 @@ test("bulletins explicitly show when no weekly observations are recorded", async
   const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, weeklyObservations: [] }));
   assert.ok(text.includes("Sem observações semanais registadas no trimestre."));
 });
+
+test("bulletin table headers and rows use the monthly-report palette without cell gridlines", () => {
+  const operations = [];
+  class MockPdf {
+    constructor() { this.internal = { pageSize: { getWidth: () => 595, getHeight: () => 842 } }; }
+    setFillColor(...args) { operations.push(["fill", ...args]); return this; }
+    setTextColor(...args) { operations.push(["textColor", ...args]); return this; }
+    setFont(...args) { operations.push(["font", ...args]); return this; }
+    rect(...args) { operations.push(["rect", ...args]); return this; }
+    text(...args) { operations.push(["text", ...args]); return this; }
+    splitTextToSize(value) { return [value]; }
+    output() { return new ArrayBuffer(0); }
+    setFontSize() { return this; }
+    setDrawColor() { return this; }
+    setLineWidth() { return this; }
+    line() { return this; }
+    circle() { return this; }
+    roundedRect() { return this; }
+    addPage() { return this; }
+    addImage() { return this; }
+  }
+  const renderer = load("student-trimester-bulletin", { "@/lib/monthly-grade-color": load("monthly-grade-color"), jspdf: { jsPDF: MockPdf } });
+  renderer.generateStudentTrimesterBulletinPdf(input);
+  const labelIndex = operations.findIndex((op) => op[0] === "text" && op[1] === "Disciplina");
+  assert.ok(labelIndex > 0);
+  assert.ok(operations.slice(labelIndex - 5, labelIndex).some((op) => op[0] === "fill" && op.slice(1).join(",") === "181,132,112"), "header uses monthly terracotta");
+  assert.ok(operations.slice(labelIndex - 5, labelIndex).some((op) => op[0] === "textColor" && op.slice(1).join(",") === "255,255,255"), "header text is white");
+  const rowFills = operations.filter((op) => op[0] === "fill").map((op) => op.slice(1).join(","));
+  assert.ok(rowFills.includes("252,241,235"), "first row uses monthly pale peach");
+  assert.ok(rowFills.includes("255,248,244"), "alternating row uses monthly light fill");
+  assert.ok(!operations.some((op) => op[0] === "rect" && op.at(-1) === "FD"), "table rows do not draw individual cell borders");
+});
