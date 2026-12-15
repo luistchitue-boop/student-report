@@ -107,7 +107,7 @@ test("bulletin table headers and rows use the monthly-report palette without cel
     setDrawColor() { return this; }
     setLineWidth() { return this; }
     line() { return this; }
-    circle() { return this; }
+    circle(...args) { operations.push(["circle", ...args]); return this; }
     roundedRect() { return this; }
     addPage() { return this; }
     addImage() { return this; }
@@ -122,4 +122,6 @@ test("bulletin table headers and rows use the monthly-report palette without cel
   assert.ok(rowFills.includes("252,241,235"), "first row uses monthly pale peach");
   assert.ok(rowFills.includes("255,248,244"), "alternating row uses monthly light fill");
   assert.ok(!operations.some((op) => op[0] === "rect" && op.at(-1) === "FD"), "table rows do not draw individual cell borders");
+  assert.ok(operations.filter((op) => op[0] === "circle" && op[2] > 842 - 100).length >= 600, "the footer contains a dense halftone pattern");
+  assert.ok(operations.some((op) => op[0] === "circle" && op[1] === 12 && op[2] === 105), "the side margins carry the decorative pattern");
 });

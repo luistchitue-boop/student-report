@@ -51,9 +51,17 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     page++;
     doc.setFillColor(...paper);
     doc.rect(0, 0, width, height, "F");
-    for (let row = 0; row < 8; row++) {
-      doc.setFillColor(250 - row * 2, 224 - row * 3, 208 - row * 4);
-      for (let x = 14; x < width - 14; x += 15) doc.circle(x, height - 90 + row * 10, 0.6 + row * 0.12, "F");
+    // Keep the decorative halftone in the margins, away from report content.
+    for (let row = 0; row < 12; row++) {
+      doc.setFillColor(250 - row, 226 - row * 2, 211 - row * 3);
+      const offset = row % 2 ? 5 : 0;
+      for (let x = 12 + offset; x < width - 10; x += 10) doc.circle(x, height - 94 + row * 7.5, 0.55 + row * 0.07, "F");
+    }
+    for (let row = 0; row < 22; row++) {
+      doc.setFillColor(245, 215 - row, 199 - row);
+      for (const x of [12, 24, width - 24, width - 12]) {
+        doc.circle(x, 105 + row * 11, 0.65 + (row % 4) * 0.12, "F");
+      }
     }
     if (data.logo) doc.addImage(data.logo.data, data.logo.format, margin, 20, 50, 50);
     if (data.qrCode) doc.addImage(data.qrCode.data, data.qrCode.format, width - margin - 50, 20, 50, 50);
