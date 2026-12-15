@@ -128,6 +128,20 @@ export function calcularMACMaisRecenteAC1(grades: Array<{ term: string; value: n
 
 export type PautaGradeSource = { value: number; term: string; assessmentType: string | null; trimester: "I" | "II" | "III" | null; createdAt: Date };
 
+/** Monthly AC1 uses the weekly records fully contained within each calendar month, as in monthly reports. */
+export function calcularMediasMensaisAC1(grades: readonly Pick<PautaGradeSource, "term" | "value" | "assessmentType">[], start: Date): [number | null, number | null, number | null] {
+  return [0, 1, 2].map((offset) => {
+    const monthStart = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + offset, 1)).toISOString().slice(0, 10);
+    const nextMonth = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + offset + 1, 1)).toISOString().slice(0, 10);
+    const values = grades.filter((grade) => {
+      if (grade.assessmentType !== null) return false;
+      const period = weeklyAc1TermPattern.exec(grade.term);
+      return Boolean(period && period[1] >= monthStart && period[1] < nextMonth && period[2] >= period[1] && period[2] < nextMonth);
+    }).map((grade) => grade.value);
+    return calcularMAC(values);
+  }) as [number | null, number | null, number | null];
+}
+
 /** One source of truth for the council, pauta and parent bulletin grade columns. */
 export function calcularNotasTrimestrais(
   grades: readonly PautaGradeSource[], academicYear: string, trimester: "I" | "II" | "III",

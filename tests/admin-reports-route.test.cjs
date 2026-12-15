@@ -241,6 +241,7 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     assert.ok(brunoText.includes("Bruno Silva"));
     assert.ok(!brunoText.includes("Ana Silva"), "each parent receives only their own student's bulletin");
     assert.ok(anaText.includes("NPP") && anaText.includes("NPT") && anaText.includes("MT"));
+    assert.ok(anaText.includes("Evolução mensal por disciplina") && anaText.toLocaleLowerCase("pt-AO").includes("setembro"), "parent attachment includes monthly grade graphs");
     assert.ok(anaText.includes("1.ª Chamada"));
     const query = state.queries.find((entry) => entry.include);
     assert.deepEqual(query.include.students.include.absences.where.dia, {

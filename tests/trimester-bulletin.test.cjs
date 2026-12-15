@@ -70,6 +70,21 @@ test("student bulletin uses the same saved-assessment fallback and duplicate-gra
   assert.deepEqual([fallback.mac, fallback.npt, fallback.mt], [12, 15, 13.5]);
 });
 
+test("student bulletin derives each subject's three monthly chart averages without mixing terms", () => {
+  const grades = [
+    { subject: "Matemática", term: "Semanal:2026-09-07:2026-09-11", assessmentType: null, trimester: null, value: 8, createdAt: new Date("2026-09-11") },
+    { subject: "Matemática", term: "Semanal:2026-09-14:2026-09-18", assessmentType: null, trimester: null, value: 12, createdAt: new Date("2026-09-18") },
+    { subject: "Matemática", term: "Semanal:2026-10-05:2026-10-09", assessmentType: null, trimester: null, value: 14, createdAt: new Date("2026-10-09") },
+    { subject: "Física", term: "Semanal:2026-09-07:2026-09-11", assessmentType: null, trimester: null, value: 20, createdAt: new Date("2026-09-11") },
+  ];
+  const result = calculateStudentBulletinGrades({ grades, academicYear: "2026/2027", trimester: "I", classe: 10, educationType: "ENSINO_TECNICO", disciplines: [
+    { disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false },
+    { disciplina: "Física", componente: "CIENTIFICA", temExameFinal: false },
+  ] });
+  assert.deepEqual(result[0].monthlyAc1, [10, 14, null]);
+  assert.deepEqual(result[1].monthlyAc1, [20, null, null]);
+});
+
 test("bulletin PDF contains trimester grades, monthly absence totals and full absence details", async () => {
   const data = {
     schoolName: "Escola de Exemplo", schoolAddress: "Luanda", academicYear: "2026/2027", turmaName: "10.ª A", curso: "Informática", classe: 10,

@@ -183,6 +183,62 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     const values = [grade.mac, data.educationType === "ENSINO_GERAL" ? grade.ac2 : grade.npp, grade.npt, grade.mt];
     tableRow([grade.disciplina, ...values.map(mark)], gradeWidths, [ink, ...values.map((value) => value == null ? ink : monthlyGradeColor(value, data.gradeScale))]);
   }
+  if (data.grades.length) {
+    y += 28;
+    section("Evolução mensal por disciplina", 100);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...ink);
+    doc.text("Média das notas semanais de cada mês (AC1); provas trimestrais apresentadas separadamente.", margin, y, { maxWidth: contentWidth });
+    y += 20;
+    const monthLabels = [0, 1, 2].map((offset) => new Intl.DateTimeFormat("pt-AO", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(data.start.getUTCFullYear(), data.start.getUTCMonth() + offset, 1))));
+    const labelWidth = 112;
+    const barX = margin + labelWidth;
+    const barWidth = contentWidth - labelWidth - 48;
+    const barHeight = 9;
+    const lineHeight = 19;
+    for (const grade of data.grades) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      const titleLines = doc.splitTextToSize(grade.disciplina, contentWidth - 20) as string[];
+      const entries: Array<{ label: string; value: number | null | undefined }> = monthLabels.map((label, index) => ({ label, value: grade.monthlyAc1?.[index] }));
+      entries.push({ label: "NPT", value: grade.npt });
+      if (data.educationType === "ENSINO_TECNICO") entries.push({ label: "NPP", value: grade.npp });
+      const cardHeight = 16 + titleLines.length * 12 + entries.length * lineHeight + 10;
+      if (y + cardHeight > height - 46) {
+        header();
+        section("Evolução mensal por disciplina (continuação)", cardHeight + 20);
+      }
+      doc.setFillColor(255, 248, 242);
+      doc.roundedRect(margin, y, contentWidth, cardHeight, 9, 9, "F");
+      doc.setTextColor(...ink);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text(titleLines, margin + 10, y + 15);
+      const entriesY = y + 16 + titleLines.length * 12;
+      entries.forEach(({ label, value }, index) => {
+        const rowY = entriesY + index * lineHeight;
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...ink);
+        doc.text(label, margin + 10, rowY + 7, { maxWidth: labelWidth - 15 });
+        doc.setFillColor(236, 211, 198);
+        doc.roundedRect(barX, rowY, barWidth, barHeight, 3, 3, "F");
+        if (value != null && Number.isFinite(value) && data.gradeScale > 0) {
+          const filledWidth = barWidth * Math.max(0, Math.min(1, value / data.gradeScale));
+          if (filledWidth > 0) {
+            doc.setFillColor(...monthlyGradeColor(value, data.gradeScale));
+            doc.roundedRect(barX, rowY, filledWidth, barHeight, Math.min(3, filledWidth / 2), Math.min(3, filledWidth / 2), "F");
+          }
+        }
+        doc.setFont("helvetica", "bold");
+        const valueColor: readonly [number, number, number] = value == null ? ink : monthlyGradeColor(value, data.gradeScale);
+        doc.setTextColor(...valueColor);
+        doc.text(mark(value), margin + contentWidth - 10, rowY + 7, { align: "right" });
+      });
+      y += cardHeight + 10;
+    }
+  }
   y += 28;
   section("Resumo de faltas por mês", 80);
   const absenceWidths = [contentWidth - 3 * 75, 75, 75, 75];

@@ -1,12 +1,13 @@
 import { jsPDF } from "jspdf";
 import type { PautaPaperSize, PautaComponente } from "@/lib/pauta-export";
-import { calcularNotasTrimestrais, calcularMT, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
+import { calcularMediasMensaisAC1, calcularNotasTrimestrais, calcularMT, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
 import type { BoletimTrimester } from "@/lib/trimester-periods";
+import { trimesterCalendarBounds } from "@/lib/trimester-periods";
 
 export { getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-periods";
 export type { BoletimTrimester } from "@/lib/trimester-periods";
 
-export type BoletimGrade = { disciplina: string; componente: PautaComponente; mac: number | null; npp?: number | null; ac2?: number | null; npt: number | null; mt: number | null };
+export type BoletimGrade = { disciplina: string; componente: PautaComponente; mac: number | null; npp?: number | null; ac2?: number | null; npt: number | null; mt: number | null; monthlyAc1?: [number | null, number | null, number | null] };
 export type BoletimAbsence = { dia: Date | string; subject: string; tempo: string; faultType: string; justified: boolean };
 export type BoletimStudent = { name: string; active: boolean; grades: BoletimGrade[]; absences: BoletimAbsence[] };
 export type TrimesterBulletinData = {
@@ -54,6 +55,7 @@ export function calculateStudentBulletinGrades(input: {
       mt: trimesterMT,
       ac1: source.ac1,
       ac2: source.ac2,
+      monthlyAc1: calcularMediasMensaisAC1(grades.filter((grade) => grade.subject === discipline.disciplina), trimesterCalendarBounds(academicYear, trimester).start),
     };
     return educationType === "ENSINO_GERAL" ? base : { ...base, npp: source.npp };
   });

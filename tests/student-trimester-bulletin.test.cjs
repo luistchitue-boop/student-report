@@ -36,8 +36,8 @@ const input = {
   trimester: "I", start: new Date("2026-09-01T00:00:00Z"), end: new Date("2026-11-30T23:59:59Z"),
   educationType: "ENSINO_TECNICO", gradeScale: 20,
   grades: [
-    { disciplina: "Matemática", componente: "CIENTIFICA", mac: 9.5, npp: 12, npt: 14, mt: 11.75 },
-    { disciplina: "Física", componente: "CIENTIFICA", mac: 17, npp: null, npt: 18, mt: 17.5 },
+    { disciplina: "Matemática", componente: "CIENTIFICA", mac: 9.5, npp: 12, npt: 14, mt: 11.75, monthlyAc1: [8, 10, 12] },
+    { disciplina: "Física", componente: "CIENTIFICA", mac: 17, npp: null, npt: 18, mt: 17.5, monthlyAc1: [0, null, 18] },
   ],
   absences: [
     { dia: "2026-09-09T00:00:00Z", subject: "Matemática", tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false },
@@ -54,6 +54,16 @@ test("portrait bulletin presents student identity, council grade columns and com
   for (const value of ["BOLETIM TRIMESTRAL", "Ana Exemplo", "Desempenho por disciplina", "Matemática", "Física", "MAC", "NPP", "NPT", "MT", "09.50", "12.00", "14.00", "11.75", "Resumo de faltas por mês", "Detalhe das faltas", "09/09/2026", "15/10/2026", "Justificada", "Injustificada", "Bom"]) {
     assert.ok(text.includes(value), `Missing ${value}`);
   }
+});
+
+test("student PDF compares three monthly AC1 averages with trimester tests for every subject", async () => {
+  const text = await pdfText(generateStudentTrimesterBulletinPdf(input));
+  assert.ok(text.includes("Evolução mensal por disciplina"));
+  assert.ok(text.includes("Média das notas semanais de cada mês (AC1)"));
+  for (const month of ["setembro", "outubro", "novembro"]) assert.ok(text.toLocaleLowerCase("pt-AO").includes(month));
+  for (const value of ["08.00", "10.00", "12.00", "00.00"]) assert.ok(text.includes(value), `missing chart value ${value}`);
+  assert.ok(text.includes("NPT") && text.includes("NPP"));
+  assert.ok(text.includes("Observações semanais do coordenador"), "existing sections are retained");
 });
 
 test("general education uses AC2 and preserves details across multiple pages", async () => {

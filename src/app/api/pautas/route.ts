@@ -4,7 +4,7 @@ import { PDFDocument } from "pdf-lib";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { studentRosterOrderBy } from "@/lib/student-roster-order";
-import { avaliarTransicao, calcularCFC, calcularNotasTrimestrais, calcularPautaDisciplina, type ClassePauta, type Exame, type FaseAvaliacao, type MatrizCurricular } from "@/lib/pauta-calculator";
+import { avaliarTransicao, calcularCFC, calcularMediasMensaisAC1, calcularNotasTrimestrais, calcularPautaDisciplina, type ClassePauta, type Exame, type FaseAvaliacao, type MatrizCurricular } from "@/lib/pauta-calculator";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaReportType } from "@/lib/pauta-export";
@@ -159,6 +159,7 @@ export async function GET(request: NextRequest) {
     if (!activeStudents.length) return NextResponse.json({ error: "Não existem alunos activos para emitir boletins." }, { status: 404 });
     const merged = await PDFDocument.create();
     for (const student of activeStudents) {
+      const sourceGrades = turma.students.find((entry) => entry.id === student.id)?.grades ?? [];
       const bytes = generateStudentTrimesterBulletinPdf({
         schoolName: access.school.school.name,
         schoolAddress: access.school.school.address,
@@ -171,7 +172,7 @@ export async function GET(request: NextRequest) {
         trimester,
         start: bounds.start,
         end: new Date(bounds.endExclusive.getTime() - 1),
-        grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"] })),
+        grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"], monthlyAc1: calcularMediasMensaisAC1(sourceGrades.filter((grade) => grade.subject === subject.disciplina), bounds.start) })),
         absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
         weeklyObservations: observationsByStudent.get(student.id) ?? [],
       });

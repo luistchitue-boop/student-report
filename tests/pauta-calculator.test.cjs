@@ -56,6 +56,19 @@ test("pauta MAC uses the latest cumulative monthly AC1 through each trimester re
   assert.equal(pauta.calcularMACMaisRecenteAC1(grades, "2026/2027", "III"), 15);
 });
 
+test("monthly AC1 chart averages only fully contained weekly grades and preserves missing months and zero", () => {
+  const grades = [
+    { term: "Semanal:2026-09-07:2026-09-11", value: 10, assessmentType: null },
+    { term: "Semanal:2026-09-14:2026-09-18", value: 14, assessmentType: null },
+    { term: "Semanal:2026-09-28:2026-10-02", value: 20, assessmentType: null },
+    { term: "Semanal:2026-10-05:2026-10-09", value: 0, assessmentType: null },
+    { term: "Semanal:2026-11-02:2026-11-06", value: 18, assessmentType: "NPT" },
+    { term: "Semanal:2026-12-07:2026-12-11", value: 19, assessmentType: null },
+  ];
+  assert.deepEqual(pauta.calcularMediasMensaisAC1(grades, new Date("2026-09-01T00:00:00Z")), [12, 0, null]);
+  assert.deepEqual(pauta.calcularMediasMensaisAC1([{ term: "Semanal:2027-01-04:2027-01-08", value: 7.55, assessmentType: null }], new Date("2027-01-01T00:00:00Z")), [7.55, null, null]);
+});
+
 test("final discipline grade rounds 9.49 down and 9.50 up", () => {
   const base = { classe: 11, temExameFinal: false, mt1: 9.49, mt2: 9.49, mt3: 9.49 };
   assert.equal(pauta.calcularMFD(base).mfd, 9);
