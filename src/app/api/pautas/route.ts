@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PautaAvaliacaoFinalTipo, PautaEpocaExame, PautaTipoExame, PrismaClient } from "@prisma/client";
+import { PDFDocument } from "pdf-lib";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { studentRosterOrderBy } from "@/lib/student-roster-order";
-import { avaliarTransicao, calcularCFC, calcularMAC, calcularMACComAC2, calcularMACMaisRecenteAC1, calcularPautaDisciplina, type AvaliacaoTrimestral, type ClassePauta, type Exame, type FaseAvaliacao, type MatrizCurricular } from "@/lib/pauta-calculator";
+import { avaliarTransicao, calcularCFC, calcularNotasTrimestrais, calcularPautaDisciplina, type ClassePauta, type Exame, type FaseAvaliacao, type MatrizCurricular } from "@/lib/pauta-calculator";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaReportType } from "@/lib/pauta-export";
-import { generateTrimesterBulletinPdf, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
+import { trimesterCalendarBounds } from "@/lib/trimester-periods";
+import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -78,7 +80,7 @@ async function findTurma(turmaId: string, userId: string, schoolId: string, acad
       id: true, name: true, educationType: true, isInternship: true, gradeScale: true,
       matrizCurricular: { include: { disciplinas: { orderBy: { disciplina: "asc" }, include: { exames: true } } } },
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
-      students: { orderBy: studentRosterOrderBy, select: { id: true, name: true, active: true, avatarUrl: true, grades: { select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } }, absences: { where: { justified: false }, select: { subject: true } }, examesPauta: { where: { epoca: { in: [PautaEpocaExame.ORDINARIA, PautaEpocaExame.RECURSO] } }, select: { id: true, studentId: true, epoca: true, nota: true, notaEscrita: true, notaPratica: true, matrizDisciplinaId: true } }, avaliacoesPauta: { select: { matrizDisciplinaId: true, mac1: true, npt1: true, mac2: true, npt2: true, mac3: true, npt3: true } }, notasConclusaoPauta: { select: { tipo: true, valor: true } } } },
+      students: { orderBy: studentRosterOrderBy, select: { id: true, name: true, active: true, avatarUrl: true, grades: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } }, absences: { where: { justified: false }, select: { subject: true } }, examesPauta: { where: { epoca: { in: [PautaEpocaExame.ORDINARIA, PautaEpocaExame.RECURSO] } }, select: { id: true, studentId: true, epoca: true, nota: true, notaEscrita: true, notaPratica: true, matrizDisciplinaId: true } }, avaliacoesPauta: { select: { matrizDisciplinaId: true, mac1: true, npt1: true, mac2: true, npt2: true, mac3: true, npt3: true } }, notasConclusaoPauta: { select: { tipo: true, valor: true } } } },
     },
   });
 }
@@ -90,32 +92,14 @@ function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "
   const students = turma.students.map((student) => {
     const subjects = matrix.disciplinas.map((subjectConfig) => {
       const grades = student.grades.filter((grade) => grade.subject === subjectConfig.disciplina);
-      const npt = (trimester: "I" | "II" | "III") => grades.find((grade) => grade.trimester === trimester && grade.assessmentType === "NPT")?.value ?? null;
-      const ac2 = (trimester: "I" | "II" | "III") => grades.filter((grade) => grade.trimester === trimester && grade.assessmentType === "AC2").sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0]?.value ?? null;
       const savedAssessment = student.avaliacoesPauta.find((item) => item.matrizDisciplinaId === subjectConfig.id);
-      const nppGrades = grades.filter((grade) => grade.assessmentType === "NPP" && grade.trimester === trimester);
-      const npp = nppGrades.length ? calcularMAC(nppGrades.map((grade) => grade.value)) : null;
-      const ac1Values = {
-        I: calcularMACMaisRecenteAC1(grades, academicYear, "I") ?? savedAssessment?.mac1 ?? null,
-        II: calcularMACMaisRecenteAC1(grades, academicYear, "II") ?? savedAssessment?.mac2 ?? null,
-        III: calcularMACMaisRecenteAC1(grades, academicYear, "III") ?? savedAssessment?.mac3 ?? null,
-      };
-      const ac2Values = { I: ac2("I"), II: ac2("II"), III: ac2("III") };
-      const mac = (selectedTrimester: "I" | "II" | "III") => turma.educationType === "ENSINO_GERAL"
-        ? calcularMACComAC2(ac1Values[selectedTrimester], ac2Values[selectedTrimester])
-        : ac1Values[selectedTrimester];
-      const assessment: AvaliacaoTrimestral = {
-        ac21: ac2Values.I, ac22: ac2Values.II, ac23: ac2Values.III,
-        mac1: mac("I"), npt1: npt("I") ?? savedAssessment?.npt1 ?? null,
-        mac2: mac("II"), npt2: npt("II") ?? savedAssessment?.npt2 ?? null,
-        mac3: mac("III"), npt3: npt("III") ?? savedAssessment?.npt3 ?? null,
-      };
+      const { avaliacoes: assessment, npp, ac1, ac2 } = calcularNotasTrimestrais(grades, academicYear, trimester, turma.educationType, savedAssessment);
       const ordinary = fase === "ANTES_EXAMES" ? undefined : student.examesPauta.find((exam) => exam.matrizDisciplinaId === subjectConfig.id && exam.epoca === PautaEpocaExame.ORDINARIA);
       const resource = fase === "APOS_EXAMES_RECURSO" ? student.examesPauta.find((exam) => exam.matrizDisciplinaId === subjectConfig.id && exam.epoca === PautaEpocaExame.RECURSO) : undefined;
       const examData = (exam: typeof ordinary): Exame | null => exam ? { tipo: subjectConfig.tipoExame, nota: exam.nota, notaEscrita: exam.notaEscrita, notaPratica: exam.notaPratica, pesoEscrito: subjectConfig.pesoExameEscrito, pesoPratico: subjectConfig.pesoExamePratico } : null;
       const absenceCount = student.absences.filter((absence) => absence.subject === subjectConfig.disciplina).length;
       const result = calcularPautaDisciplina({ disciplina: subjectConfig.disciplina, matriz: { disciplina: subjectConfig.disciplina, componente: subjectConfig.componente, isNuclear: subjectConfig.isNuclear, temExameFinal: subjectConfig.temExameFinal, tipoExame: subjectConfig.tipoExame, pesoExameEscrito: subjectConfig.pesoExameEscrito, pesoExamePratico: subjectConfig.pesoExamePratico }, avaliacoes: assessment, classe: config.classe, usarNPT3: turma.educationType === "ENSINO_GERAL", exame: examData(ordinary), exameRecurso: examData(resource), exameRecursoDirecto: config.exameRecursoDirecto, faltasInjustificadas: absenceCount, limiteFaltas: subjectConfig.limiteFaltas });
-      return { ...result, componente: subjectConfig.componente, npp, ac1: ac1Values[trimester], ac2: ac2Values[trimester], exameOrdinario: examData(ordinary), exameRecurso: examData(resource), faltasInjustificadas: absenceCount };
+      return { ...result, componente: subjectConfig.componente, npp, ac1, ac2, exameOrdinario: examData(ordinary), exameRecurso: examData(resource), faltasInjustificadas: absenceCount };
     });
     const finalGrades = student.notasConclusaoPauta;
     const mediaGlobal10a12 = finalGrades.find((grade) => grade.tipo === PautaAvaliacaoFinalTipo.MEDIA_GLOBAL_10_12)?.valor ?? null;
@@ -162,27 +146,29 @@ export async function GET(request: NextRequest) {
     for (const absence of absences) absencesByStudent.set(absence.studentId, [...(absencesByStudent.get(absence.studentId) ?? []), absence]);
     const pauta = computePauta(turma, "ANTES_EXAMES", trimester, academicYear);
     if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar o boletim." }, { status: 409 });
-    const bytes = generateTrimesterBulletinPdf({
-      schoolName: access.school.school.name,
-      schoolAddress: access.school.school.address,
-      academicYear,
-      turmaName: turma.name,
-      curso: pauta.matrix.curso,
-      classe: pauta.matrix.classe,
-      educationType: turma.educationType,
-      gradeScale: turma.gradeScale,
-      trimester,
-      start: bounds.start,
-      end: new Date(bounds.endExclusive.getTime() - 1),
-      paperSize,
-      disciplinas: pauta.matrix.disciplinas.map(({ disciplina, componente }) => ({ disciplina, componente })),
-      students: pauta.students.map((student) => ({
-        name: student.name,
-        active: student.active,
-        grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac1: subject.ac1, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"] })),
+    const activeStudents = pauta.students.filter((student) => student.active);
+    if (!activeStudents.length) return NextResponse.json({ error: "Não existem alunos activos para emitir boletins." }, { status: 404 });
+    const merged = await PDFDocument.create();
+    for (const student of activeStudents) {
+      const bytes = generateStudentTrimesterBulletinPdf({
+        schoolName: access.school.school.name,
+        schoolAddress: access.school.school.address,
+        schoolWebsite: access.school.school.website,
+        academicYear,
+        turmaName: turma.name,
+        studentName: student.name,
+        educationType: turma.educationType,
+        gradeScale: turma.gradeScale,
+        trimester,
+        start: bounds.start,
+        end: new Date(bounds.endExclusive.getTime() - 1),
+        grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"] })),
         absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
-      })),
-    });
+      });
+      const pdf = await PDFDocument.load(bytes);
+      for (const page of await merged.copyPages(pdf, pdf.getPageIndices())) merged.addPage(page);
+    }
+    const bytes = await merged.save();
     const filename = `boletim-trimestral-${trimester.toLowerCase()}-${turma.name.toLocaleLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-")}.pdf`;
     return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
   }

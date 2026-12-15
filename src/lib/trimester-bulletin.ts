@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import type { PautaPaperSize, PautaComponente } from "@/lib/pauta-export";
-import { calcularMAC, calcularMACComAC2, calcularMACMaisRecenteAC1, calcularMT, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
+import { calcularNotasTrimestrais, calcularMT, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
 import type { BoletimTrimester } from "@/lib/trimester-periods";
 
 export { getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-periods";
@@ -34,40 +34,15 @@ export function calculateStudentBulletinGrades(input: {
   trimester: BoletimTrimester;
   educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
   classe: ClassePauta;
-  disciplines: Array<{ disciplina: string; componente: PautaComponente; temExameFinal: boolean }>;
+  disciplines: Array<{ id?: string; disciplina: string; componente: PautaComponente; temExameFinal: boolean }>;
+  savedAssessments?: Array<AvaliacaoTrimestral & { matrizDisciplinaId: string }>;
 }): BoletimGrade[] {
-  const { grades, academicYear, trimester, educationType, classe, disciplines } = input;
-  const ac1 = (subject: string, selected: BoletimTrimester) => calcularMACMaisRecenteAC1(
-    grades.filter((grade) => grade.subject === subject).map((grade) => ({ term: grade.term, value: grade.value, assessmentType: grade.assessmentType })),
-    academicYear,
-    selected,
-  );
-  const ac2 = (subject: string, selected: BoletimTrimester) => grades
-    .filter((grade) => grade.subject === subject && grade.assessmentType === "AC2" && grade.trimester === selected)
-    .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0]?.value ?? null;
-  const npp = (subject: string, selected: BoletimTrimester) => calcularMAC(grades.filter((grade) => grade.subject === subject && grade.assessmentType === "NPP" && grade.trimester === selected).map((grade) => grade.value));
-  const npt = (subject: string, selected: BoletimTrimester) => grades
-    .filter((grade) => grade.subject === subject && grade.assessmentType === "NPT" && grade.trimester === selected)
-    .sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime())[0]?.value ?? null;
-  const assessmentsBySubject = new Map<string, { ac1: Record<BoletimTrimester, number | null>; ac2: Record<BoletimTrimester, number | null>; values: AvaliacaoTrimestral }>();
-  for (const discipline of disciplines) {
-    const firstAc1 = { I: ac1(discipline.disciplina, "I"), II: ac1(discipline.disciplina, "II"), III: ac1(discipline.disciplina, "III") };
-    const secondAc = { I: ac2(discipline.disciplina, "I"), II: ac2(discipline.disciplina, "II"), III: ac2(discipline.disciplina, "III") };
-    const mac = (selected: BoletimTrimester) => educationType === "ENSINO_GERAL" ? calcularMACComAC2(firstAc1[selected], secondAc[selected]) : firstAc1[selected];
-    assessmentsBySubject.set(discipline.disciplina, {
-      ac1: firstAc1,
-      ac2: secondAc,
-      values: {
-        mac1: mac("I"), npt1: npt(discipline.disciplina, "I"),
-        mac2: mac("II"), npt2: npt(discipline.disciplina, "II"),
-        mac3: mac("III"), npt3: npt(discipline.disciplina, "III"),
-      },
-    });
-  }
+  const { grades, academicYear, trimester, educationType, classe, disciplines, savedAssessments } = input;
   return disciplines.map((discipline) => {
-    const source = assessmentsBySubject.get(discipline.disciplina)!;
+    const saved = savedAssessments?.find((assessment) => discipline.id && assessment.matrizDisciplinaId === discipline.id);
+    const source = calcularNotasTrimestrais(grades.filter((grade) => grade.subject === discipline.disciplina), academicYear, trimester, educationType, saved);
     const trimesterNumber = trimester === "I" ? "1" : trimester === "II" ? "2" : "3";
-    const values = source.values;
+    const values = source.avaliacoes;
     const trimesterMT = trimester === "I" ? calcularMT(values.mac1, values.npt1)
       : trimester === "II" ? calcularMT(values.mac2, values.npt2)
         : calcularMT3({ ...values, classe, temExameFinal: discipline.temExameFinal, usarNPT3: educationType === "ENSINO_GERAL" });
@@ -77,10 +52,10 @@ export function calculateStudentBulletinGrades(input: {
       mac: values[`mac${trimesterNumber}` as "mac1" | "mac2" | "mac3"],
       npt: values[`npt${trimesterNumber}` as "npt1" | "npt2" | "npt3"],
       mt: trimesterMT,
-      ac1: source.ac1[trimester],
-      ac2: source.ac2[trimester],
+      ac1: source.ac1,
+      ac2: source.ac2,
     };
-    return educationType === "ENSINO_GERAL" ? base : { ...base, npp: npp(discipline.disciplina, trimester) };
+    return educationType === "ENSINO_GERAL" ? base : { ...base, npp: source.npp };
   });
 }
 

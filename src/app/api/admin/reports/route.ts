@@ -19,7 +19,8 @@ import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academ
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 import { monthlyGradeColor } from "@/lib/monthly-grade-color";
 import { latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
-import { calculateStudentBulletinGrades, generateTrimesterBulletinPdf, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
+import { calculateStudentBulletinGrades, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
+import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
 
 declare global {
   var prismaAdminReports: PrismaClient | undefined;
@@ -798,13 +799,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "O armazenamento de relatórios não está configurado. Adicione BLOB_READ_WRITE_TOKEN." }, { status: 500 });
     }
 
-    const observationBounds = observationPeriodBounds(period.start, period.end);
+    const bulletinBounds = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester ? trimesterCalendarBounds(schoolContext.academicYear ?? "2026/2027", bulletinTrimester) : null;
+    const observationBounds = bulletinBounds ? { gte: bulletinBounds.start, lt: bulletinBounds.endExclusive } : observationPeriodBounds(period.start, period.end);
     const currentPeriodStart = formatPeriodDate(period.start);
     const currentPeriodEnd = formatPeriodDate(period.end);
     const [periodEndYear, periodEndMonth, periodEndDay] = currentPeriodEnd.split("-").map(Number);
     const monthlyAbsenceStart = new Date(`${currentPeriodStart}T00:00:00.000Z`);
     const monthlyAbsenceEndExclusive = new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
-    const bulletinBounds = bulletinTrimester ? trimesterCalendarBounds(schoolContext.academicYear ?? "2026/2027", bulletinTrimester) : null;
     const absenceStartDate = bulletinBounds?.start ?? monthlyAbsenceStart;
     const absenceEndExclusive = bulletinBounds?.endExclusive ?? monthlyAbsenceEndExclusive;
     const previousPeriodStart = previousPeriod ? formatPeriodDate(previousPeriod.start) : null;
@@ -818,7 +819,7 @@ export async function POST(request: Request) {
     const turmas = await prisma.turma.findMany({
       where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       include: {
-        matrizCurricular: { select: { curso: true, classe: true, disciplinas: { select: { disciplina: true, componente: true, temExameFinal: true } } } },
+        matrizCurricular: { select: { curso: true, classe: true, disciplinas: { orderBy: { disciplina: "asc" }, select: { id: true, disciplina: true, componente: true, temExameFinal: true } } } },
         coordinator: { select: { name: true } },
         teacherAssignments: {
           where: { isMain: true, teacher: { user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } } },
@@ -830,7 +831,8 @@ export async function POST(request: Request) {
           include: {
             parents: { select: { id: true, name: true, email: true, phone: true } },
             weeklyObservations: { where: { weekStart: observationBounds }, orderBy: { weekStart: "asc" }, select: { weekStart: true, weekEnd: true, behavior: true, teacherObservation: true } },
-            grades: { where: { OR: [{ term: { startsWith: "Semanal:" } }, { assessmentType: { in: ["AC2", "NPP", "NPT"] } }] }, select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } },
+            grades: { where: { OR: [{ term: { startsWith: "Semanal:" } }, { assessmentType: { in: ["AC2", "NPP", "NPT"] } }] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } },
+            avaliacoesPauta: { select: { matrizDisciplinaId: true, mac1: true, npt1: true, mac2: true, npt2: true, mac3: true, npt3: true } },
             absences: { where: { dia: { gte: absenceStartDate, lt: absenceEndExclusive } } },
           },
         },
@@ -901,7 +903,7 @@ export async function POST(request: Request) {
           continue;
         }
         const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
-          ? calculateStudentBulletinGrades({ grades: student.grades, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas.map(({ disciplina, componente, temExameFinal }) => ({ disciplina, componente, temExameFinal })) })
+          ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
           : null;
         if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac !== null || grade.npt !== null || grade.mt !== null || grade.npp != null || grade.ac2 != null) && currentAbsences.length === 0) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações nem faltas registadas no trimestre." });
@@ -911,22 +913,29 @@ export async function POST(request: Request) {
           if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && bulletinBounds && bulletinGrades) {
             const matrix = turma.matrizCurricular;
             if (!matrix) throw new Error("Configure a matriz curricular antes de emitir o boletim.");
-            const disciplinas = matrix.disciplinas.map((discipline) => ({ disciplina: discipline.disciplina, componente: discipline.componente, temExameFinal: discipline.temExameFinal }));
-            return Buffer.from(generateTrimesterBulletinPdf({
+            const [logo, avatar, qrCode] = await Promise.all([
+              loadImageDataUrl(schoolContext.school.logoUrl, schoolContext.school.id === "legacy-neph-school"),
+              loadCircularAvatarDataUrl(student.avatarUrl),
+              generateWebsiteQrDataUrl(schoolContext.school.website),
+            ]);
+            return Buffer.from(generateStudentTrimesterBulletinPdf({
               schoolName: schoolContext.school.name,
               schoolAddress: schoolContext.school.address,
+              schoolWebsite: schoolContext.school.website,
               academicYear: schoolContext.academicYear ?? "2026/2027",
               turmaName: turma.name,
-              curso: matrix.curso,
-              classe: matrix.classe,
+              studentName: student.name,
               educationType: turma.educationType,
               gradeScale: turma.gradeScale,
               trimester: bulletinTrimester,
               start: bulletinBounds.start,
               end: new Date(bulletinBounds.endExclusive.getTime() - 1),
-              paperSize: "a4",
-              disciplinas,
-              students: [{ name: student.name, active: student.active, grades: bulletinGrades, absences: currentAbsences.map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })) }],
+              grades: bulletinGrades,
+              absences: currentAbsences.map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
+              behavior,
+              teacherName: reportTeacherName,
+              teacherPhone: reportTeacherPhone,
+              logo, avatar, qrCode,
             }));
           }
           return generateStudentReportPdf({

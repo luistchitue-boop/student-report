@@ -29,7 +29,7 @@ mod.require = (id) => id === "@/lib/pauta-calculator" ? pautaModule.exports : id
 mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, filename);
-const { generateTrimesterBulletinPdf, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } = mod.exports;
+const { calculateStudentBulletinGrades, generateTrimesterBulletinPdf, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } = mod.exports;
 
 const months = [
   ["I", "2026-09-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"],
@@ -51,6 +51,23 @@ test("bulletins are released from December, April and August periods only", () =
   assert.equal(getBulletinTrimesterForReportMonth(3), "II");
   assert.equal(getBulletinTrimesterForReportMonth(7), "III");
   for (const month of [0, 1, 2, 4, 5, 6, 8, 9, 10]) assert.equal(getBulletinTrimesterForReportMonth(month), null);
+});
+
+test("student bulletin uses the same saved-assessment fallback and duplicate-grade selection as council", () => {
+  const grades = [
+    { subject: "Matemática", term: "Trimestral:II", assessmentType: "NPT", trimester: "II", value: 10, createdAt: new Date("2027-03-01") },
+    { subject: "Matemática", term: "Trimestral:II", assessmentType: "NPT", trimester: "II", value: 18, createdAt: new Date("2027-03-02") },
+    { subject: "Matemática", term: "Trimestral:II", assessmentType: "AC2", trimester: "II", value: 16, createdAt: new Date("2027-03-01") },
+    { subject: "Matemática", term: "Trimestral:II", assessmentType: "NPP", trimester: "II", value: 14, createdAt: new Date("2027-03-01") },
+  ];
+  const saved = { matrizDisciplinaId: "math", mac1: 10, npt1: 12, mac2: 12, npt2: 15, mac3: null, npt3: null };
+  const base = { grades, savedAssessments: [saved], academicYear: "2026/2027", trimester: "II", classe: 10, disciplines: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] };
+  const [technical] = calculateStudentBulletinGrades({ ...base, educationType: "ENSINO_TECNICO" });
+  assert.deepEqual([technical.mac, technical.npp, technical.npt, technical.mt], [12, 14, 10, 11]);
+  const [general] = calculateStudentBulletinGrades({ ...base, educationType: "ENSINO_GERAL" });
+  assert.deepEqual([general.mac, general.ac2, general.npt, general.mt], [14, 16, 10, 12]);
+  const [fallback] = calculateStudentBulletinGrades({ ...base, grades: [], educationType: "ENSINO_TECNICO" });
+  assert.deepEqual([fallback.mac, fallback.npt, fallback.mt], [12, 15, 13.5]);
 });
 
 test("bulletin PDF contains trimester grades, monthly absence totals and full absence details", async () => {

@@ -1,0 +1,69 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Exercise the PDF renderer in Node. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+const { PDFDocument } = require("pdf-lib");
+
+function load(file, mocks = {}) {
+  const filename = path.resolve(__dirname, `../src/lib/${file}.ts`);
+  const mod = new Module(filename, module);
+  mod.filename = filename;
+  mod.paths = Module._nodeModulePaths(path.dirname(filename));
+  mod.require = (id) => Object.hasOwn(mocks, id) ? mocks[id] : require(id);
+  mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
+  return mod.exports;
+}
+const { generateStudentTrimesterBulletinPdf } = load("student-trimester-bulletin", { "@/lib/monthly-grade-color": load("monthly-grade-color") });
+
+async function pdfText(bytes) {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+  const doc = await task.promise;
+  const pages = [];
+  for (let index = 1; index <= doc.numPages; index++) {
+    const page = await doc.getPage(index);
+    pages.push((await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" "));
+  }
+  await task.destroy();
+  return pages.join(" ");
+}
+
+const input = {
+  schoolName: "Escola Exemplo", schoolAddress: "Huambo", studentName: "Ana Exemplo", turmaName: "10 A", academicYear: "2026/2027",
+  trimester: "I", start: new Date("2026-09-01T00:00:00Z"), end: new Date("2026-11-30T23:59:59Z"),
+  educationType: "ENSINO_TECNICO", gradeScale: 20,
+  grades: [
+    { disciplina: "Matemática", componente: "CIENTIFICA", mac: 9.5, npp: 12, npt: 14, mt: 11.75 },
+    { disciplina: "Física", componente: "CIENTIFICA", mac: 17, npp: null, npt: 18, mt: 17.5 },
+  ],
+  absences: [
+    { dia: "2026-09-09T00:00:00Z", subject: "Matemática", tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false },
+    { dia: "2026-10-15T00:00:00Z", subject: "Física", tempo: "2.ª Chamada", faultType: "FALTA_DE_MATERIAL", justified: true },
+  ], behavior: "Bom",
+};
+
+test("portrait bulletin presents student identity, council grade columns and complete trimester absences", async () => {
+  const bytes = generateStudentTrimesterBulletinPdf(input);
+  const doc = await PDFDocument.load(bytes);
+  const { width, height } = doc.getPage(0).getSize();
+  assert.ok(height > width, "student bulletin must be A4 portrait like the monthly report");
+  const text = await pdfText(bytes);
+  for (const value of ["BOLETIM TRIMESTRAL", "Ana Exemplo", "Desempenho por disciplina", "Matemática", "Física", "MAC", "NPP", "NPT", "MT", "09.50", "12.00", "14.00", "11.75", "Resumo de faltas por mês", "Detalhe das faltas", "09/09/2026", "15/10/2026", "Justificada", "Injustificada", "Bom"]) {
+    assert.ok(text.includes(value), `Missing ${value}`);
+  }
+});
+
+test("general education uses AC2 and preserves details across multiple pages", async () => {
+  const absences = Array.from({ length: 48 }, (_, index) => ({ dia: "2026-10-15T00:00:00Z", subject: `Disciplina ${index + 1}`, tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false }));
+  const bytes = generateStudentTrimesterBulletinPdf({ ...input, educationType: "ENSINO_GERAL", grades: [{ ...input.grades[0], ac2: 15 }], absences });
+  const doc = await PDFDocument.load(bytes);
+  assert.ok(doc.getPageCount() >= 3);
+  const text = await pdfText(bytes);
+  assert.ok(text.includes("AC2"));
+  assert.ok(!text.includes("NPP"));
+  assert.ok(text.includes("15.00"));
+  assert.ok(text.includes("Disciplina 48"), "last absence remains present after pagination");
+});

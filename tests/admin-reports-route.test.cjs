@@ -33,6 +33,7 @@ function setup(observations, includeSibling = false) {
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
+    avaliacoesPauta: [],
     grades: [
       { subject: "Matemática", value: 12, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") },
       { subject: "Matemática", value: 14, term: "Trimestral:I", assessmentType: "NPP", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
@@ -42,10 +43,11 @@ function setup(observations, includeSibling = false) {
   const sibling = {
     id: "sibling", name: "Bruno Silva", active: true, avatarUrl: null,
     parents: [{ id: "sibling-parent", name: "José Silva", email: "jose@escola.ao", phone: null }],
+    avaliacoesPauta: [],
     grades: [{ subject: "Matemática", value: 18, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") }],
     absences: [],
   };
-  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professor" }, teacherAssignments: [] };
+  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professor" }, teacherAssignments: [] };
   const prisma = {
     turma: { findMany: async (query) => {
       state.queries.push(query);
@@ -119,6 +121,10 @@ function setup(observations, includeSibling = false) {
       "@/lib/trimester-periods": realHelpers["@/lib/trimester-periods"],
       "jspdf": { jsPDF: FakePdf },
     }),
+    "@/lib/student-trimester-bulletin": loadTypeScript(path.join(root, "src/lib/student-trimester-bulletin.ts"), {
+      "@/lib/monthly-grade-color": realHelpers["@/lib/monthly-grade-color"],
+      "jspdf": { jsPDF: FakePdf },
+    }),
   };
   // Isolate the route's cached Prisma client without altering any existing global.
   const originalPrisma = globalThis.prismaAdminReports;
@@ -129,7 +135,7 @@ function setup(observations, includeSibling = false) {
     if (originalPrisma === undefined) delete globalThis.prismaAdminReports;
     else globalThis.prismaAdminReports = originalPrisma;
   }
-  return { state, post };
+  return { state, post, student };
 }
 
 const cases = [
@@ -258,4 +264,21 @@ test("trimester bulletin cannot be sent in a month outside its release schedule"
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /Dezembro, Abril e Agosto/);
   } finally { console.error = originalError; }
+});
+
+test("bulletin preview displays council fallback MAC and NPT when no mini-pauta grades exist", async () => {
+  const { state, post, student } = setup([]);
+  student.grades = [];
+  student.avaliacoesPauta = [{ matrizDisciplinaId: "math", mac1: 12, npt1: 16, mac2: null, npt2: null, mac3: null, npt3: null }];
+  const response = await post(new Request("http://localhost/api/admin/reports", {
+    method: "POST",
+    body: JSON.stringify({ preview: true, reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"] }),
+  }));
+  assert.equal(response.status, 200);
+  const text = JSON.parse(Buffer.from(await response.arrayBuffer()).toString()).flat(Infinity).join(" ");
+  assert.match(text, /12\.00/);
+  assert.match(text, /16\.00/);
+  assert.match(text, /14\.00/);
+  const query = state.queries.find((entry) => entry.include);
+  assert.ok(query.include.students.include.avaliacoesPauta);
 });

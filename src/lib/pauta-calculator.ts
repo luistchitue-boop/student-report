@@ -126,6 +126,34 @@ export function calcularMACMaisRecenteAC1(grades: Array<{ term: string; value: n
   return calcularMAC(weeklyAc1.map((grade) => grade.value));
 }
 
+export type PautaGradeSource = { value: number; term: string; assessmentType: string | null; trimester: "I" | "II" | "III" | null; createdAt: Date };
+
+/** One source of truth for the council, pauta and parent bulletin grade columns. */
+export function calcularNotasTrimestrais(
+  grades: readonly PautaGradeSource[], academicYear: string, trimester: "I" | "II" | "III",
+  educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null, saved?: AvaliacaoTrimestral | null,
+) {
+  const second = (period: "I" | "II" | "III") => grades
+    .filter((grade) => grade.trimester === period && grade.assessmentType === "AC2")
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]?.value ?? null;
+  const exam = (period: "I" | "II" | "III") => grades.find((grade) => grade.trimester === period && grade.assessmentType === "NPT")?.value ?? null;
+  const ac1 = {
+    I: calcularMACMaisRecenteAC1([...grades], academicYear, "I") ?? saved?.mac1 ?? null,
+    II: calcularMACMaisRecenteAC1([...grades], academicYear, "II") ?? saved?.mac2 ?? null,
+    III: calcularMACMaisRecenteAC1([...grades], academicYear, "III") ?? saved?.mac3 ?? null,
+  };
+  const ac2 = { I: second("I"), II: second("II"), III: second("III") };
+  const mac = (period: "I" | "II" | "III") => educationType === "ENSINO_GERAL" ? calcularMACComAC2(ac1[period], ac2[period]) : ac1[period];
+  const avaliacoes: AvaliacaoTrimestral = {
+    ac21: ac2.I, ac22: ac2.II, ac23: ac2.III,
+    mac1: mac("I"), npt1: exam("I") ?? saved?.npt1 ?? null,
+    mac2: mac("II"), npt2: exam("II") ?? saved?.npt2 ?? null,
+    mac3: mac("III"), npt3: exam("III") ?? saved?.npt3 ?? null,
+  };
+  const npp = calcularMAC(grades.filter((grade) => grade.trimester === trimester && grade.assessmentType === "NPP").map((grade) => grade.value));
+  return { avaliacoes, npp, ac1: ac1[trimester], ac2: ac2[trimester] };
+}
+
 export function calcularMT(mac: number | null, npt: number | null): number | null {
   if (mac === null || npt === null || !Number.isFinite(mac) || !Number.isFinite(npt) || mac < 0 || mac > 20 || npt < 0 || npt > 20) return null;
   return arredondarIntermedio((mac + npt) / 2);
