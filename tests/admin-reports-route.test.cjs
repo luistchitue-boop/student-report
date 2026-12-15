@@ -232,8 +232,9 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     const bruno = state.emails.find((email) => email.to === "jose@escola.ao");
     assert.match(ana.subject, /boletim trimestral do Iº trimestre/i);
     assert.match(ana.text, /boletim trimestral do Iº trimestre/i);
-    assert.match(ana.html, /BOLETIM TRIMESTRAL DO Iº TRIMESTRE/);
-    assert.match(ana.html, /notas, faltas e observações do trimestre/);
+    assert.match(ana.html, /boletim trimestral do Iº trimestre/i);
+    assert.match(ana.text, /Segue em anexo o boletim trimestral do Iº trimestre de Ana Silva\./);
+    assert.doesNotMatch(ana.html, /A nossa equipa preparou este documento/);
     const anaText = JSON.parse(ana.attachments[0].content.toString()).join(" ");
     const brunoText = JSON.parse(bruno.attachments[0].content.toString()).join(" ");
     assert.ok(anaText.includes("BOLETIM TRIMESTRAL"));
@@ -286,7 +287,7 @@ test("custom school email templates still explicitly identify trimester bulletin
     assert.match(email.text, /Olá Maria, relatório de Ana Silva/);
     for (const body of [email.text, email.html]) {
       assert.match(body, /boletim trimestral do Iº trimestre/i);
-      assert.match(body, /notas, faltas e observações do trimestre/i);
+      assert.match(body, /Em anexo: boletim trimestral do Iº trimestre de Ana Silva\./i);
     }
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;

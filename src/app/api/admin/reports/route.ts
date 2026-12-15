@@ -76,8 +76,12 @@ function getReportEmailOverride(options: { logoUrl: string; schoolName: string; 
       schoolName: options.schoolName,
     });
     const text = options.isBulletin
-      ? `${message.trim()}\n\nO documento em anexo é o ${options.documentTitle} de ${options.studentName}, referente a ${options.periodLabel}. Este boletim resume as notas, faltas e observações do trimestre.`
+      ? `${message.trim()}\n\nEm anexo: ${options.documentTitle} de ${options.studentName}.`
       : message;
+    return { text, html: schoolEmailTemplateHtml(text, options.schoolName, options.logoUrl) };
+  }
+  if (options.isBulletin) {
+    const text = `Estimado(a) ${options.firstName},\n\nSegue em anexo o ${options.documentTitle} de ${options.studentName}.\n\nCom os melhores cumprimentos,\n${options.schoolName}`;
     return { text, html: schoolEmailTemplateHtml(text, options.schoolName, options.logoUrl) };
   }
   const safeSchoolName = escapeHtml(options.schoolName);
@@ -86,7 +90,7 @@ function getReportEmailOverride(options: { logoUrl: string; schoolName: string; 
     .replace(/RELATÓRIO ESCOLAR/g, safeDocumentTitle.toLocaleUpperCase("pt-AO"))
     .replace("O seu relatório está pronto para leitura", `O seu ${safeDocumentTitle} está pronto para leitura`)
     .replaceAll("relatório escolar de", `${safeDocumentTitle} de`)
-    .replace("O relatório está disponível em anexo a este email.", `O ${safeDocumentTitle} está disponível em anexo a este email.${options.isBulletin ? " Este boletim resume as notas, faltas e observações do trimestre." : ""}`)
+    .replace("O relatório está disponível em anexo a este email.", `O ${safeDocumentTitle} está disponível em anexo a este email.`)
     .replace(/Logótipo da Nova Escola Politécnica do Huambo/g, `Logótipo de ${safeSchoolName}`)
     .replace(/Nova Escola Politécnica do Huambo/g, safeSchoolName)
     .replace("Garantindo um ensino de qualidade no Huambo", "Acompanhamento do percurso escolar");
