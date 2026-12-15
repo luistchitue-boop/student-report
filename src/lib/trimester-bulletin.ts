@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import type { PautaPaperSize, PautaComponente } from "@/lib/pauta-export";
-import { calcularMediasMensaisAC1, calcularNotasTrimestrais, calcularMT, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
+import { calcularMediasMensaisAC1, calcularNotasTrimestrais, calcularMT, calcularMTTecnico, calcularMT3, type AvaliacaoTrimestral, type ClassePauta } from "@/lib/pauta-calculator";
 import type { BoletimTrimester } from "@/lib/trimester-periods";
 import { trimesterCalendarBounds } from "@/lib/trimester-periods";
 
@@ -44,9 +44,9 @@ export function calculateStudentBulletinGrades(input: {
     const source = calcularNotasTrimestrais(grades.filter((grade) => grade.subject === discipline.disciplina), academicYear, trimester, educationType, saved);
     const trimesterNumber = trimester === "I" ? "1" : trimester === "II" ? "2" : "3";
     const values = source.avaliacoes;
-    const trimesterMT = trimester === "I" ? calcularMT(values.mac1, values.npt1)
-      : trimester === "II" ? calcularMT(values.mac2, values.npt2)
-        : calcularMT3({ ...values, classe, temExameFinal: discipline.temExameFinal, usarNPT3: educationType === "ENSINO_GERAL" });
+    const trimesterMT = trimester === "I" ? (educationType === "ENSINO_TECNICO" ? calcularMTTecnico(values.mac1, values.npp1, values.npt1) : calcularMT(values.mac1, values.npt1))
+      : trimester === "II" ? (educationType === "ENSINO_TECNICO" ? calcularMTTecnico(values.mac2, values.npp2, values.npt2) : calcularMT(values.mac2, values.npt2))
+        : calcularMT3({ ...values, classe, temExameFinal: discipline.temExameFinal, usarNPT3: educationType === "ENSINO_GERAL", educationType });
     const base = {
       disciplina: discipline.disciplina,
       componente: discipline.componente,
@@ -200,7 +200,7 @@ export function generateTrimesterBulletinPdf(data: TrimesterBulletinData): Array
       });
       pdf.setFontSize(6);
       pdf.setTextColor(...ink);
-      pdf.text(`Disciplinas ${band * subjectsPerBand + 1}–${Math.min(subjects.length, (band + 1) * subjectsPerBand)} de ${subjects.length} · MAC: média de AC1 e AC2 no Ensino Geral; AC1 do período no Ensino Técnico. MT = (MAC + NPT) / 2, excepto regra de exame do Ensino Técnico.`, 12, pageHeight - 15, { maxWidth: pageWidth - 24 });
+      pdf.text(`Disciplinas ${band * subjectsPerBand + 1}–${Math.min(subjects.length, (band + 1) * subjectsPerBand)} de ${subjects.length} · ${data.educationType === "ENSINO_GERAL" ? "MAC = (AC1 + AC2) / 2; MT = (MAC + NPT) / 2." : "MAC = AC1 acumulado; MT = (MAC + NPP + NPT) / 3, excepto regra de exame da 12.ª classe."}`, 12, pageHeight - 15, { maxWidth: pageWidth - 24 });
     }
   }
 

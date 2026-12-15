@@ -279,7 +279,7 @@ test("bulletin preview displays council fallback MAC and NPT when no mini-pauta 
   const text = JSON.parse(Buffer.from(await response.arrayBuffer()).toString()).flat(Infinity).join(" ");
   assert.match(text, /12\.00/);
   assert.match(text, /16\.00/);
-  assert.match(text, /14\.00/);
+  assert.ok(!text.includes("14.00"), "MT must remain blank when technical NPP is missing");
   const query = state.queries.find((entry) => entry.include);
   assert.ok(query.include.students.include.avaliacoesPauta);
 });

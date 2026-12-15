@@ -183,6 +183,32 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     const values = [grade.mac, data.educationType === "ENSINO_GERAL" ? grade.ac2 : grade.npp, grade.npt, grade.mt];
     tableRow([grade.disciplina, ...values.map(mark)], gradeWidths, [ink, ...values.map((value) => value == null ? ink : monthlyGradeColor(value, data.gradeScale))]);
   }
+  y += 28;
+  section("Como são calculadas as médias", 85);
+  const formulaParagraphs = data.educationType === "ENSINO_GERAL" ? [
+    "AC1 = média acumulada das avaliações semanais até ao fim do último mês lectivo do trimestre.",
+    "MAC = (AC1 + AC2) / 2. A MAC só é calculada quando as duas avaliações estão disponíveis.",
+    "MT = (MAC + NPT) / 2. A MT só é calculada quando a MAC e a NPT estão disponíveis.",
+  ] : [
+    "MAC = média acumulada das avaliações semanais (AC1) até ao fim do último mês lectivo do trimestre.",
+    "MT = (MAC + NPP + NPT) / 3. A MT só é calculada quando as três notas estão disponíveis.",
+    ...(data.trimester === "III" ? ["Excepção: na 12.ª classe do Ensino Técnico, nas disciplinas com exame final não há NPT3. Nesses casos, MT3 = (MT1 + MT2 + MAC3) / 3."] : []),
+  ];
+  formulaParagraphs.push("As médias intermédias são apresentadas com duas casas decimais. Os gráficos mensais mostram a média das semanas de cada mês, não o AC1 acumulado.");
+  for (const paragraph of formulaParagraphs) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(paragraph, contentWidth - 24) as string[];
+    const cardHeight = lines.length * 13 + 14;
+    if (y + cardHeight > height - 46) { header(); section("Como são calculadas as médias (continuação)", cardHeight + 20); }
+    doc.setFillColor(255, 248, 242);
+    doc.roundedRect(margin, y, contentWidth, cardHeight, 7, 7, "F");
+    doc.setTextColor(...ink);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text(lines, margin + 12, y + 13, { lineHeightFactor: 1.4, maxWidth: contentWidth - 24 });
+    y += cardHeight + 5;
+  }
   if (data.grades.length) {
     y += 28;
     section("Evolução mensal por disciplina", 100);

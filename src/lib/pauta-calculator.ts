@@ -27,6 +27,9 @@ export interface AvaliacaoTrimestral {
   ac21?: number | null;
   ac22?: number | null;
   ac23?: number | null;
+  npp1?: number | null;
+  npp2?: number | null;
+  npp3?: number | null;
   mac1: number | null;
   npt1: number | null;
   mac2: number | null;
@@ -157,15 +160,17 @@ export function calcularNotasTrimestrais(
     III: calcularMACMaisRecenteAC1([...grades], academicYear, "III") ?? saved?.mac3 ?? null,
   };
   const ac2 = { I: second("I"), II: second("II"), III: second("III") };
+  const npp = (period: "I" | "II" | "III") => calcularMAC(grades.filter((grade) => grade.trimester === period && grade.assessmentType === "NPP").map((grade) => grade.value));
+  const nppValues = { I: npp("I"), II: npp("II"), III: npp("III") };
   const mac = (period: "I" | "II" | "III") => educationType === "ENSINO_GERAL" ? calcularMACComAC2(ac1[period], ac2[period]) : ac1[period];
   const avaliacoes: AvaliacaoTrimestral = {
     ac21: ac2.I, ac22: ac2.II, ac23: ac2.III,
+    npp1: nppValues.I, npp2: nppValues.II, npp3: nppValues.III,
     mac1: mac("I"), npt1: exam("I") ?? saved?.npt1 ?? null,
     mac2: mac("II"), npt2: exam("II") ?? saved?.npt2 ?? null,
     mac3: mac("III"), npt3: exam("III") ?? saved?.npt3 ?? null,
   };
-  const npp = calcularMAC(grades.filter((grade) => grade.trimester === trimester && grade.assessmentType === "NPP").map((grade) => grade.value));
-  return { avaliacoes, npp, ac1: ac1[trimester], ac2: ac2[trimester] };
+  return { avaliacoes, npp: nppValues[trimester], ac1: ac1[trimester], ac2: ac2[trimester] };
 }
 
 export function calcularMT(mac: number | null, npt: number | null): number | null {
@@ -173,14 +178,20 @@ export function calcularMT(mac: number | null, npt: number | null): number | nul
   return arredondarIntermedio((mac + npt) / 2);
 }
 
-export function calcularMT3(input: Pick<AvaliacaoTrimestral, "mac1" | "npt1" | "mac2" | "npt2" | "mac3" | "npt3"> & { classe: ClassePauta; temExameFinal: boolean; usarNPT3?: boolean }): number | null {
+export function calcularMTTecnico(mac: number | null | undefined, npp: number | null | undefined, npt: number | null | undefined): number | null {
+  if ([mac, npp, npt].some((value) => value == null || !Number.isFinite(value) || value < 0 || value > 20)) return null;
+  return arredondarIntermedio((mac! + npp! + npt!) / 3);
+}
+
+export function calcularMT3(input: Pick<AvaliacaoTrimestral, "mac1" | "npt1" | "mac2" | "npt2" | "mac3" | "npt3" | "npp1" | "npp2" | "npp3"> & { classe: ClassePauta; temExameFinal: boolean; usarNPT3?: boolean; educationType?: "ENSINO_GERAL" | "ENSINO_TECNICO" | null }): number | null {
+  const calcular = (mac: number | null, npp: number | null | undefined, npt: number | null) => input.educationType === "ENSINO_TECNICO" ? calcularMTTecnico(mac, npp, npt) : calcularMT(mac, npt);
   if (input.classe === 12 && input.temExameFinal && !input.usarNPT3) {
-    const mt1 = calcularMT(input.mac1, input.npt1);
-    const mt2 = calcularMT(input.mac2, input.npt2);
+    const mt1 = calcular(input.mac1, input.npp1, input.npt1);
+    const mt2 = calcular(input.mac2, input.npp2, input.npt2);
     if (mt1 === null || mt2 === null || input.mac3 === null) return null;
     return arredondarIntermedio((mt1 + mt2 + input.mac3) / 3);
   }
-  return calcularMT(input.mac3, input.npt3);
+  return calcular(input.mac3, input.npp3, input.npt3);
 }
 
 export function calcularNotaExame(exame: Exame): number | null {
@@ -232,15 +243,16 @@ export function calcularPautaDisciplina(input: {
   avaliacoes: AvaliacaoTrimestral;
   classe: ClassePauta;
   usarNPT3?: boolean;
+  educationType?: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
   exame?: Exame | null;
   exameRecurso?: Exame | null;
   exameRecursoDirecto?: boolean;
   faltasInjustificadas?: number;
   limiteFaltas?: number | null;
 }): PautaDisciplina {
-  const mt1 = calcularMT(input.avaliacoes.mac1, input.avaliacoes.npt1);
-  const mt2 = calcularMT(input.avaliacoes.mac2, input.avaliacoes.npt2);
-  const mt3 = calcularMT3({ ...input.avaliacoes, classe: input.classe, temExameFinal: input.matriz.temExameFinal, usarNPT3: input.usarNPT3 });
+  const mt1 = input.educationType === "ENSINO_TECNICO" ? calcularMTTecnico(input.avaliacoes.mac1, input.avaliacoes.npp1, input.avaliacoes.npt1) : calcularMT(input.avaliacoes.mac1, input.avaliacoes.npt1);
+  const mt2 = input.educationType === "ENSINO_TECNICO" ? calcularMTTecnico(input.avaliacoes.mac2, input.avaliacoes.npp2, input.avaliacoes.npt2) : calcularMT(input.avaliacoes.mac2, input.avaliacoes.npt2);
+  const mt3 = calcularMT3({ ...input.avaliacoes, classe: input.classe, temExameFinal: input.matriz.temExameFinal, usarNPT3: input.usarNPT3, educationType: input.educationType });
   const final = calcularMFD({ classe: input.classe, mt1, mt2, mt3, temExameFinal: input.matriz.temExameFinal, exame: input.exame, exameRecurso: input.exameRecurso, exameRecursoDirecto: input.exameRecursoDirecto, faltasInjustificadas: input.faltasInjustificadas, limiteFaltas: input.limiteFaltas });
   return { disciplina: input.disciplina, isNuclear: input.matriz.isNuclear, temExameFinal: input.matriz.temExameFinal, tipoExame: input.matriz.tipoExame, ...input.avaliacoes, mt1, mt2, mt3, mfd: final.mfd, admitidoExame: final.admitidoExame, examePendente: final.examePendente };
 }
@@ -285,6 +297,7 @@ export const PautaCalculatorService = {
   calcularMAC,
   calcularMACComAC2,
   calcularMT,
+  calcularMTTecnico,
   calcularMT3,
   calcularNotaExame,
   calcularMFD,

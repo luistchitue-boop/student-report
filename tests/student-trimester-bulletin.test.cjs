@@ -66,6 +66,23 @@ test("student PDF compares three monthly AC1 averages with trimester tests for e
   assert.ok(text.includes("Observações semanais do coordenador"), "existing sections are retained");
 });
 
+test("technical bulletin explains MAC, MT, NPP and the third-trimester exam exception", async () => {
+  const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, trimester: "III", start: new Date("2027-04-01T00:00:00Z"), end: new Date("2027-06-30T23:59:59Z") }));
+  for (const phrase of ["Como são calculadas as médias", "MAC = média acumulada", "MT = (MAC + NPP + NPT) / 3", "MT3 = (MT1 + MT2 + MAC3) / 3", "Os gráficos mensais mostram a média"]) {
+    assert.ok(text.includes(phrase), `Missing technical explanation: ${phrase}`);
+  }
+  assert.ok(!text.includes("MAC = (AC1 + AC2) / 2"));
+});
+
+test("general bulletin explains the AC1, AC2, MAC and MT formulas without the technical exam exception", async () => {
+  const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, trimester: "III", educationType: "ENSINO_GERAL" }));
+  for (const phrase of ["Como são calculadas as médias", "AC1 = média acumulada", "MAC = (AC1 + AC2) / 2", "MT = (MAC + NPT) / 2", "duas casas decimais"]) {
+    assert.ok(text.includes(phrase), `Missing general explanation: ${phrase}`);
+  }
+  assert.ok(!text.includes("A NPP é apresentada separadamente"));
+  assert.ok(!text.includes("MT3 = (MT1 + MT2 + MAC3) / 3"));
+});
+
 test("general education uses AC2 and preserves details across multiple pages", async () => {
   const absences = Array.from({ length: 48 }, (_, index) => ({ dia: "2026-10-15T00:00:00Z", subject: `Disciplina ${index + 1}`, tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false }));
   const bytes = generateStudentTrimesterBulletinPdf({ ...input, educationType: "ENSINO_GERAL", grades: [{ ...input.grades[0], ac2: 15 }], absences });

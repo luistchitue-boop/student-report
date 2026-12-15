@@ -38,6 +38,32 @@ test("technical grade-12 exam subjects retain the no-NPT3 admission-closing form
   assert.equal(pauta.calcularMT3({ classe: 12, temExameFinal: true, mac1: 10, npt1: 12, mac2: 14, npt2: 16, mac3: 18, npt3: null }), 14.67);
 });
 
+test("technical trimester MT averages MAC, NPP and NPT and requires all three", () => {
+  assert.equal(pauta.calcularMTTecnico(12, 15, 18), 15);
+  assert.equal(pauta.calcularMTTecnico(10, 10, 11), 10.33);
+  assert.equal(pauta.calcularMTTecnico(0, 0, 0), 0);
+  assert.equal(pauta.calcularMTTecnico(12, null, 18), null);
+  assert.equal(pauta.calcularMTTecnico(12, 15, null), null);
+  assert.equal(pauta.calcularMTTecnico(12, 21, 18), null);
+});
+
+test("technical discipline results use each trimester's own NPP and propagate to MFD", () => {
+  const result = pauta.calcularPautaDisciplina({
+    disciplina: "Matemática",
+    matriz: { disciplina: "Matemática", componente: "CIENTIFICA", isNuclear: false, temExameFinal: false, tipoExame: "NENHUM", pesoExameEscrito: 0.4, pesoExamePratico: 0.6 },
+    classe: 10,
+    educationType: "ENSINO_TECNICO",
+    avaliacoes: { mac1: 12, npp1: 9, npt1: 15, mac2: 12, npp2: 15, npt2: 18, mac3: 12, npp3: 18, npt3: 18 },
+  });
+  assert.deepEqual([result.mt1, result.mt2, result.mt3, result.mfd], [12, 15, 16, 14]);
+});
+
+test("technical grade-12 exam closure uses the corrected first and second trimester MTs", () => {
+  const result = pauta.calcularMT3({ classe: 12, educationType: "ENSINO_TECNICO", temExameFinal: true, mac1: 12, npp1: 9, npt1: 15, mac2: 12, npp2: 15, npt2: 18, mac3: 18, npp3: 10, npt3: null });
+  assert.equal(result, 15);
+  assert.equal(pauta.calcularMT3({ classe: 12, educationType: "ENSINO_TECNICO", temExameFinal: true, mac1: 12, npp1: null, npt1: 15, mac2: 12, npp2: 15, npt2: 18, mac3: 18, npt3: null }), null);
+});
+
 test("pauta MAC uses the latest cumulative monthly AC1 through each trimester report month", () => {
   const grades = [
     { term: "Semanal:2026-09-07:2026-09-11", value: 10, assessmentType: null },
