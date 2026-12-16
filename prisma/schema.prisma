@@ -85,6 +85,7 @@ model School {
   assessments Assessment[]
   assessmentAssignments AssessmentAssignment[]
   presentationResources PresentationResource[]
+  bulletinDebtorImports BulletinDebtorImport[]
 }
 
 model RootActivityLog {
@@ -96,6 +97,31 @@ model RootActivityLog {
   createdAt DateTime @default(now())
 
   @@index([schoolId, createdAt])
+}
+
+model BulletinDebtorImport {
+  id           String   @id @default(cuid())
+  schoolId     String
+  academicYear String
+  periodKey    String
+  importedAt   DateTime @default(now())
+  importedById String
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  debtors BulletinDebtor[]
+
+  @@unique([schoolId, academicYear, periodKey])
+}
+
+model BulletinDebtor {
+  id             String @id @default(cuid())
+  importId       String
+  name           String
+  normalizedName String
+
+  import BulletinDebtorImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+
+  @@unique([importId, normalizedName])
 }
 
 model SchoolCreationCodeRedemption {
@@ -292,6 +318,7 @@ enum ReportDeliveryChannel {
 enum ReportDeliveryType {
   MONTHLY
   TRIMESTER_BULLETIN
+  BULLETIN_PAYMENT_NOTICE
 }
 
 enum TurmaEducationType {

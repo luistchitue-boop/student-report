@@ -21,7 +21,7 @@ function loadTypeScript(filename, mocks = {}) {
 }
 
 const realHelpers = Object.fromEntries([
-  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address", "pauta-calculator", "trimester-periods", "school-report-email",
+  "report-observations", "monthly-report-data", "weekly-coordination", "monthly-grade-color", "email-address", "pauta-calculator", "trimester-periods", "school-report-email", "bulletin-debtors",
 ].map((name) => [`@/lib/${name}`, loadTypeScript(path.join(root, `src/lib/${name}.ts`))]));
 
 function observation(date, behavior, teacherObservation = "") {
@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null };
+  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null, debtors: [], debtorImportExists: true, debtorsOnDispatch: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -63,6 +63,10 @@ function setup(observations, includeSibling = false) {
       return [{ ...turma, students }];
     } },
     school: { findUnique: async () => ({ isActive: true, reportsEnabled: true }) },
+    bulletinDebtorImport: { findUnique: async (args) => {
+      const names = args.select && state.debtorsOnDispatch ? state.debtorsOnDispatch : state.debtors;
+      return state.debtorImportExists ? { debtors: names.filter((name) => !args.select?.debtors?.where || name === args.select.debtors.where.normalizedName).map((normalizedName) => ({ id: normalizedName, normalizedName })) } : null;
+    } },
     reportDelivery: { upsert: async (args) => { state.deliveries.push(args); } },
   };
 
@@ -94,7 +98,7 @@ function setup(observations, includeSibling = false) {
     ...realHelpers,
     "next/server": { NextResponse: Object.assign(class extends Response {}, { json: (body, init) => Response.json(body, init) }) },
     "node:fs/promises": { readFile: async () => { throw new Error("No image assets in test"); } },
-    "@prisma/client": { PrismaClient: class { constructor() { return prisma; } }, ReportDeliveryType: { MONTHLY: "MONTHLY", TRIMESTER_BULLETIN: "TRIMESTER_BULLETIN" } },
+    "@prisma/client": { PrismaClient: class { constructor() { return prisma; } }, ReportDeliveryType: { MONTHLY: "MONTHLY", TRIMESTER_BULLETIN: "TRIMESTER_BULLETIN", BULLETIN_PAYMENT_NOTICE: "BULLETIN_PAYMENT_NOTICE" } },
     "resend": { Resend: class { constructor() { this.emails = { send: async (email) => { state.emails.push(email); return { data: { id: "sent-id" }, error: null }; } }; } } },
     "sharp": () => { throw new Error("Unexpected image processing"); },
     "twilio": () => { throw new Error("Unexpected WhatsApp send"); },
@@ -267,6 +271,93 @@ test("trimester bulletin cannot be sent in a month outside its release schedule"
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /Dezembro, Abril e Agosto/);
   } finally { console.error = originalError; }
+});
+
+test("debtors receive only a payment notice while other parents receive their bulletin", async () => {
+  const { state, post } = setup([], true);
+  state.debtors = ["ana silva"];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sent, 1);
+    assert.equal(result.noticesSent, 1);
+    const debtorEmail = state.emails.find((email) => email.to === "maria@escola.ao");
+    const otherEmail = state.emails.find((email) => email.to === "jose@escola.ao");
+    assert.match(debtorEmail.text, /pagamentos em atraso/);
+    assert.match(debtorEmail.html, /pagamentos em atraso/);
+    assert.equal(debtorEmail.attachments, undefined, "payment notice must not contain a bulletin");
+    assert.ok(otherEmail.attachments?.length);
+    assert.equal(state.deliveries.find((entry) => entry.create.studentId === "student").create.reportType, "BULLETIN_PAYMENT_NOTICE");
+    assert.equal(state.deliveries.find((entry) => entry.create.studentId === "sibling").create.reportType, "TRIMESTER_BULLETIN");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("bulletin sending fails closed without an imported debtor list, but preview remains available", async () => {
+  const { state, post } = setup([]);
+  state.debtorImportExists = false;
+  const params = { reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" };
+  const send = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify(params) }));
+  assert.equal(send.status, 409);
+  assert.equal(state.emails.length, 0);
+  const preview = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ ...params, preview: true }) }));
+  assert.equal(preview.status, 200);
+});
+
+test("a debtor added after report preparation is rechecked and receives no PDF", async () => {
+  const { state, post } = setup([]);
+  state.debtorsOnDispatch = ["ana silva"];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).noticesSent, 1);
+    assert.equal(state.emails[0].attachments, undefined);
+    assert.match(state.emails[0].text, /pagamentos em atraso/);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("debtors with no valid parent email are reported as failed notifications", async () => {
+  const { state, post, student } = setup([]);
+  state.debtors = ["ana silva"];
+  student.parents[0].email = "";
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }),
+    }));
+    const result = await response.json();
+    assert.equal(result.success, false);
+    assert.equal(result.noticesFailed, 1);
+    assert.equal(state.emails.length, 0);
+    assert.equal(state.deliveries[0].create.reportType, "BULLETIN_PAYMENT_NOTICE");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
 });
 
 test("custom school email templates still explicitly identify trimester bulletin attachments", async () => {

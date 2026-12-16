@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertCircle, ArrowDownToLine, Check, ChevronDown, CircleCheck, Eye, Mail, MessageCircle, Search, Send, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, ArrowDownToLine, Check, ChevronDown, CircleCheck, Eye, Mail, MessageCircle, Search, Send, Upload, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +24,7 @@ type Turma = {
   roster: Array<{ id: string; name: string; active: boolean; parents: Array<{ id: string; name: string; email: string; phone: string }> }>;
 };
 
-type DeliveryResult = { email: string; studentName: string; success: boolean; error?: string };
+type DeliveryResult = { email: string; studentName: string; success: boolean; error?: string; paymentNotice?: boolean };
 type MonthlyDeliverySummary = { id: string; sentEmailCount: number; deliveredCount: number; studentCount: number; percentage: number };
 type FailedDelivery = { id: string; studentName: string; recipientName?: string | null; recipientEmail: string; error?: string | null; attemptedAt: string };
 type Completeness = { turmaId: string; turmaName: string; subjectCount: number; missingSubjects: string[]; activeStudentCount: number; missingBehaviorStudents: Array<{ id: string; name: string }>; complete: boolean };
@@ -34,6 +34,10 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const currentPeriod = reportPeriods.find((period) => isDateInPeriod(new Date(), period));
   const [selectedPeriod, setSelectedPeriod] = useState(currentPeriod?.key ?? "");
   const [reportType, setReportType] = useState<"MONTHLY" | "TRIMESTER_BULLETIN">("MONTHLY");
+  const [debtorList, setDebtorList] = useState<{ periodKey: string; imported: boolean; count: number; names: string[] } | null>(null);
+  const [debtorLoading, setDebtorLoading] = useState(false);
+  const [debtorError, setDebtorError] = useState("");
+  const debtorInput = useRef<HTMLInputElement>(null);
   const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL");
   const [selectedTurmas, setSelectedTurmas] = useState<string[]>([]);
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -61,8 +65,12 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const monthlyPeriod = selectedPeriodInfo?.type === "MONTHLY";
   const bulletinTrimester = monthlyPeriod ? getBulletinTrimesterForReportMonth(selectedPeriodInfo!.start.getMonth()) : null;
   const selectedReportIsMonthly = monthlyPeriod && reportType === "MONTHLY";
+  const debtorListReady = debtorList?.periodKey === selectedPeriod && debtorList.imported;
   const studentsForSelection = turmas.flatMap((turma) => turma.roster.filter((student) => student.active).map((student) => ({ ...student, turmaName: turma.name })));
   const filteredStudents = studentsForSelection.filter((student) => student.name.toLocaleLowerCase().includes(studentSearch.trim().toLocaleLowerCase()));
+  const normalizeStudentName = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/gu, " ").toLowerCase();
+  const activeStudentNames = new Set(studentsForSelection.map((student) => normalizeStudentName(student.name)));
+  const unmatchedDebtors = debtorListReady ? debtorList.names.filter((name) => !activeStudentNames.has(normalizeStudentName(name))) : [];
 
   useEffect(() => {
     async function loadClosedPeriods() {
@@ -115,6 +123,39 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
+
+  useEffect(() => {
+    if (!canSend || reportType !== "TRIMESTER_BULLETIN" || !selectedPeriod) return;
+    let cancelled = false;
+    Promise.resolve().then(() => { if (!cancelled) { setDebtorLoading(true); setDebtorError(""); } });
+    fetch(`/api/admin/reports/debtors?periodKey=${encodeURIComponent(selectedPeriod)}`, { cache: "no-store" })
+      .then(async (response) => { const result = await response.json(); if (!response.ok) throw new Error(result.error || "Não foi possível consultar os devedores."); return result; })
+      .then((result) => { if (!cancelled) setDebtorList(result); })
+      .catch((cause: unknown) => { if (!cancelled) { setDebtorList(null); setDebtorError(cause instanceof Error ? cause.message : "Não foi possível consultar os devedores."); } })
+      .finally(() => { if (!cancelled) setDebtorLoading(false); });
+    return () => { cancelled = true; };
+  }, [canSend, reportType, selectedPeriod]);
+
+  async function uploadDebtors(file: File) {
+    const periodKey = selectedPeriod;
+    setDebtorLoading(true);
+    setDebtorError("");
+    try {
+      const form = new FormData();
+      form.append("periodKey", periodKey);
+      form.append("file", file);
+      const response = await fetch("/api/admin/reports/debtors", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível carregar os devedores.");
+      setDebtorList(result);
+    } catch (cause) {
+      setDebtorList(null);
+      setDebtorError(cause instanceof Error ? cause.message : "Não foi possível carregar os devedores.");
+    } finally {
+      setDebtorLoading(false);
+      if (debtorInput.current) debtorInput.current.value = "";
+    }
+  }
 
   useEffect(() => {
     const turmaIds = turmaIdsKey ? turmaIdsKey.split("|") : [];
@@ -235,6 +276,11 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       setMessage("Selecione um período antes de enviar.");
       return;
     }
+    if (reportType === "TRIMESTER_BULLETIN" && (!debtorListReady || debtorLoading)) {
+      setStatus("error");
+      setMessage("Carregue a lista de devedores para este período antes de enviar boletins.");
+      return;
+    }
 
     const selectedStudentTurma = studentId ? turmas.find((turma) => turma.roster.some((student) => student.id === studentId)) : null;
     const turmaIds = studentId ? (selectedStudentTurma ? [selectedStudentTurma.id] : []) : selectedTurmas;
@@ -261,9 +307,9 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar os relatórios.");
 
       const skippedNames = (data.skippedStudents ?? []).map((student: { studentName: string }) => student.studentName);
-      setStatus(data.failed || skippedNames.length ? "error" : "success");
+      setStatus(!data.success || data.failed || skippedNames.length ? "error" : "success");
       const blockedMessage = skippedNames.length ? ` Envio bloqueado sem dados para: ${skippedNames.join(", ")}.` : "";
-      setMessage(`${data.sent ?? 0} de ${data.total ?? 0} envio(s) concluído(s) por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}. Taxa de sucesso: ${data.successRate ?? 0}%.${blockedMessage}`);
+      setMessage(reportType === "TRIMESTER_BULLETIN" ? `${data.sent ?? 0} boletim(ns) e ${data.noticesSent ?? 0} aviso(s) de pagamentos em atraso enviados; ${data.failed ?? 0} envio(s) falharam.${blockedMessage}` : `${data.sent ?? 0} de ${data.total ?? 0} envio(s) concluído(s) por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}. Taxa de sucesso: ${data.successRate ?? 0}%.${blockedMessage}`);
       setDeliveryResults(data.results ?? []);
       if (channel === "EMAIL" && monthlyPeriod) setDeliverySummaryRefresh((value) => value + 1);
       if (!studentId) setSelectedTurmas([]);
@@ -300,6 +346,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                 <Label htmlFor="admin-report-channel">Canal de envio</Label>
                 <Select value={channel} onValueChange={(value) => {
                   if (value !== "EMAIL" && value !== "WHATSAPP") return;
+                  if (reportType === "TRIMESTER_BULLETIN" && value !== "EMAIL") return;
                   setChannel(value);
                   setFailedDeliveries([]);
                   setAuditStatus("idle");
@@ -310,7 +357,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                   </SelectTrigger>
                   <SelectContent alignItemWithTrigger={false}>
                     <SelectItem value="EMAIL"><span className="flex items-center gap-2"><Mail /> E-mail</span></SelectItem>
-                    <SelectItem value="WHATSAPP"><span className="flex items-center gap-2"><MessageCircle /> WhatsApp</span></SelectItem>
+                    <SelectItem value="WHATSAPP" disabled={reportType === "TRIMESTER_BULLETIN"}><span className="flex items-center gap-2"><MessageCircle /> WhatsApp</span></SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -363,6 +410,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
               <Select value={reportType} onValueChange={(value) => {
                 if (value !== "MONTHLY" && value !== "TRIMESTER_BULLETIN") return;
                 setReportType(value);
+                if (value === "TRIMESTER_BULLETIN") setChannel("EMAIL");
                 setSelectedTurmas([]);
                 setCompleteness([]);
                 setDeliveryResults([]);
@@ -378,6 +426,18 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
               </Select>
             </div>}
           </div>
+
+          {canSend && reportType === "TRIMESTER_BULLETIN" && <div className="rounded-xl border bg-muted/20 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <input ref={debtorInput} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" tabIndex={-1} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadDebtors(file); }} />
+              <Button type="button" variant="outline" disabled={debtorLoading || status === "sending"} onClick={() => debtorInput.current?.click()}><Upload /> {debtorLoading ? "A carregar…" : "Carregar devedores"}</Button>
+              <span className="text-sm text-muted-foreground">{debtorListReady ? `${debtorList.count} nome(s) carregado(s) para este período.` : "Carregue um ficheiro XLSX com a coluna Nome do Aluno antes de enviar."}</span>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">A importação substitui a lista anterior deste período; alunos correspondentes não recebem o boletim e os seus encarregados recebem um aviso por e-mail. Um ficheiro com cabeçalho e sem nomes limpa a lista.</p>
+            {debtorError && <p role="alert" className="mt-2 text-sm text-destructive">{debtorError}</p>}
+            {unmatchedDebtors.length > 0 && <p role="alert" className="mt-2 text-sm text-destructive">{unmatchedDebtors.length} nome(s) não correspondem a alunos activos disponíveis: {unmatchedDebtors.join(", ")}. Verifique a grafia e carregue novamente o ficheiro se necessário.</p>}
+            {debtorListReady && debtorList.names.length > 0 && <details className="mt-2 text-sm"><summary className="cursor-pointer font-medium">Ver nomes carregados</summary><p className="mt-2 break-words text-muted-foreground">{debtorList.names.join(", ")}</p></details>}
+          </div>}
 
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -480,7 +540,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
               <Eye /> Pré-visualizar PDF
             </Button>
             {canSend && (
-              <Button type="button" onClick={() => handleSendReports()} disabled={status === "sending" || !selectedPeriod || selectedTurmas.length === 0}>
+              <Button type="button" onClick={() => handleSendReports()} disabled={status === "sending" || !selectedPeriod || selectedTurmas.length === 0 || (reportType === "TRIMESTER_BULLETIN" && (!debtorListReady || debtorLoading))}>
                 <Send /> {status === "sending" ? "A enviar..." : `Enviar por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}`}
               </Button>
             )}
@@ -576,7 +636,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
               <Eye /> Pré-visualizar PDF
             </Button>
             {canSend && (
-              <Button type="button" onClick={() => handleSendReports(selectedStudentId)} disabled={status === "sending" || !selectedPeriod || !selectedStudentId || (channel === "EMAIL" && selectedParentIds.length === 0)}>
+              <Button type="button" onClick={() => handleSendReports(selectedStudentId)} disabled={status === "sending" || !selectedPeriod || !selectedStudentId || (channel === "EMAIL" && selectedParentIds.length === 0) || (reportType === "TRIMESTER_BULLETIN" && (!debtorListReady || debtorLoading))}>
                 <Send /> {status === "sending" ? "A enviar..." : `Enviar caso individual por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}`}
               </Button>
             )}
@@ -614,7 +674,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                   <TableRow key={`${result.studentName}-${result.email}`}>
                     <TableCell className="font-medium">{result.studentName}</TableCell>
                     <TableCell className="text-muted-foreground">{result.email}</TableCell>
-                    <TableCell className="text-right"><Badge variant={result.success ? "secondary" : "destructive"}>{result.success ? "Enviado" : `Falhou: ${result.error ?? "erro desconhecido"}`}</Badge></TableCell>
+                    <TableCell className="text-right"><Badge variant={result.success ? "secondary" : "destructive"}>{result.success ? result.paymentNotice ? "Aviso de pagamento enviado" : "Boletim / relatório enviado" : `Falhou: ${result.error ?? "erro desconhecido"}`}</Badge></TableCell>
                   </TableRow>
                 ))}</TableBody>
               </Table>

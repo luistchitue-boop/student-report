@@ -9,6 +9,7 @@ import { observationPeriodBounds } from "@/lib/report-observations";
 import { getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 import { getTrimesterMonthlyReportCutoff } from "@/lib/pauta-calculator";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
+import { isBulletinDebtor } from "@/lib/bulletin-debtors";
 
 declare global {
   var prismaAdminDeliveryStatus: PrismaClient | undefined;
@@ -30,6 +31,7 @@ type DeliveryStatusIssue = {
   status: "FAILED" | "BOUNCED" | "DELAYED" | "NOT_SENT";
   error: string | null;
   attemptedAt: string | null;
+  paymentNotice: boolean;
 };
 
 function parseMonthlyPeriod(periodKey: string): MonthlyPeriod | null {
@@ -69,7 +71,7 @@ export async function GET(request: NextRequest) {
   const observationBounds = bulletinBounds ? { gte: bulletinBounds.start, lt: bulletinBounds.endExclusive } : observationPeriodBounds(period.start, period.end);
   const absenceStart = bulletinBounds?.start ?? periodStartDate;
   const absenceEndExclusive = bulletinBounds?.endExclusive ?? new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
-  const [turmas, activeStudents, deliveries] = await Promise.all([
+  const [turmas, activeStudents, deliveries, debtorImport] = await Promise.all([
     prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.student.findMany({
       where: { active: true, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
@@ -84,10 +86,17 @@ export async function GET(request: NextRequest) {
       },
     }),
     prisma.reportDelivery.findMany({
-      where: { periodStart: period.start, channel: "EMAIL", reportType, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
-      select: { id: true, turmaId: true, studentId: true, recipientName: true, recipientEmail: true, status: true, error: true, attemptedAt: true, student: { select: { name: true, parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } } } }, turma: { select: { name: true } } },
+      where: { periodStart: period.start, channel: "EMAIL", reportType: reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? { in: [reportType, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE] } : reportType, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+      select: { id: true, turmaId: true, studentId: true, recipientName: true, recipientEmail: true, status: true, reportType: true, error: true, attemptedAt: true, student: { select: { name: true, parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } } } }, turma: { select: { name: true } } },
     }),
+    reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? prisma.bulletinDebtorImport.findUnique({
+      where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, periodKey: period.key } },
+      select: { debtors: { select: { normalizedName: true } } },
+    }) : null,
   ]);
+  const debtorNames = new Set(debtorImport?.debtors.map((debtor) => debtor.normalizedName) ?? []);
+  const currentDeliveries = deliveries.filter((delivery) => reportType !== ReportDeliveryType.TRIMESTER_BULLETIN ||
+    (delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE) === isBulletinDebtor(delivery.student.name, debtorNames));
   const bulletinCutoff = bulletinTrimester ? getTrimesterMonthlyReportCutoff(schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, bulletinTrimester) : "";
   const studentsWithMonthlyData = new Set(activeStudents.filter((student) => {
     if (reportType === ReportDeliveryType.MONTHLY) {
@@ -102,6 +111,7 @@ export async function GET(request: NextRequest) {
   for (const turma of turmas) countsByTurma.set(turma.id, { activeStudentIds: new Set(), sentEmails: new Set(), deliveredStudentIds: new Set(), failed: 0, bounced: 0, delayed: 0 });
   for (const student of activeStudents) countsByTurma.get(student.turmaId)?.activeStudentIds.add(student.id);
   for (const delivery of deliveries) {
+    if (delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE) continue;
     const counts = countsByTurma.get(delivery.turmaId);
     if (!counts) continue;
     if (delivery.status === "SENT" || delivery.status === "DELIVERED") {
@@ -130,8 +140,8 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  const issues: DeliveryStatusIssue[] = deliveries
-    .filter((delivery) => studentsWithMonthlyData.has(delivery.studentId))
+  const issues: DeliveryStatusIssue[] = currentDeliveries
+    .filter((delivery) => delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE || studentsWithMonthlyData.has(delivery.studentId))
     .filter((delivery): delivery is typeof delivery & { status: "FAILED" | "BOUNCED" | "DELAYED" } => delivery.status === "FAILED" || delivery.status === "BOUNCED" || delivery.status === "DELAYED")
     .filter((delivery) => !delivery.student.parents.some((parent) =>
       parent.name.trim().toLowerCase() === delivery.recipientName?.trim().toLowerCase()
@@ -153,11 +163,12 @@ export async function GET(request: NextRequest) {
       status: delivery.status,
       error: delivery.error,
       attemptedAt: delivery.attemptedAt.toISOString(),
+      paymentNotice: delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE,
     }));
 
   const turmaNames = new Map(turmas.map((turma) => [turma.id, turma.name]));
-  const trackedEmails = new Set(deliveries.map((delivery) => `${delivery.studentId}:${delivery.recipientEmail.trim().toLowerCase()}`));
-  const untrackedIssues = activeStudents.filter((student) => studentsWithMonthlyData.has(student.id)).flatMap((student) => {
+  const trackedEmails = new Set(currentDeliveries.map((delivery) => `${delivery.studentId}:${delivery.recipientEmail.trim().toLowerCase()}`));
+  const untrackedIssues = activeStudents.filter((student) => studentsWithMonthlyData.has(student.id) || (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames))).flatMap((student) => {
     const turmaName = turmaNames.get(student.turmaId);
     if (!turmaName) return [];
     return student.parents.flatMap((parent) => {
@@ -177,6 +188,7 @@ export async function GET(request: NextRequest) {
         status: "NOT_SENT" as const,
         error: "Este endereço de e-mail ainda não tem um envio registado para o período selecionado.",
         attemptedAt: null,
+        paymentNotice: reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames),
       }];
     });
   });

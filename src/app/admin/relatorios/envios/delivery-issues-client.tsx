@@ -32,6 +32,7 @@ type DeliveryIssue = {
   status: "FAILED" | "BOUNCED" | "DELAYED" | "NOT_SENT";
   error: string | null;
   attemptedAt: string | null;
+  paymentNotice: boolean;
 };
 type TurmaSummary = { id: string; name: string; studentCount: number; sentCount: number; percentage: number; failedCount: number; bouncedCount: number; delayedCount: number };
 
@@ -167,7 +168,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
   const [exporting, setExporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [bulkSending, setBulkSending] = useState(false);
-  const [bulkProgress, setBulkProgress] = useState<{ completed: number; total: number; sent: number; failed: number; blocked: number } | null>(null);
+  const [bulkProgress, setBulkProgress] = useState<{ completed: number; total: number; sent: number; noticesSent: number; failed: number; blocked: number } | null>(null);
   const [bulkResult, setBulkResult] = useState("");
   const [retryFeedback, setRetryFeedback] = useState<{ id: string; message: string; success: boolean } | null>(null);
   const bulletinTrimester = getBulletinTrimesterForReportMonth(months.find((month) => month.key === periodKey)?.start.getMonth() ?? -1);
@@ -251,13 +252,13 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
           : { retryDeliveryId: issue.id }),
       });
       const data = await response.json();
-      if (!response.ok || data.failed > 0 || data.sent !== 1) {
+      if (!response.ok || data.failed > 0 || (Number(data.sent) || 0) + (Number(data.noticesSent) || 0) !== 1) {
         const failedResult = Array.isArray(data.results) ? data.results.find((result: { success?: boolean }) => !result.success) : null;
         throw new Error(data.error || failedResult?.error || "Não foi possível reenviar este e-mail.");
       }
 
       await refreshDeliveryStatus();
-      setRetryFeedback({ id: issue.id, message: `E-mail reenviado para ${issue.recipientEmail}.`, success: true });
+      setRetryFeedback({ id: issue.id, message: `${data.noticesSent ? "Aviso de pagamento" : "E-mail"} enviado para ${issue.recipientEmail}.`, success: true });
     } catch (reason) {
       setRetryFeedback({ id: issue.id, message: reason instanceof Error ? reason.message : "Não foi possível reenviar este e-mail.", success: false });
     } finally {
@@ -282,7 +283,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
         setBulkResult("Não há e-mails válidos ainda não enviados para o período e turma selecionados.");
         return;
       }
-      if (!window.confirm(`Enviar ${reportType === "TRIMESTER_BULLETIN" ? "os boletins trimestrais" : "os relatórios"} para ${candidates.length} destinatário(s) válido(s) ainda não enviado(s)?`)) return;
+      if (!window.confirm(`Enviar ${reportType === "TRIMESTER_BULLETIN" ? "os boletins trimestrais ou avisos de pagamento" : "os relatórios"} para ${candidates.length} destinatário(s) válido(s) ainda não enviado(s)?`)) return;
 
       const batches: DeliveryIssue[][] = [];
       for (let index = 0; index < candidates.length; index += RECIPIENTS_PER_BATCH) {
@@ -291,9 +292,10 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
       let nextBatchIndex = 0;
       let completed = 0;
       let sent = 0;
+      let noticesSent = 0;
       let failed = 0;
       let blocked = 0;
-      setBulkProgress({ completed, total: candidates.length, sent, failed, blocked });
+      setBulkProgress({ completed, total: candidates.length, sent, noticesSent, failed, blocked });
 
       const processNextBatch = async () => {
         while (nextBatchIndex < batches.length) {
@@ -314,6 +316,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "Não foi possível enviar este lote.");
             sent += Number(data.sent) || 0;
+            noticesSent += Number(data.noticesSent) || 0;
             failed += Number(data.failed) || 0;
             const blockedStudentIds = new Set<string>((data.skippedStudents ?? []).map((student: { studentId: string }) => student.studentId));
             blocked += batch.filter((issue) => blockedStudentIds.has(issue.studentId)).length;
@@ -321,14 +324,14 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
             failed += batch.length;
           } finally {
             completed += batch.length;
-            setBulkProgress({ completed, total: candidates.length, sent, failed, blocked });
+            setBulkProgress({ completed, total: candidates.length, sent, noticesSent, failed, blocked });
           }
         }
       };
 
       await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_BATCHES, batches.length) }, () => processNextBatch()));
       await refreshDeliveryStatus();
-      setBulkResult(`Envios concluídos: ${sent} enviado(s), ${failed} falhou/falharam, ${blocked} bloqueado(s) por falta de dados ${reportType === "TRIMESTER_BULLETIN" ? "do trimestre" : "mensais"}.`);
+      setBulkResult(`Envios concluídos: ${sent} ${reportType === "TRIMESTER_BULLETIN" ? "boletim(ns)" : "relatório(s)"} enviado(s)${reportType === "TRIMESTER_BULLETIN" ? `, ${noticesSent} aviso(s) de pagamento enviado(s)` : ""}, ${failed} falhou/falharam, ${blocked} bloqueado(s) por falta de dados ${reportType === "TRIMESTER_BULLETIN" ? "do trimestre" : "mensais"}.`);
     } finally {
       setBulkSending(false);
       setBulkProgress(null);
@@ -438,7 +441,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
           <CardContent className="grid gap-2 border-t px-5 py-4" role="status">
             <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
               <span>{bulkProgress.completed} de {bulkProgress.total} processados</span>
-              <span>{bulkProgress.sent} enviado(s) · {bulkProgress.failed} falhou/falharam · {bulkProgress.blocked} bloqueado(s)</span>
+              <span>{bulkProgress.sent} enviado(s){reportType === "TRIMESTER_BULLETIN" ? ` · ${bulkProgress.noticesSent} aviso(s)` : ""} · {bulkProgress.failed} falhou/falharam · {bulkProgress.blocked} bloqueado(s)</span>
             </div>
             <Progress value={bulkProgress.completed} max={bulkProgress.total} />
           </CardContent>
@@ -510,14 +513,14 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
                     return (
                       <TableRow key={issue.id}>
                         <TableCell><Badge variant={statusVariant}>{statusLabels[issue.status]}</Badge></TableCell>
-                        <TableCell className="whitespace-normal"><div className="grid gap-0.5"><strong className="font-medium text-foreground">{issue.studentName}</strong><span className="text-xs text-muted-foreground">{issue.turmaName}</span></div></TableCell>
+                        <TableCell className="whitespace-normal"><div className="grid gap-0.5"><strong className="font-medium text-foreground">{issue.studentName}</strong><span className="text-xs text-muted-foreground">{issue.turmaName}{issue.paymentNotice ? " · Aviso de pagamento" : ""}</span></div></TableCell>
                         <TableCell className="whitespace-normal"><div className="grid gap-0.5"><strong className="font-medium text-foreground">{issue.recipientName || "Encarregado"}</strong><span className="break-all text-xs text-muted-foreground">{issue.recipientEmail}</span></div></TableCell>
                         <TableCell className="max-w-[360px] whitespace-normal break-words text-sm text-muted-foreground">{issue.error || "O serviço de e-mail não forneceu detalhes adicionais."}</TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{issue.attemptedAt ? new Date(issue.attemptedAt).toLocaleString("pt-AO", { dateStyle: "medium", timeStyle: "short" }) : "—"}</TableCell>
                         <TableCell className="text-right">
                           {issue.status === "FAILED" || issue.status === "NOT_SENT" ? (
                             <Button type="button" size="sm" onClick={() => retryDelivery(issue)} disabled={retryingId !== null || bulkSending}>
-                              <RotateCcw /> {retryingId === issue.id ? "A enviar..." : issue.status === "NOT_SENT" ? "Enviar relatório" : "Reenviar e-mail"}
+                              <RotateCcw /> {retryingId === issue.id ? "A enviar..." : issue.status === "NOT_SENT" ? (issue.paymentNotice ? "Enviar aviso" : "Enviar relatório") : "Reenviar e-mail"}
                             </Button>
                           ) : <span className="inline-block max-w-48 whitespace-normal text-left text-xs text-muted-foreground">{issue.status === "BOUNCED" ? "Corrija o endereço antes de reenviar." : "Aguarde a atualização do serviço."}</span>}
                         </TableCell>

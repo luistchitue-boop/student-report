@@ -1,0 +1,114 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Exercise the TypeScript route with node:test. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+const XLSX = require("xlsx");
+
+const root = path.resolve(__dirname, "..");
+function load(file, mocks = {}) {
+  const filename = path.join(root, file);
+  const mod = new Module(filename, module);
+  mod.filename = filename;
+  mod.paths = Module._nodeModulePaths(path.dirname(filename));
+  mod.require = (id) => Object.hasOwn(mocks, id) ? mocks[id] : require(id);
+  mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText, filename);
+  return mod.exports;
+}
+
+function setup() {
+  const state = { context: { schoolId: "school-a", academicYear: "2025/2026", role: "ADMIN" }, closed: false, member: true, snapshots: new Map(), logs: [] };
+  const key = (scope) => [scope.schoolId, scope.academicYear, scope.periodKey].join(":");
+  const prisma = {
+    bulletinDebtorImport: {
+      findUnique: async ({ where }) => state.snapshots.get(key(where.schoolId_academicYear_periodKey)) ?? null,
+      upsert: async ({ where, create, update }) => {
+        const k = key(where.schoolId_academicYear_periodKey);
+        const existing = state.snapshots.get(k);
+        const snapshot = existing ? { ...existing, ...update } : { ...create, id: k, importedAt: new Date(), debtors: [] };
+        state.snapshots.set(k, snapshot);
+        return snapshot;
+      },
+    },
+    bulletinDebtor: {
+      deleteMany: async ({ where }) => { state.snapshots.get(where.importId).debtors = []; },
+      createMany: async ({ data }) => { state.snapshots.get(data[0].importId).debtors.push(...data); },
+    },
+    schoolMembership: { findUnique: async () => state.member ? { role: "ADMIN", school: { isActive: true } } : null },
+    academicYearClosure: { findUnique: async () => state.closed ? { id: "closed" } : null },
+    activityLog: { create: async ({ data }) => state.logs.push(data) },
+  };
+  prisma.$transaction = async (fn) => fn(prisma);
+  const mocks = {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@prisma/client": { PrismaClient: class { constructor() { return prisma; } } },
+    "@/auth": { auth: async () => ({ user: { id: "admin", name: "Admin" } }) },
+    "@/lib/school-context": { getSchoolContext: async () => state.context },
+    "@/lib/academic-years": { DEFAULT_ACADEMIC_YEAR: "2025/2026" },
+    "@/lib/academic-year-closures": { ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado" },
+    "@/lib/activity-log": { describeActorName: (user) => user.name },
+    "@/lib/bulletin-debtors": load("src/lib/bulletin-debtors.ts"),
+    "@/lib/weekly-coordination": load("src/lib/weekly-coordination.ts"),
+    "@/lib/trimester-periods": load("src/lib/trimester-periods.ts"),
+  };
+  return { state, ...load("src/app/api/admin/reports/debtors/route.ts", mocks) };
+}
+
+const period = "2025-12-01|2025-12-31";
+function file(rows) {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), "Lista");
+  return XLSX.write(book, { type: "buffer", bookType: "xlsx" });
+}
+function upload(rows, selectedPeriod = period) {
+  const form = new FormData();
+  form.append("periodKey", selectedPeriod);
+  form.append("file", new Blob([file(rows)]), "lista.xlsx");
+  return new Request("http://localhost/api/admin/reports/debtors", { method: "POST", body: form });
+}
+function query(selectedPeriod = period) {
+  return new Request(`http://localhost/api/admin/reports/debtors?periodKey=${encodeURIComponent(selectedPeriod)}`);
+}
+
+test("import, isolated status, atomic-replacement sequence, and explicit empty list", async () => {
+  const { state, GET, POST } = setup();
+  assert.equal((await (await GET(query())).json()).imported, false);
+  let res = await POST(upload([["Nome do Aluno"], ["Ana"], ["Bruno"]]));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).count, 2);
+  assert.equal(state.logs.length, 1);
+  assert.deepEqual(state.logs[0].details, { academicYear: "2025/2026", periodKey: period, count: 2 });
+  state.context.schoolId = "school-b";
+  assert.equal((await (await GET(query())).json()).imported, false);
+  state.context.schoolId = "school-a";
+  assert.deepEqual((await (await GET(query())).json()).names, ["Ana", "Bruno"]);
+  res = await POST(upload([["Nome do Aluno"]]));
+  assert.equal(res.status, 200);
+  const cleared = await (await GET(query())).json();
+  assert.equal(cleared.imported, true);
+  assert.equal(cleared.count, 0);
+  assert.deepEqual(cleared.names, []);
+});
+
+test("invalid imports, closed years and revoked permissions never replace the list", async () => {
+  const { state, GET, POST } = setup();
+  await POST(upload([["Nome"], ["Ana"]]));
+  assert.equal((await POST(upload([["Nome"], ["ANA"], ["ana"]]))).status, 400);
+  assert.equal((await POST(upload([["Turma"]]))).status, 400);
+  assert.equal((await POST(upload([["Nome"]], "2025-11-01|2025-11-30"))).status, 400);
+  state.closed = true;
+  assert.equal((await POST(upload([["Nome"]]))).status, 409);
+  state.closed = false;
+  state.member = false;
+  assert.equal((await POST(upload([["Nome"]]))).status, 403);
+  state.context.role = "DIRECCAO";
+  assert.equal((await GET(query())).status, 403);
+  assert.equal((await POST(upload([["Nome"]]))).status, 403);
+  state.context.role = "ADMIN";
+  assert.deepEqual((await (await GET(query())).json()).names, ["Ana"]);
+  assert.equal(state.logs.length, 1);
+});

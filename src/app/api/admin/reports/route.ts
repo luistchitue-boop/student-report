@@ -19,6 +19,7 @@ import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academ
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 import { monthlyGradeColor } from "@/lib/monthly-grade-color";
 import { latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
+import { isBulletinDebtor, normalizeDebtorName } from "@/lib/bulletin-debtors";
 import { calculateStudentBulletinGrades, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
 
@@ -184,9 +185,9 @@ export async function GET(request: NextRequest) {
   if (!period || !turmaId) return NextResponse.json({ error: "Período e turma são obrigatórios." }, { status: 400 });
 
   const deliveries = await prisma.reportDelivery.findMany({
-    where: { turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, periodStart: period.start, channel, reportType, status: "FAILED" },
+    where: { turmaId, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, periodStart: period.start, channel, reportType: reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? { in: [reportType, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE] } : reportType, status: "FAILED" },
     orderBy: [{ student: { name: "asc" } }, { recipientEmail: "asc" }],
-    select: { id: true, student: { select: { name: true } }, recipientName: true, recipientEmail: true, error: true, attemptedAt: true },
+    select: { id: true, student: { select: { name: true } }, recipientName: true, recipientEmail: true, error: true, attemptedAt: true, reportType: true },
   });
   return NextResponse.json({ deliveries: deliveries.map((delivery) => ({ ...delivery, studentName: delivery.student.name, attemptedAt: delivery.attemptedAt.toISOString() })) });
 }
@@ -714,7 +715,7 @@ export async function POST(request: Request) {
     }
 
     const channel = retryDelivery ? "EMAIL" : body.channel === "WHATSAPP" ? "WHATSAPP" : "EMAIL";
-    const reportType = retryDelivery?.reportType ?? (body.reportType === "TRIMESTER_BULLETIN" ? ReportDeliveryType.TRIMESTER_BULLETIN : ReportDeliveryType.MONTHLY);
+    const reportType = retryDelivery?.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE ? ReportDeliveryType.TRIMESTER_BULLETIN : retryDelivery?.reportType ?? (body.reportType === "TRIMESTER_BULLETIN" ? ReportDeliveryType.TRIMESTER_BULLETIN : ReportDeliveryType.MONTHLY);
     const rawTurmaIds = Array.isArray(body.turmaIds) ? body.turmaIds : [];
     const turmaIds = retryDelivery ? [retryDelivery.turmaId] : rawTurmaIds.filter((value: unknown): value is string => typeof value === "string" && Boolean(value));
     const rawStudentIds = Array.isArray(body.studentIds) ? body.studentIds : [];
@@ -760,6 +761,9 @@ export async function POST(request: Request) {
     if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !bulletinTrimester) {
       return NextResponse.json({ error: "O boletim trimestral só está disponível nos meses de Dezembro, Abril e Agosto." }, { status: 400 });
     }
+    if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && channel !== "EMAIL") {
+      return NextResponse.json({ error: "Os boletins e os avisos de pagamentos em atraso devem ser enviados por e-mail." }, { status: 400 });
+    }
 
     if (period.start > new Date()) {
       return NextResponse.json({ error: "Não é possível enviar relatórios de um período futuro." }, { status: 400 });
@@ -768,6 +772,15 @@ export async function POST(request: Request) {
     if (!turmaIds.length || (body.studentIds && !studentIds.length)) {
       return NextResponse.json({ error: "Selecione pelo menos uma turma ou um aluno" }, { status: 400 });
     }
+    const debtorImport = !preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN
+      ? await prisma.bulletinDebtorImport.findUnique({
+        where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027", periodKey } },
+        include: { debtors: { select: { normalizedName: true } } },
+      }) : null;
+    if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !debtorImport) {
+      return NextResponse.json({ error: "Carregue a lista de devedores para este período antes de enviar boletins." }, { status: 409 });
+    }
+    const debtorNames = new Set(debtorImport?.debtors.map((debtor) => debtor.normalizedName) ?? []);
     if (preview && studentIds.length > 1) return NextResponse.json({ error: "Selecione no máximo um aluno para pré-visualizar o relatório." }, { status: 400 });
 
     if (userRole === "DIRECCAO") {
@@ -846,7 +859,7 @@ export async function POST(request: Request) {
         },
       },
     });
-    if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && turmas.some((turma) => !turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
+    if (preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && turmas.some((turma) => !turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
       return NextResponse.json({ error: "Configure a matriz curricular trimestral de todas as turmas seleccionadas antes de emitir o boletim." }, { status: 409 });
     }
 
@@ -868,19 +881,49 @@ export async function POST(request: Request) {
       }
     }
 
-    const recipients: Array<{ email: string; phone: string; reportUrl: string; studentName: string; firstName: string; studentId: string; turmaId: string; recipientName: string; pdfBuffer?: Buffer }> = [];
+    const recipients: Array<{ email: string; phone: string; reportUrl: string; studentName: string; firstName: string; studentId: string; turmaId: string; recipientName: string; paymentNotice?: boolean; pdfBuffer?: Buffer }> = [];
     const previewPdfs: Buffer[] = [];
     const skippedStudents: Array<{ studentId: string; studentName: string; reason: string }> = [];
-    const saveDelivery = (data: { turmaId: string; studentId: string; recipientName?: string; recipientEmail: string; reportUrl?: string; providerEmailId?: string; status: "SENT" | "FAILED"; error?: string }) => prisma.reportDelivery.upsert({
-      where: { studentId_periodStart_recipientEmail_channel_reportType: { studentId: data.studentId, periodStart: period.start, recipientEmail: data.recipientEmail, channel, reportType } },
+    const noticePreparationFailures: Array<{ email: string; studentName: string; success: false; error: string; paymentNotice: true }> = [];
+    const saveDelivery = (data: { turmaId: string; studentId: string; recipientName?: string; recipientEmail: string; reportUrl?: string; providerEmailId?: string; status: "SENT" | "FAILED"; error?: string }, deliveryType: ReportDeliveryType = reportType) => prisma.reportDelivery.upsert({
+      where: { studentId_periodStart_recipientEmail_channel_reportType: { studentId: data.studentId, periodStart: period.start, recipientEmail: data.recipientEmail, channel, reportType: deliveryType } },
       update: { turmaId: data.turmaId, periodEnd: period.end, recipientName: data.recipientName, reportUrl: data.reportUrl, providerEmailId: data.providerEmailId, status: data.status, error: data.error, attemptedAt: new Date() },
-      create: { ...data, channel, reportType, periodStart: period.start, periodEnd: period.end },
+      create: { ...data, channel, reportType: deliveryType, periodStart: period.start, periodEnd: period.end },
     });
 
     for (const turma of turmas) {
       for (const student of turma.students) {
         if (!student.active) continue;
         if (studentIds.length && !studentIds.includes(student.id)) continue;
+        if (!preview && retryDelivery?.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE && !isBulletinDebtor(student.name, debtorNames)) {
+          return NextResponse.json({ error: "O aluno já não consta da lista de devedores. Inicie um novo envio do boletim." }, { status: 409 });
+        }
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames)) {
+          if (!student.parents.length) {
+            await saveDelivery({ turmaId: turma.id, studentId: student.id, recipientEmail: "(sem email)", status: "FAILED", error: "Aluno com pagamentos em atraso sem encarregado registado." }, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE);
+            noticePreparationFailures.push({ email: "(sem email)", studentName: student.name, success: false, error: "Aluno sem encarregado registado para receber o aviso.", paymentNotice: true });
+          }
+          const seenEmails = new Set<string>();
+          for (const parent of student.parents) {
+            if (individualEmailSend && !selectedParentIds.has(parent.id)) continue;
+            if (selectedDeliveryRecipients && !selectedDeliveryRecipients.some((recipient) => recipient.studentId === student.id && recipient.parentId === parent.id)) continue;
+            const email = parent.email?.trim().toLowerCase() ?? "";
+            if (retryDelivery && email !== retryDelivery.recipientEmail.toLowerCase()) continue;
+            if (!isSendableEmailAddress(email)) {
+              await saveDelivery({ turmaId: turma.id, studentId: student.id, recipientName: parent.name, recipientEmail: email || `(sem email ${parent.name})`, status: "FAILED", error: "O encarregado não tem um endereço de e-mail válido para o aviso de pagamento." }, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE);
+              noticePreparationFailures.push({ email: email || `(sem email ${parent.name})`, studentName: student.name, success: false, error: "Endereço de e-mail inválido para o aviso de pagamento.", paymentNotice: true });
+              continue;
+            }
+            if (seenEmails.has(email)) continue;
+            seenEmails.add(email);
+            recipients.push({ email, phone: "", reportUrl: "", studentName: student.name, firstName: parent.name.trim().split(/\s+/)[0] || "encarregado", studentId: student.id, turmaId: turma.id, recipientName: parent.name, paymentNotice: true });
+          }
+          continue;
+        }
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && (!turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
+          skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "A turma não tem uma matriz curricular trimestral configurada." });
+          continue;
+        }
         const currentTerm = `Semanal:${currentPeriodStart}:${currentPeriodEnd}`;
         const previousTerm = previousPeriodStart && previousPeriodEnd ? `Semanal:${previousPeriodStart}:${previousPeriodEnd}` : "";
         const currentPeriodGrades = period.type === "MONTHLY"
@@ -1054,7 +1097,7 @@ export async function POST(request: Request) {
       if (retryDelivery) {
         return NextResponse.json({ error: "O contacto de e-mail associado a este envio já foi alterado ou removido. Atualize o contacto e envie o relatório novamente." }, { status: 409 });
       }
-      return NextResponse.json({ success: true, sent: 0, skippedStudents, message: `Nenhum encarregado com ${channel === "EMAIL" ? "email" : "número de WhatsApp"} válido encontrado nas turmas selecionadas.` });
+      return NextResponse.json({ success: false, sent: 0, noticesSent: 0, noticesFailed: noticePreparationFailures.length, failed: noticePreparationFailures.length, total: noticePreparationFailures.length, results: noticePreparationFailures, skippedStudents, message: `Nenhum encarregado com ${channel === "EMAIL" ? "email" : "número de WhatsApp"} válido encontrado nas turmas selecionadas.` });
     }
 
     const resend = channel === "EMAIL" ? new Resend(RESEND_API_KEY) : null;
@@ -1066,7 +1109,9 @@ export async function POST(request: Request) {
       : `${formatPeriodDate(period.start)} a ${formatPeriodDate(period.end)}`;
     const reportTitle = reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? `boletim trimestral do ${bulletinTrimester}º trimestre` : "relatório escolar";
     let sent = 0;
-    const results: Array<{ email: string; studentName: string; success: boolean; error?: string }> = [];
+    let noticesSent = 0;
+    let noticesFailed = noticePreparationFailures.length;
+    const results: Array<{ email: string; studentName: string; success: boolean; error?: string; paymentNotice?: boolean }> = [...noticePreparationFailures];
 
     for (const recipient of recipients) {
       const currentSchool = await prisma.school.findUnique({
@@ -1075,6 +1120,34 @@ export async function POST(request: Request) {
       });
       if (!currentSchool?.isActive || !currentSchool.reportsEnabled) {
         return NextResponse.json({ error: "A escola ou o envio de relatórios foi desativado durante o processamento.", sent, results }, { status: 403 });
+      }
+      if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN) {
+        const latestImport = await prisma.bulletinDebtorImport.findUnique({
+          where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027", periodKey } },
+          select: { debtors: { where: { normalizedName: normalizeDebtorName(recipient.studentName) }, select: { id: true } } },
+        });
+        if (!latestImport) return NextResponse.json({ error: "Lista de devedores indisponível; envios interrompidos por segurança.", sent, noticesSent, results }, { status: 409 });
+        const isDebtor = latestImport.debtors.length > 0;
+        if (recipient.paymentNotice && !isDebtor) {
+          results.push({ email: recipient.email, studentName: recipient.studentName, success: false, error: "A lista de devedores mudou; inicie o envio novamente." });
+          continue;
+        }
+        if (isDebtor) {
+          const text = `Estimado(a) ${recipient.firstName},\n\nDevido a pagamentos em atraso, o boletim trimestral de ${recipient.studentName} não pode ser enviado. Por favor, contacte a escola para regularizar a situação.\n\nCom os melhores cumprimentos,\n${schoolContext.school.name}`;
+          try {
+            const notice = await resend!.emails.send({ from: RESEND_FROM_EMAIL!, to: recipient.email, subject: `Boletim trimestral indisponível | ${recipient.studentName}`, text, html: schoolEmailTemplateHtml(text, schoolContext.school.name, logoUrl) });
+            if (notice.error) throw new Error(notice.error.message);
+            noticesSent++;
+            await saveDelivery({ turmaId: recipient.turmaId, studentId: recipient.studentId, recipientName: recipient.recipientName, recipientEmail: recipient.email, providerEmailId: notice.data?.id, status: "SENT" }, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE);
+            results.push({ email: recipient.email, studentName: recipient.studentName, success: true, paymentNotice: true });
+          } catch (error) {
+            noticesFailed++;
+            const message = error instanceof Error ? error.message : "Não foi possível enviar o aviso de pagamento.";
+            await saveDelivery({ turmaId: recipient.turmaId, studentId: recipient.studentId, recipientName: recipient.recipientName, recipientEmail: recipient.email, status: "FAILED", error: message }, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE);
+            results.push({ email: recipient.email, studentName: recipient.studentName, success: false, error: message, paymentNotice: true });
+          }
+          continue;
+        }
       }
       if (channel === "WHATSAPP") {
         try {
@@ -1120,8 +1193,8 @@ export async function POST(request: Request) {
       }
     }
 
-    const failed = results.length - sent;
-    return NextResponse.json({ success: failed === 0 && skippedStudents.length === 0, sent, failed, total: recipients.length, skippedStudents, successRate: recipients.length ? Math.round((sent / recipients.length) * 100) : 0, results });
+    const failed = results.filter((result) => !result.success).length;
+    return NextResponse.json({ success: failed === 0 && skippedStudents.length === 0, sent, noticesSent, noticesFailed, failed, total: recipients.length + noticePreparationFailures.length, skippedStudents, successRate: results.length ? Math.round(((sent + noticesSent) / results.length) * 100) : 0, results });
   } catch (error) {
     console.error("Admin report dispatch error:", error);
     return NextResponse.json({ error: "Não foi possível enviar os relatórios." }, { status: 500 });
