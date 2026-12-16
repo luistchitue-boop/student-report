@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
 
-test("council modal is a grade table with student navigation and grade autosave", () => {
+test("council modal shows the student avatar and name with the grade table and navigation", () => {
   const file = path.resolve(__dirname, "../src/app/pautas/pautas-client.tsx");
   const text = fs.readFileSync(file, "utf8");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -20,10 +20,13 @@ test("council modal is a grade table with student navigation and grade autosave"
   assert.match(jsx, /<table\b/);
   for (const column of ["Disciplina", "MAC", "AC2", "NPP", "NPT", "MT"]) assert.ok(jsx.includes(`"${column}"`), column);
   assert.match(jsx, /councilStudent\.name/);
+  assert.match(jsx, /<Avatar className="size-32\b[^"\n]*sm:size-44/);
+  assert.match(jsx, /<AvatarImage src=\{councilStudent\.avatarUrl/);
+  assert.match(jsx, /<AvatarFallback>/);
   assert.match(jsx, /moveCouncilStudent\(-1\)/);
   assert.match(jsx, /moveCouncilStudent\(1\)/);
   assert.match(jsx, /councilGradeInput\(subject, "NPT"\)/);
   assert.match(jsx, /flushCouncilGrades\(\)/);
-  for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Acta", "Participantes", "Avatar"]) assert.ok(!jsx.includes(removed), removed);
+  for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Acta", "Participantes", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
   assert.ok(!text.includes("/api/pautas/conselho?"), "opening or navigating must not fetch removed AI summaries or meeting data");
 });

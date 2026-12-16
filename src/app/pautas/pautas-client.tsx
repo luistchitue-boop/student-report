@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpenCheck, FileSpreadsheet, FileText, RefreshCw, Save } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, FileSpreadsheet, FileText, RefreshCw, Save, UserRound } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -373,8 +374,8 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
           {councilStudent ? <table className="w-full min-w-[640px] border-separate border-spacing-0 text-xl [&_td]:align-middle">
             <caption className="pb-4 text-left">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><span className="text-sm text-muted-foreground">Aluno {conselhoStudentIndex + 1} de {activeStudents.length} · {councilTrimester}º trimestre</span><h3 className="text-2xl font-semibold">{councilStudent.name}</h3></div>
-                <div className="flex gap-2"><Button type="button" variant="outline" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0}><ArrowLeft /> Anterior</Button><Button type="button" onClick={() => moveCouncilStudent(1)} disabled={conselhoStudentIndex >= activeStudents.length - 1}>Próximo <ArrowRight /></Button></div>
+                <div className="flex items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>
+                <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0}><ArrowLeft /></Button><Button type="button" size="icon" aria-label="Próximo aluno" onClick={() => moveCouncilStudent(1)} disabled={conselhoStudentIndex >= activeStudents.length - 1}><ArrowRight /></Button></div>
               </div>
             </caption>
             <thead><tr>{["Disciplina", "MAC", turma?.educationType === "ENSINO_GERAL" ? "AC2" : "NPP", "NPT", "MT"].map((heading, index) => <th key={heading} className={`sticky top-0 z-20 border-b bg-muted px-5 py-5 text-lg font-bold shadow-sm ${index === 0 ? "text-left" : "text-center"}`}>{heading}</th>)}</tr></thead>
