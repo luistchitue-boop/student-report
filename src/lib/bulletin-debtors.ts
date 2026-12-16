@@ -136,7 +136,7 @@ export function parseBulletinDebtors(input: Uint8Array): DebtorName[] {
     const name = cell.v.trim().replace(/\s+/gu, " ");
     if (name.length > 255 || /[\u0000-\u001f\u007f]/u.test(name)) invalid(`Nome inválido na linha ${r + 1}.`);
     const normalizedName = normalizeDebtorName(name);
-    if (seen.has(normalizedName)) invalid(`Nome duplicado na linha ${r + 1}.`);
+    if (seen.has(normalizedName)) continue;
     seen.add(normalizedName);
     names.push({ name, normalizedName });
   }

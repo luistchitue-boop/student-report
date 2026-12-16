@@ -39,10 +39,19 @@ test("a recognized header alone explicitly clears; fully empty rows are ignored"
   assert.deepEqual(parseBulletinDebtors(workbook([["Lista", [["Nome completo", "Nº"], [], ["Ana", 1]]]])).map((item) => item.name), ["Ana"]);
 });
 
-test("rejects missing and ambiguous headers, duplicates and populated rows without a name", () => {
+test("ignores duplicate names using normalized case, accents and spacing, retaining the first occurrence", () => {
+  const names = parseBulletinDebtors(workbook([["Lista", [["Nome", "Turma"], [" José   Silva ", "A"], ["Ana", "A"], ["JOSE SILVA", "B"], ["Jose\u0301 Silva", "C"], ["ana", "B"], ["Bruno", "A"]]]]));
+  assert.deepEqual(names, [
+    { name: "José Silva", normalizedName: "jose silva" },
+    { name: "Ana", normalizedName: "ana" },
+    { name: "Bruno", normalizedName: "bruno" },
+  ]);
+  assert.equal(isBulletinDebtor("jose silva", new Set(names.map((item) => item.normalizedName))), true);
+});
+
+test("rejects missing and ambiguous headers and populated rows without a name", () => {
   assert.throws(() => parseBulletinDebtors(workbook([["Lista", [["Turma"]]]])), /não encontrada/);
   assert.throws(() => parseBulletinDebtors(workbook([["Lista", [["Nome", "Aluno"]]]])), /várias colunas/);
-  assert.throws(() => parseBulletinDebtors(workbook([["Lista", [["Nome"], ["JOSÉ"], ["Jose\u0301"]]]])), /duplicado/);
   assert.throws(() => parseBulletinDebtors(workbook([["Lista", [["Nome", "Nº"], [null, 1]]]])), /Nome em falta/);
   assert.throws(() => parseBulletinDebtors(workbook([["Lista", [["Nome"], [123]]]])), /Nome em falta/);
 });

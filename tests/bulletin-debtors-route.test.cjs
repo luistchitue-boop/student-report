@@ -133,7 +133,7 @@ test("import, isolated status, atomic-replacement sequence, and explicit empty l
 test("invalid imports, closed years and revoked permissions never replace the list", async () => {
   const { state, GET, POST } = setup();
   await POST(upload([["Nome"], ["Ana"]]));
-  assert.equal((await POST(upload([["Nome"], ["ANA"], ["ana"]]))).status, 400);
+  assert.equal((await POST(upload([["Nome"], ["Ana"], [123]]))).status, 400);
   assert.equal((await POST(upload([["Turma"]]))).status, 400);
   assert.equal((await POST(upload([["Nome"]], "2025-11-01|2025-11-30"))).status, 400);
   state.closed = true;
@@ -147,6 +147,19 @@ test("invalid imports, closed years and revoked permissions never replace the li
   state.context.role = "ADMIN";
   assert.deepEqual((await (await GET(query())).json()).names, ["Ana"]);
   assert.equal(state.logs.length, 1);
+});
+
+test("duplicate names are imported once and the unique count is returned", async () => {
+  const { state, GET, POST } = setup();
+  const res = await POST(upload([["Nome do Aluno", "Turma"], ["Ana Silva", "A"], ["  ÁNA   SILVA ", "B"], ["Bruno", "A"], ["bruno", "C"]]));
+  assert.equal(res.status, 200);
+  const result = await res.json();
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.names, ["Ana Silva", "Bruno"]);
+  const snapshot = await (await GET(query())).json();
+  assert.equal(snapshot.count, 2);
+  assert.deepEqual(snapshot.names, ["Ana Silva", "Bruno"]);
+  assert.equal(state.logs[0].details.count, 2);
 });
 
 test("clearance is individual for homonyms, audited only on changes, and reversible", async () => {
