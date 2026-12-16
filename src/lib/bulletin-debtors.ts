@@ -9,13 +9,13 @@ const MAX_SHEETS = 20;
 
 export type DebtorName = { name: string; normalizedName: string };
 
-// Match full names despite common accent, case and whitespace differences; homonyms are all blocked.
+// Match full names despite common accent, case and whitespace differences.
 export function normalizeDebtorName(name: string): string {
   return name.normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/gu, " ").toLowerCase();
 }
 
-export function isBulletinDebtor(name: string, normalizedNames: ReadonlySet<string>): boolean {
-  return normalizedNames.has(normalizeDebtorName(name));
+export function isBulletinDebtor(name: string, normalizedNames: ReadonlySet<string>, studentId?: string, clearedStudentIds?: ReadonlySet<string>): boolean {
+  return normalizedNames.has(normalizeDebtorName(name)) && !(studentId && clearedStudentIds?.has(studentId));
 }
 
 function invalid(message: string): never {

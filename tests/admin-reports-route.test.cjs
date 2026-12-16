@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null, debtors: [], debtorImportExists: true, debtorsOnDispatch: null };
+  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -65,10 +65,12 @@ function setup(observations, includeSibling = false) {
     school: { findUnique: async () => ({ isActive: true, reportsEnabled: true }) },
     bulletinDebtorImport: { findUnique: async (args) => {
       const names = args.select && state.debtorsOnDispatch ? state.debtorsOnDispatch : state.debtors;
-      return state.debtorImportExists ? { debtors: names.filter((name) => !args.select?.debtors?.where || name === args.select.debtors.where.normalizedName).map((normalizedName) => ({ id: normalizedName, normalizedName })) } : null;
+      const clearances = args.select && state.clearancesOnDispatch !== null ? state.clearancesOnDispatch : state.clearances;
+      return state.debtorImportExists ? { debtors: names.filter((name) => !args.select?.debtors?.where || name === args.select.debtors.where.normalizedName).map((normalizedName) => ({ id: normalizedName, normalizedName })), clearances: clearances.filter((id) => !args.select?.clearances?.where || id === args.select.clearances.where.studentId).map((studentId) => ({ id: studentId, studentId })) } : null;
     } },
     reportDelivery: { upsert: async (args) => { state.deliveries.push(args); } },
   };
+  prisma.$transaction = async (fn) => fn(prisma);
 
   // The fake output serializes the actual text passed to jsPDF, allowing assertions
   // against the final merged preview or the exact PDF attachment sent by the route.
@@ -139,7 +141,7 @@ function setup(observations, includeSibling = false) {
     if (originalPrisma === undefined) delete globalThis.prismaAdminReports;
     else globalThis.prismaAdminReports = originalPrisma;
   }
-  return { state, post, student };
+  return { state, post, student, sibling };
 }
 
 const cases = [
@@ -331,6 +333,55 @@ test("a debtor added after report preparation is rechecked and receives no PDF",
     assert.equal((await response.json()).noticesSent, 1);
     assert.equal(state.emails[0].attachments, undefined);
     assert.match(state.emails[0].text, /pagamentos em atraso/);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("only the cleared homonym receives a bulletin", async () => {
+  const { state, post, sibling } = setup([], true);
+  sibling.name = "Ána  Silva";
+  state.debtors = ["ana silva"];
+  state.clearances = ["student"];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }) }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sent, 1);
+    assert.ok(state.emails.find((email) => email.to === "maria@escola.ao").attachments?.length);
+    assert.equal(state.emails.find((email) => email.to === "jose@escola.ao").attachments, undefined);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("dispatch rechecks revoked and newly granted clearance", async () => {
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    for (const revoked of [true, false]) {
+      const { state, post } = setup([]);
+      state.debtors = ["ana silva"];
+      state.clearances = revoked ? ["student"] : [];
+      state.clearancesOnDispatch = revoked ? [] : ["student"];
+      const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }) }));
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      if (revoked) {
+        assert.equal(result.noticesSent, 1);
+        assert.equal(state.emails[0].attachments, undefined);
+      } else {
+        assert.equal(state.emails.length, 0);
+        assert.equal(result.results[0].success, false);
+      }
+    }
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;

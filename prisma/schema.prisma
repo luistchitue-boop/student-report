@@ -109,6 +109,7 @@ model BulletinDebtorImport {
 
   school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   debtors BulletinDebtor[]
+  clearances BulletinDebtorClearance[]
 
   @@unique([schoolId, academicYear, periodKey])
 }
@@ -122,6 +123,19 @@ model BulletinDebtor {
   import BulletinDebtorImport @relation(fields: [importId], references: [id], onDelete: Cascade)
 
   @@unique([importId, normalizedName])
+}
+
+model BulletinDebtorClearance {
+  id        String   @id @default(cuid())
+  importId  String
+  studentId String
+  createdAt DateTime @default(now())
+
+  import  BulletinDebtorImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  student Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([importId, studentId])
+  @@index([studentId])
 }
 
 model SchoolCreationCodeRedemption {
@@ -473,6 +487,7 @@ model Student {
   parents     Parent[]
   weeklyObservations StudentWeeklyObservation[]
   reportDeliveries ReportDelivery[]
+  bulletinDebtorClearances BulletinDebtorClearance[]
   internshipAssignments InternshipStudentAssignment[]
   internshipPerformanceReports InternshipPerformanceReport[]
   examesPauta ExamePauta[]

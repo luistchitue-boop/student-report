@@ -755,14 +755,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Selecione pelo menos uma turma ou um aluno" }, { status: 400 });
     }
     const debtorImport = !preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN
-      ? await prisma.bulletinDebtorImport.findUnique({
+      ? await prisma.$transaction((tx) => tx.bulletinDebtorImport.findUnique({
         where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027", periodKey } },
-        include: { debtors: { select: { normalizedName: true } } },
-      }) : null;
+        include: { debtors: { select: { normalizedName: true } }, clearances: { select: { studentId: true } } },
+      }), { isolationLevel: "RepeatableRead" }) : null;
     if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !debtorImport) {
       return NextResponse.json({ error: "Carregue a lista de devedores para este período antes de enviar boletins." }, { status: 409 });
     }
     const debtorNames = new Set(debtorImport?.debtors.map((debtor) => debtor.normalizedName) ?? []);
+    const clearedStudentIds = new Set(debtorImport?.clearances.map((clearance) => clearance.studentId) ?? []);
     if (preview && studentIds.length > 1) return NextResponse.json({ error: "Selecione no máximo um aluno para pré-visualizar o relatório." }, { status: 400 });
 
     if (userRole === "DIRECCAO") {
@@ -877,10 +878,10 @@ export async function POST(request: Request) {
       for (const student of turma.students) {
         if (!student.active) continue;
         if (studentIds.length && !studentIds.includes(student.id)) continue;
-        if (!preview && retryDelivery?.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE && !isBulletinDebtor(student.name, debtorNames)) {
+        if (!preview && retryDelivery?.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE && !isBulletinDebtor(student.name, debtorNames, student.id, clearedStudentIds)) {
           return NextResponse.json({ error: "O aluno já não consta da lista de devedores. Inicie um novo envio do boletim." }, { status: 409 });
         }
-        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames)) {
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames, student.id, clearedStudentIds)) {
           if (!student.parents.length) {
             await saveDelivery({ turmaId: turma.id, studentId: student.id, recipientEmail: "(sem email)", status: "FAILED", error: "Aluno com pagamentos em atraso sem encarregado registado." }, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE);
             noticePreparationFailures.push({ email: "(sem email)", studentName: student.name, success: false, error: "Aluno sem encarregado registado para receber o aviso.", paymentNotice: true });
@@ -1106,12 +1107,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "A escola ou o envio de relatórios foi desativado durante o processamento.", sent, results }, { status: 403 });
       }
       if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN) {
-        const latestImport = await prisma.bulletinDebtorImport.findUnique({
+        const latestImport = await prisma.$transaction((tx) => tx.bulletinDebtorImport.findUnique({
           where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? "2026/2027", periodKey } },
-          select: { debtors: { where: { normalizedName: normalizeDebtorName(recipient.studentName) }, select: { id: true } } },
-        });
+          select: { debtors: { where: { normalizedName: normalizeDebtorName(recipient.studentName) }, select: { id: true } }, clearances: { where: { studentId: recipient.studentId }, select: { id: true } } },
+        }), { isolationLevel: "RepeatableRead" });
         if (!latestImport) return NextResponse.json({ error: "Lista de devedores indisponível; envios interrompidos por segurança.", sent, noticesSent, results }, { status: 409 });
-        const isDebtor = latestImport.debtors.length > 0;
+        const isDebtor = latestImport.debtors.length > 0 && latestImport.clearances.length === 0;
         if (recipient.paymentNotice && !isDebtor) {
           results.push({ email: recipient.email, studentName: recipient.studentName, success: false, error: "A lista de devedores mudou; inicie o envio novamente." });
           continue;

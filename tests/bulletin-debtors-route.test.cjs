@@ -21,15 +21,20 @@ function load(file, mocks = {}) {
 }
 
 function setup() {
-  const state = { context: { schoolId: "school-a", academicYear: "2025/2026", role: "ADMIN" }, closed: false, member: true, snapshots: new Map(), logs: [] };
+  const state = { context: { schoolId: "school-a", academicYear: "2025/2026", role: "ADMIN" }, closed: false, member: true, schoolActive: true, failLog: false, snapshots: new Map(), logs: [], locks: [], students: [
+    { id: "ana-1", name: "Ana Silva", turmaId: "turma-a", schoolId: "school-a", academicYear: "2025/2026", active: true },
+    { id: "ana-2", name: "ÁNA  SILVA", turmaId: "turma-a", schoolId: "school-a", academicYear: "2025/2026", active: true },
+    { id: "other", name: "Bruno", turmaId: "turma-a", schoolId: "school-a", academicYear: "2025/2026", active: true },
+  ] };
   const key = (scope) => [scope.schoolId, scope.academicYear, scope.periodKey].join(":");
   const prisma = {
     bulletinDebtorImport: {
       findUnique: async ({ where }) => state.snapshots.get(key(where.schoolId_academicYear_periodKey)) ?? null,
+      findUniqueOrThrow: async ({ where }) => state.snapshots.get(where.id),
       upsert: async ({ where, create, update }) => {
         const k = key(where.schoolId_academicYear_periodKey);
         const existing = state.snapshots.get(k);
-        const snapshot = existing ? { ...existing, ...update } : { ...create, id: k, importedAt: new Date(), debtors: [] };
+        const snapshot = existing ? { ...existing, ...update } : { ...create, id: k, importedAt: new Date(), debtors: [], clearances: [] };
         state.snapshots.set(k, snapshot);
         return snapshot;
       },
@@ -37,12 +42,39 @@ function setup() {
     bulletinDebtor: {
       deleteMany: async ({ where }) => { state.snapshots.get(where.importId).debtors = []; },
       createMany: async ({ data }) => { state.snapshots.get(data[0].importId).debtors.push(...data); },
+      findUnique: async ({ where }) => state.snapshots.get(where.importId_normalizedName.importId).debtors.find((d) => d.normalizedName === where.importId_normalizedName.normalizedName) ?? null,
     },
-    schoolMembership: { findUnique: async () => state.member ? { role: "ADMIN", school: { isActive: true } } : null },
+    bulletinDebtorClearance: {
+      deleteMany: async ({ where }) => {
+        const snapshot = state.snapshots.get(where.importId);
+        const original = snapshot.clearances.length;
+        snapshot.clearances = where.studentId ? snapshot.clearances.filter((item) => item.studentId !== where.studentId) : [];
+        return { count: original - snapshot.clearances.length };
+      },
+      createMany: async ({ data }) => {
+        const { importId, studentId } = data[0];
+        const clearances = state.snapshots.get(importId).clearances;
+        if (clearances.some((item) => item.studentId === studentId)) return { count: 0 };
+        clearances.push({ studentId });
+        return { count: 1 };
+      },
+    },
+    student: { findFirst: async ({ where }) => state.students.find((s) => s.id === where.id && s.turmaId === where.turmaId && s.active && s.schoolId === where.turma.schoolId && s.academicYear === where.turma.academicYear) ?? null },
+    $queryRaw: async (parts, ...values) => {
+      state.locks.push(parts.join("?"));
+      const snapshot = state.snapshots.get(key({ schoolId: values[0], academicYear: values[1], periodKey: values[2] }));
+      return snapshot ? [{ id: snapshot.id }] : [];
+    },
+    schoolMembership: { findUnique: async () => state.member ? { role: "ADMIN", school: { isActive: state.schoolActive } } : null },
     academicYearClosure: { findUnique: async () => state.closed ? { id: "closed" } : null },
-    activityLog: { create: async ({ data }) => state.logs.push(data) },
+    activityLog: { create: async ({ data }) => { if (state.failLog) throw new Error("audit failure"); state.logs.push(data); } },
   };
-  prisma.$transaction = async (fn) => fn(prisma);
+  prisma.$transaction = async (fn) => {
+    const before = structuredClone(state.snapshots);
+    const logCount = state.logs.length;
+    try { return await fn(prisma); }
+    catch (error) { state.snapshots = before; state.logs.length = logCount; throw error; }
+  };
   const mocks = {
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
     "@prisma/client": { PrismaClient: class { constructor() { return prisma; } } },
@@ -55,7 +87,7 @@ function setup() {
     "@/lib/weekly-coordination": load("src/lib/weekly-coordination.ts"),
     "@/lib/trimester-periods": load("src/lib/trimester-periods.ts"),
   };
-  return { state, ...load("src/app/api/admin/reports/debtors/route.ts", mocks) };
+  return { state, ...load("src/app/api/admin/reports/debtors/route.ts", mocks), clearance: load("src/app/api/admin/reports/debtors/clearance/route.ts", mocks) };
 }
 
 const period = "2025-12-01|2025-12-31";
@@ -72,6 +104,10 @@ function upload(rows, selectedPeriod = period) {
 }
 function query(selectedPeriod = period) {
   return new Request(`http://localhost/api/admin/reports/debtors?periodKey=${encodeURIComponent(selectedPeriod)}`);
+}
+
+function change(method, overrides = {}) {
+  return new Request("http://localhost/api/admin/reports/debtors/clearance", { method, body: JSON.stringify({ periodKey: period, turmaId: "turma-a", studentId: "ana-1", ...overrides }) });
 }
 
 test("import, isolated status, atomic-replacement sequence, and explicit empty list", async () => {
@@ -111,4 +147,89 @@ test("invalid imports, closed years and revoked permissions never replace the li
   state.context.role = "ADMIN";
   assert.deepEqual((await (await GET(query())).json()).names, ["Ana"]);
   assert.equal(state.logs.length, 1);
+});
+
+test("clearance is individual for homonyms, audited only on changes, and reversible", async () => {
+  const { state, GET, POST, clearance } = setup();
+  assert.equal((await clearance.POST(change("POST"))).status, 409);
+  await POST(upload([["Nome"], ["Ana Silva"]]));
+  let res = await clearance.POST(change("POST"));
+  assert.equal(res.status, 200);
+  let snapshot = await res.json();
+  assert.deepEqual(snapshot.names, ["Ana Silva"]);
+  assert.deepEqual(snapshot.clearedStudentIds, ["ana-1"]);
+  assert.equal(snapshot.changed, true);
+  assert.deepEqual((await (await GET(query())).json()).clearedStudentIds, ["ana-1"]);
+  assert.equal((await (await clearance.POST(change("POST"))).json()).changed, false);
+  assert.equal(state.logs.length, 2);
+  assert.equal(state.logs[1].details.studentId, "ana-1");
+  assert.ok(state.locks.every((sql) => /FOR UPDATE/.test(sql)));
+  assert.equal((await (await clearance.POST(change("POST", { studentId: "ana-2" }))).json()).changed, true);
+  snapshot = await (await clearance.DELETE(change("DELETE"))).json();
+  assert.deepEqual(snapshot.clearedStudentIds, ["ana-2"]);
+  assert.deepEqual(snapshot.names, ["Ana Silva"]);
+  assert.equal((await (await clearance.DELETE(change("DELETE"))).json()).changed, false);
+  assert.equal(state.logs.length, 4);
+});
+
+test("clearances are scoped to school, year and period and reset only when their import is replaced", async () => {
+  const { state, GET, POST, clearance } = setup();
+  const april = "2026-04-01|2026-04-30";
+  await POST(upload([["Nome"], ["Ana Silva"]]));
+  await POST(upload([["Nome"], ["Ana Silva"]], april));
+  await clearance.POST(change("POST"));
+  await clearance.POST(change("POST", { periodKey: april, studentId: "ana-2" }));
+  state.context.schoolId = "school-b";
+  assert.equal((await clearance.POST(change("POST"))).status, 409);
+  await POST(upload([["Nome"], ["Ana Silva"]]));
+  assert.equal((await clearance.POST(change("POST"))).status, 404);
+  state.context.schoolId = "school-a";
+  state.context.academicYear = "2024/2025";
+  assert.equal((await clearance.POST(change("POST", { periodKey: "2024-12-01|2024-12-31" }))).status, 409);
+  state.context.academicYear = "2025/2026";
+  assert.deepEqual((await (await GET(query())).json()).clearedStudentIds, ["ana-1"]);
+  const replacement = await (await POST(upload([["Nome"], ["Ana Silva"]]))).json();
+  assert.deepEqual(replacement.clearedStudentIds, []);
+  assert.deepEqual((await (await GET(query())).json()).clearedStudentIds, []);
+  assert.deepEqual((await (await GET(query(april))).json()).clearedStudentIds, ["ana-2"]);
+});
+
+test("clearance enforces active admin, open year, period, student and imported name", async () => {
+  const { state, POST, clearance } = setup();
+  await POST(upload([["Nome"], ["Ana Silva"]]));
+  assert.equal((await clearance.POST(change("POST", { periodKey: "2025-11-01|2025-11-30" }))).status, 400);
+  assert.equal((await clearance.POST(change("POST", { turmaId: "wrong" }))).status, 404);
+  assert.equal((await clearance.POST(change("POST", { studentId: "other" }))).status, 409);
+  state.students[0].active = false;
+  assert.equal((await clearance.POST(change("POST"))).status, 404);
+  state.students[0].active = true;
+  state.students[0].academicYear = "2024/2025";
+  assert.equal((await clearance.POST(change("POST"))).status, 404);
+  state.students[0].academicYear = "2025/2026";
+  state.closed = true;
+  assert.equal((await clearance.POST(change("POST"))).status, 409);
+  state.closed = false;
+  state.member = false;
+  assert.equal((await clearance.POST(change("POST"))).status, 403);
+  state.member = true;
+  state.schoolActive = false;
+  assert.equal((await clearance.DELETE(change("DELETE"))).status, 403);
+  state.schoolActive = true;
+  state.context.role = "DIRECCAO";
+  assert.equal((await clearance.POST(change("POST"))).status, 403);
+  assert.equal(state.logs.length, 1);
+});
+
+test("failed replacement rolls back both names and per-student clearances", async () => {
+  const { state, GET, POST, clearance } = setup();
+  await POST(upload([["Nome"], ["Ana Silva"]]));
+  await clearance.POST(change("POST"));
+  state.failLog = true;
+  const previousError = console.error;
+  console.error = () => {};
+  try { assert.equal((await POST(upload([["Nome"], ["Bruno"]]))).status, 500); }
+  finally { console.error = previousError; }
+  const snapshot = await (await GET(query())).json();
+  assert.deepEqual(snapshot.names, ["Ana Silva"]);
+  assert.deepEqual(snapshot.clearedStudentIds, ["ana-1"]);
 });

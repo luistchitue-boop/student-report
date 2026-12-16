@@ -55,12 +55,12 @@ export async function GET(request: Request) {
   const periodKey = new URL(request.url).searchParams.get("periodKey") ?? "";
   if (!validPeriod(academicYear, periodKey)) return response({ error: "Selecione um período de boletim válido e não futuro." }, 400);
   try {
-    const snapshot = await prisma.bulletinDebtorImport.findUnique({
+    const snapshot = await prisma.$transaction((tx) => tx.bulletinDebtorImport.findUnique({
       where: { schoolId_academicYear_periodKey: { schoolId: context.schoolId, academicYear, periodKey } },
-      include: { debtors: { select: { name: true }, orderBy: { name: "asc" } } },
-    });
+      include: { debtors: { select: { name: true }, orderBy: { name: "asc" } }, clearances: { select: { studentId: true }, orderBy: { studentId: "asc" } } },
+    }), { isolationLevel: "RepeatableRead" });
     return response({ periodKey, academicYear, imported: Boolean(snapshot), importedAt: snapshot?.importedAt ?? null,
-      count: snapshot?.debtors.length ?? 0, names: snapshot?.debtors.map(({ name }) => name) ?? [] });
+      count: snapshot?.debtors.length ?? 0, names: snapshot?.debtors.map(({ name }) => name) ?? [], clearedStudentIds: snapshot?.clearances.map(({ studentId }) => studentId) ?? [] });
   } catch (error) {
     console.error("Erro ao consultar lista de devedores:", error);
     return response({ error: "Não foi possível consultar a lista de devedores." }, 500);
@@ -98,6 +98,7 @@ export async function POST(request: Request) {
         create: { schoolId: context.schoolId, academicYear, periodKey, importedById: session.user!.id! },
         update: { importedAt: new Date(), importedById: session.user!.id! },
       });
+      await tx.bulletinDebtorClearance.deleteMany({ where: { importId: snapshot.id } });
       await tx.bulletinDebtor.deleteMany({ where: { importId: snapshot.id } });
       if (names.length) await tx.bulletinDebtor.createMany({ data: names.map((entry) => ({ importId: snapshot.id, ...entry })) });
       await tx.activityLog.create({ data: {
@@ -108,7 +109,7 @@ export async function POST(request: Request) {
       return { snapshot } as const;
     });
     if ("error" in result) return response({ error: result.error }, result.status);
-    return response({ success: true, periodKey, academicYear, imported: true, importedAt: result.snapshot.importedAt, count: names.length, names: names.map(({ name }) => name) });
+    return response({ success: true, periodKey, academicYear, imported: true, importedAt: result.snapshot.importedAt, count: names.length, names: names.map(({ name }) => name), clearedStudentIds: [] });
   } catch (error) {
     console.error("Erro ao importar lista de devedores:", error);
     return response({ error: "Não foi possível importar a lista de devedores." }, 500);

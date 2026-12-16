@@ -89,14 +89,15 @@ export async function GET(request: NextRequest) {
       where: { periodStart: period.start, channel: "EMAIL", reportType: reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? { in: [reportType, ReportDeliveryType.BULLETIN_PAYMENT_NOTICE] } : reportType, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
       select: { id: true, turmaId: true, studentId: true, recipientName: true, recipientEmail: true, status: true, reportType: true, error: true, attemptedAt: true, student: { select: { name: true, parents: { orderBy: { name: "asc" }, select: { id: true, name: true, email: true, phone: true } } } }, turma: { select: { name: true } } },
     }),
-    reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? prisma.bulletinDebtorImport.findUnique({
+    reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? prisma.$transaction((tx) => tx.bulletinDebtorImport.findUnique({
       where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, periodKey: period.key } },
-      select: { debtors: { select: { normalizedName: true } } },
-    }) : null,
+      select: { debtors: { select: { normalizedName: true } }, clearances: { select: { studentId: true } } },
+    }), { isolationLevel: "RepeatableRead" }) : null,
   ]);
   const debtorNames = new Set(debtorImport?.debtors.map((debtor) => debtor.normalizedName) ?? []);
+  const clearedStudentIds = new Set(debtorImport?.clearances.map((clearance) => clearance.studentId) ?? []);
   const currentDeliveries = deliveries.filter((delivery) => reportType !== ReportDeliveryType.TRIMESTER_BULLETIN ||
-    (delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE) === isBulletinDebtor(delivery.student.name, debtorNames));
+    (delivery.reportType === ReportDeliveryType.BULLETIN_PAYMENT_NOTICE) === isBulletinDebtor(delivery.student.name, debtorNames, delivery.studentId, clearedStudentIds));
   const bulletinCutoff = bulletinTrimester ? getTrimesterMonthlyReportCutoff(schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, bulletinTrimester) : "";
   const studentsWithMonthlyData = new Set(activeStudents.filter((student) => {
     if (reportType === ReportDeliveryType.MONTHLY) {
@@ -168,7 +169,7 @@ export async function GET(request: NextRequest) {
 
   const turmaNames = new Map(turmas.map((turma) => [turma.id, turma.name]));
   const trackedEmails = new Set(currentDeliveries.map((delivery) => `${delivery.studentId}:${delivery.recipientEmail.trim().toLowerCase()}`));
-  const untrackedIssues = activeStudents.filter((student) => studentsWithMonthlyData.has(student.id) || (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames))).flatMap((student) => {
+  const untrackedIssues = activeStudents.filter((student) => studentsWithMonthlyData.has(student.id) || (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames, student.id, clearedStudentIds))).flatMap((student) => {
     const turmaName = turmaNames.get(student.turmaId);
     if (!turmaName) return [];
     return student.parents.flatMap((parent) => {
@@ -188,7 +189,7 @@ export async function GET(request: NextRequest) {
         status: "NOT_SENT" as const,
         error: "Este endereço de e-mail ainda não tem um envio registado para o período selecionado.",
         attemptedAt: null,
-        paymentNotice: reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames),
+        paymentNotice: reportType === ReportDeliveryType.TRIMESTER_BULLETIN && isBulletinDebtor(student.name, debtorNames, student.id, clearedStudentIds),
       }];
     });
   });

@@ -22,13 +22,14 @@ function load(file, mocks = {}) {
 function setup() {
   const parent = { id: "parent", name: "Encarregado", email: "parent@example.com", phone: "" };
   const student = { id: "student", name: "José Silva", turmaId: "turma", parents: [parent], grades: [], absences: [], weeklyObservations: [] };
-  const state = { debtors: ["jose silva"], deliveries: [] };
+  const state = { debtors: ["jose silva"], clearances: [], deliveries: [] };
   const prisma = {
     turma: { findMany: async () => [{ id: "turma", name: "Turma" }] },
     student: { findMany: async () => [student] },
     reportDelivery: { findMany: async () => state.deliveries },
-    bulletinDebtorImport: { findUnique: async () => ({ debtors: state.debtors.map((normalizedName) => ({ normalizedName })) }) },
+    bulletinDebtorImport: { findUnique: async () => ({ debtors: state.debtors.map((normalizedName) => ({ normalizedName })), clearances: state.clearances.map((studentId) => ({ studentId })) }) },
   };
+  prisma.$transaction = async (fn) => fn(prisma);
   delete global.prismaAdminDeliveryStatus;
   const mocks = {
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
@@ -79,4 +80,21 @@ test("a successful payment notice does not hide an unsent bulletin after debts a
   assert.equal(issues[0].status, "FAILED");
   state.debtors = ["jose silva"];
   assert.equal((await (await query()).json()).issues.length, 0);
+});
+
+test("individual clearance switches the matching delivery without changing the imported name", async () => {
+  const { state, student, query, delivery } = setup();
+  student.absences.push({ id: "absence" });
+  state.deliveries = [delivery("BULLETIN_PAYMENT_NOTICE", "SENT"), delivery("TRIMESTER_BULLETIN", "FAILED")];
+  assert.equal((await (await query()).json()).issues.length, 0);
+  state.clearances = [student.id];
+  let issues = (await (await query()).json()).issues;
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].paymentNotice, false);
+  assert.equal(issues[0].status, "FAILED");
+  state.deliveries = [delivery("BULLETIN_PAYMENT_NOTICE", "SENT")];
+  issues = (await (await query()).json()).issues;
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].status, "NOT_SENT");
+  assert.equal(issues[0].paymentNotice, false);
 });
