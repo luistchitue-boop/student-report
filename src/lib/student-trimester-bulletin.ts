@@ -173,11 +173,12 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   doc.setTextColor(...ink);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text(data.studentName, 135, 172, { maxWidth: width - 175 });
+  const identityX = data.avatar ? 135 : margin;
+  doc.text(data.studentName, identityX, 172, { maxWidth: width - margin - identityX });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
-  doc.text(`Turma: ${data.turmaName}`, 135, 190);
-  doc.text(`Ano lectivo: ${data.academicYear}`, 135, 207);
+  doc.text(`Turma: ${data.turmaName}`, identityX, 190);
+  doc.text(`Ano lectivo: ${data.academicYear}`, identityX, 207);
   const absences = data.absences.filter((item) => new Date(item.dia) >= data.start && new Date(item.dia) <= data.end);
   const unjustified = absences.filter((item) => !item.justified).length;
   const metrics = [["DISCIPLINAS", String(data.grades.length)], ["FALTAS", String(absences.length)], ["INJUSTIFICADAS", String(unjustified)], ["COMPORTAMENTO", data.behavior?.trim().replace(/^Razoavel$/, "Razoável") || "—"]];
@@ -368,6 +369,17 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     doc.setTextColor(...ink);
     if (data.teacherName) doc.text(data.teacherName, width - margin, y, { align: "right" });
     if (data.teacherPhone) doc.text(data.teacherPhone, width - margin, y + 14, { align: "right" });
+    y += 24;
   }
+  y += 24;
+  ensureSpace(80);
+  const signatureCenter = width / 2;
+  doc.setTextColor(...ink);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  doc.text("A Direcção", signatureCenter, y + 12, { align: "center" });
+  doc.setDrawColor(...ink);
+  doc.setLineWidth(0.7);
+  doc.line(signatureCenter - 90, y + 65, signatureCenter + 90, y + 65);
   return doc.output("arraybuffer");
 }

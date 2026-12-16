@@ -57,6 +57,23 @@ test("portrait bulletin presents student identity, council grade columns and com
   }
 });
 
+test("first-page identification uses the left margin without a photo and leaves room for a photo otherwise", async () => {
+  const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#673b29" } }).png().toBuffer();
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  for (const [avatar, expectedX] of [[null, 40], [{ data: `data:image/png;base64,${image.toString("base64")}`, format: "PNG" }, 135]]) {
+    const bytes = generateStudentTrimesterBulletinPdf({ ...input, avatar });
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    const page = await (await task.promise).getPage(1);
+    const items = (await page.getTextContent()).items.filter((item) => "str" in item);
+    for (const label of ["Ana Exemplo", "Turma: 10 A", "Ano lectivo: 2026/2027"]) {
+      const item = items.find((entry) => entry.str === label);
+      assert.ok(item, `missing ${label}`);
+      assert.equal(item.transform[4], expectedX, `${label} should start at ${expectedX}`);
+    }
+    await task.destroy();
+  }
+});
+
 test("student PDF compares three monthly AC1 averages with trimester tests for every subject", async () => {
   const text = await pdfText(generateStudentTrimesterBulletinPdf(input));
   assert.ok(text.includes("Evolução mensal por disciplina"));
@@ -140,6 +157,37 @@ test("weekly observations are chronological, date-labelled, trimester-scoped and
 test("bulletins explicitly show when no weekly observations are recorded", async () => {
   const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, weeklyObservations: [] }));
   assert.ok(text.includes("Sem observações semanais registadas no trimestre."));
+});
+
+test("the administration signature appears exactly once on the final page", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const cases = [
+    { ...input, grades: [], absences: [], weeklyObservations: [] },
+    { ...input, teacherName: "Professora Exemplo", teacherPhone: "999999999", weeklyObservations: [{ weekStart: "2026-10-05T00:00:00Z", weekEnd: "2026-10-09T00:00:00Z", teacherObservation: `${"Observação longa. ".repeat(1500)} FIM DA OBSERVAÇÃO` }] },
+  ];
+  for (const data of cases) {
+    const bytes = generateStudentTrimesterBulletinPdf(data);
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+    const doc = await task.promise;
+    let occurrences = 0;
+    for (let index = 1; index <= doc.numPages; index++) {
+      const page = await doc.getPage(index);
+      const items = (await page.getTextContent()).items.filter((item) => "str" in item);
+      const signatures = items.filter((item) => item.str === "A Direcção");
+      occurrences += signatures.length;
+      if (signatures.length) {
+        assert.equal(index, doc.numPages, "signature must be on the final page");
+        assert.ok(signatures[0].transform[5] > 46, "signature must remain above the footer");
+      }
+    }
+    assert.equal(occurrences, 1);
+    if (data.teacherName) {
+      const text = await pdfText(bytes);
+      assert.ok(text.indexOf("FIM DA OBSERVAÇÃO") < text.indexOf("Professora Exemplo"));
+      assert.ok(text.indexOf("Professora Exemplo") < text.indexOf("A Direcção"));
+    }
+    await task.destroy();
+  }
 });
 
 test("bulletin table headers and rows use the monthly-report palette without cell gridlines", () => {
