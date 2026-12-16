@@ -353,9 +353,9 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar os relatórios.");
 
-      const skippedNames = (data.skippedStudents ?? []).map((student: { studentName: string }) => student.studentName);
-      setStatus(!data.success || data.failed || skippedNames.length ? "error" : "success");
-      const blockedMessage = skippedNames.length ? ` Envio bloqueado sem dados para: ${skippedNames.join(", ")}.` : "";
+      const skippedStudents = (data.skippedStudents ?? []) as Array<{ studentName: string; reason: string }>;
+      setStatus(!data.success || data.failed || skippedStudents.length ? "error" : "success");
+      const blockedMessage = skippedStudents.length ? ` Envios bloqueados: ${skippedStudents.map((student) => `${student.studentName}: ${student.reason}`).join(" ")}` : "";
       setMessage(reportType === "TRIMESTER_BULLETIN" ? `${data.sent ?? 0} boletim(ns) e ${data.noticesSent ?? 0} aviso(s) de pagamentos em atraso enviados; ${data.failed ?? 0} envio(s) falharam.${blockedMessage}` : `${data.sent ?? 0} de ${data.total ?? 0} envio(s) concluído(s) por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}. Taxa de sucesso: ${data.successRate ?? 0}%.${blockedMessage}`);
       setDeliveryResults(data.results ?? []);
       if (channel === "EMAIL" && monthlyPeriod) setDeliverySummaryRefresh((value) => value + 1);

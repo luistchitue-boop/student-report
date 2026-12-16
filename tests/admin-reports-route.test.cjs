@@ -141,7 +141,7 @@ function setup(observations, includeSibling = false) {
     if (originalPrisma === undefined) delete globalThis.prismaAdminReports;
     else globalThis.prismaAdminReports = originalPrisma;
   }
-  return { state, post, student, sibling };
+  return { state, post, student, sibling, turma };
 }
 
 const cases = [
@@ -320,6 +320,60 @@ test("individual bulletin requires a debtor list and cannot be sent to a debtor"
     assert.equal(state.emails[0].to, "carlos@escola.ao");
     assert.equal(state.emails[0].attachments, undefined);
     assert.match(state.emails[0].text, /pagamentos em atraso/i);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("general education bulletin sends when only weekly AC1 grades are available", async () => {
+  const { state, post, student, turma } = setup([]);
+  turma.educationType = "ENSINO_GERAL";
+  student.absences = [];
+  student.grades = student.grades.filter((grade) => grade.assessmentType === null);
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"] }),
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sent, 1);
+    const pdf = JSON.parse(state.emails[0].attachments[0].content.toString()).flat(Infinity).join(" ");
+    assert.match(pdf, /Evolução mensal por disciplina/);
+    assert.match(pdf, /12\.00/);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("blocked individual and bulk bulletin sends report their actual trimester or matrix reason", async () => {
+  const { state, post, student, turma } = setup([]);
+  student.grades = [];
+  student.absences = [];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  const send = (individual) => post(new Request("http://localhost/api/admin/reports", {
+    method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], ...(individual ? { studentIds: ["student"], parentIds: ["parent"] } : {}) }),
+  }));
+  try {
+    let response = await send(true);
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /classificações, faltas nem observações registadas no trimestre/);
+    turma.matrizCurricular = null;
+    response = await send(true);
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /matriz curricular trimestral configurada/);
+    response = await send(false);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.match(result.skippedStudents[0].reason, /matriz curricular/);
+    assert.equal(state.emails.length, 0);
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;

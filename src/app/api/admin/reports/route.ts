@@ -941,7 +941,7 @@ export async function POST(request: Request) {
         const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
           ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
           : null;
-        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac !== null || grade.npt !== null || grade.mt !== null || grade.npp != null || grade.ac2 != null) && currentAbsences.length === 0 && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac != null || grade.npt != null || grade.mt != null || grade.npp != null || grade.ac1 != null || grade.ac2 != null || grade.monthlyAc1?.some((value) => value != null)) && currentAbsences.length === 0 && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações, faltas nem observações registadas no trimestre." });
           continue;
         }
@@ -1075,7 +1075,7 @@ export async function POST(request: Request) {
     }
 
     if (skippedStudents.length && studentIds.length === 1 && !selectedDeliveryRecipients) {
-      return NextResponse.json({ error: `Envio bloqueado para ${skippedStudents[0].studentName}: não existem dados registados para este mês.` }, { status: 409 });
+      return NextResponse.json({ error: `Envio bloqueado para ${skippedStudents[0].studentName}: ${skippedStudents[0].reason}` }, { status: 409 });
     }
 
     if (!recipients.length) {

@@ -331,7 +331,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
 
       await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_BATCHES, batches.length) }, () => processNextBatch()));
       await refreshDeliveryStatus();
-      setBulkResult(`Envios concluídos: ${sent} ${reportType === "TRIMESTER_BULLETIN" ? "boletim(ns)" : "relatório(s)"} enviado(s)${reportType === "TRIMESTER_BULLETIN" ? `, ${noticesSent} aviso(s) de pagamento enviado(s)` : ""}, ${failed} falhou/falharam, ${blocked} bloqueado(s) por falta de dados ${reportType === "TRIMESTER_BULLETIN" ? "do trimestre" : "mensais"}.`);
+      setBulkResult(`Envios concluídos: ${sent} ${reportType === "TRIMESTER_BULLETIN" ? "boletim(ns)" : "relatório(s)"} enviado(s)${reportType === "TRIMESTER_BULLETIN" ? `, ${noticesSent} aviso(s) de pagamento enviado(s)` : ""}, ${failed} falhou/falharam, ${blocked} bloqueado(s) por dados ou configuração em falta.`);
     } finally {
       setBulkSending(false);
       setBulkProgress(null);
