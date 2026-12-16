@@ -111,6 +111,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   }
 
   const selectedStudent = studentsForSelection.find((student) => student.id === selectedStudentId);
+  const selectedStudentIsDebtor = Boolean(selectedStudent && debtorListReady && importedDebtorNames.has(normalizeStudentName(selectedStudent.name)) && !clearedDebtorIds.has(selectedStudent.id));
 
   function toggleParent(parentId: string) {
     setSelectedParentIds((current) => current.includes(parentId)
@@ -622,8 +623,8 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
           <div className="flex items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Users className="size-5" /></span>
             <div className="space-y-1">
-              <CardTitle className="text-lg">Testar um caso individual</CardTitle>
-              <CardDescription>Pré-visualize ou envie o relatório de um aluno específico.</CardDescription>
+              <CardTitle className="text-lg">{reportType === "TRIMESTER_BULLETIN" ? "Boletim trimestral individual" : "Relatório individual"}</CardTitle>
+              <CardDescription>{reportType === "TRIMESTER_BULLETIN" ? "Selecione um aluno e os encarregados que devem receber o boletim deste trimestre." : "Pré-visualize ou envie o relatório de um aluno específico."}</CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -672,10 +673,12 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
             <Card className="border-border/70 bg-muted/20 shadow-none">
               <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="grid gap-1"><span className="text-sm font-semibold">{selectedStudent.name}</span><span className="text-xs text-muted-foreground">{selectedStudent.turmaName} · {selectedStudent.parents.length} encarregado(s)</span></div>
-                <Badge variant="outline">Aluno selecionado</Badge>
+                {canSend && reportType === "TRIMESTER_BULLETIN" ? <Badge variant={!debtorListReady || debtorLoading || debtorUpdatingId ? "outline" : selectedStudentIsDebtor ? "destructive" : "secondary"}>{!debtorListReady || debtorLoading || debtorUpdatingId ? "Aguardando lista de devedores" : selectedStudentIsDebtor ? "Pagamento em atraso" : "Boletim disponível"}</Badge> : <Badge variant="outline">Aluno selecionado</Badge>}
               </CardContent>
             </Card>
           )}
+
+          {canSend && selectedStudent && reportType === "TRIMESTER_BULLETIN" && <p className="text-sm text-muted-foreground">{!debtorListReady ? "Carregue a lista de devedores deste período antes de enviar o boletim individual." : selectedStudentIsDebtor ? "O boletim está bloqueado. Os encarregados selecionados receberão apenas um aviso de pagamentos em atraso." : "O boletim será enviado apenas aos encarregados selecionados, após verificação da lista de devedores."}</p>}
 
           {canSend && channel === "EMAIL" && selectedStudent && (
             <Card className="border-border/70 shadow-none">
@@ -706,7 +709,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
             </Button>
             {canSend && (
               <Button type="button" onClick={() => handleSendReports(selectedStudentId)} disabled={status === "sending" || !selectedPeriod || !selectedStudentId || (channel === "EMAIL" && selectedParentIds.length === 0) || (reportType === "TRIMESTER_BULLETIN" && (!debtorListReady || debtorLoading || Boolean(debtorUpdatingId)))}>
-                <Send /> {status === "sending" ? "A enviar..." : `Enviar caso individual por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}`}
+                <Send /> {status === "sending" ? "A enviar..." : reportType === "TRIMESTER_BULLETIN" ? selectedStudentIsDebtor ? "Enviar aviso por e-mail" : "Enviar boletim por e-mail" : `Enviar relatório por ${channel === "EMAIL" ? "e-mail" : "WhatsApp"}`}
               </Button>
             )}
           </div>

@@ -262,6 +262,70 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
   }
 });
 
+test("individual trimester bulletin goes only to selected parents of a non-debtor or cleared student", async () => {
+  for (const cleared of [false, true]) {
+    const { state, post, student } = setup([]);
+    student.parents.push({ id: "parent-two", name: "Carlos Silva", email: "carlos@escola.ao", phone: null });
+    if (cleared) { state.debtors = ["ana silva"]; state.clearances = ["student"]; }
+    const oldKey = process.env.RESEND_API_KEY;
+    const oldFrom = process.env.RESEND_FROM_EMAIL;
+    process.env.RESEND_API_KEY = "mock-key";
+    process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+    try {
+      const response = await post(new Request("http://localhost/api/admin/reports", {
+        method: "POST",
+        body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent-two"], channel: "EMAIL" }),
+      }));
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.sent, 1);
+      assert.equal(result.noticesSent, 0);
+      assert.equal(state.emails.length, 1);
+      assert.equal(state.emails[0].to, "carlos@escola.ao");
+      assert.equal(state.emails[0].attachments.length, 1);
+      const pdf = JSON.parse(state.emails[0].attachments[0].content.toString()).flat(Infinity).join(" ");
+      assert.match(pdf, /Ana Silva/);
+      assert.equal(state.deliveries[0].create.reportType, "TRIMESTER_BULLETIN");
+    } finally {
+      if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+      if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+    }
+  }
+});
+
+test("individual bulletin requires a debtor list and cannot be sent to a debtor", async () => {
+  const { state, post, student } = setup([]);
+  student.parents.push({ id: "parent-two", name: "Carlos Silva", email: "carlos@escola.ao", phone: null });
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  const send = (parentIds) => post(new Request("http://localhost/api/admin/reports", {
+    method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds, channel: "EMAIL" }),
+  }));
+  try {
+    state.debtorImportExists = false;
+    assert.equal((await send(["parent-two"])).status, 409);
+    assert.equal(state.emails.length, 0);
+    state.debtorImportExists = true;
+    assert.equal((await send(["other-parent"])).status, 400);
+    assert.equal(state.emails.length, 0);
+    state.debtors = ["ana silva"];
+    const response = await send(["parent-two"]);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sent, 0);
+    assert.equal(result.noticesSent, 1);
+    assert.equal(state.emails.length, 1);
+    assert.equal(state.emails[0].to, "carlos@escola.ao");
+    assert.equal(state.emails[0].attachments, undefined);
+    assert.match(state.emails[0].text, /pagamentos em atraso/i);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
 test("trimester bulletin cannot be sent in a month outside its release schedule", async () => {
   const { post } = setup([]);
   const originalError = console.error;
