@@ -19,3 +19,10 @@ export function latestRecordedBehavior(observations: readonly { weekStart: Date;
   }
   return latest;
 }
+
+/** Match the last monthly report; never fall back to an earlier month. */
+export function lastTrimesterMonthBehavior(observations: readonly { weekStart: Date; behavior?: string | null }[], endExclusive: Date): string | null {
+  const start = Date.UTC(endExclusive.getUTCFullYear(), endExclusive.getUTCMonth() - 1, 1);
+  const end = endExclusive.getTime();
+  return latestRecordedBehavior(observations.filter(({ weekStart }) => weekStart.getTime() >= start && weekStart.getTime() < end));
+}

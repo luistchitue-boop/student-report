@@ -18,7 +18,7 @@ import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
 import { makeSchoolWebsiteQrTarget, renderSchoolEmailTemplate, schoolEmailTemplateHtml } from "@/lib/school-report-email";
 import { monthlyGradeColor } from "@/lib/monthly-grade-color";
-import { latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
+import { lastTrimesterMonthBehavior, latestRecordedBehavior, observationPeriodBounds } from "@/lib/report-observations";
 import { isBulletinDebtor, normalizeDebtorName } from "@/lib/bulletin-debtors";
 import { calculateStudentBulletinGrades, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
@@ -948,7 +948,9 @@ export async function POST(request: Request) {
         const reportTeacherName = turma.teacherAssignments[0]?.teacher.name ?? turma.coordinator?.name ?? "";
         const reportTeacherPhone = turma.teacherAssignments[0]?.teacher.phone ?? null;
         const teacherObservation = await proofreadCoordinatorObservation(student.weeklyObservations[0]?.teacherObservation);
-        const behavior = latestRecordedBehavior(student.weeklyObservations);
+        const behavior = bulletinBounds
+          ? lastTrimesterMonthBehavior(student.weeklyObservations, bulletinBounds.endExclusive)
+          : latestRecordedBehavior(student.weeklyObservations);
         if (!preview && reportType === ReportDeliveryType.MONTHLY && period.type === "MONTHLY" && !hasMonthlyReportData({ grades: currentPeriodGrades, absences: currentAbsences, weeklyObservations: student.weeklyObservations })) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem dados registados para este mês." });
           continue;

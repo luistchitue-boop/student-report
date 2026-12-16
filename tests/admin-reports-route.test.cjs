@@ -440,3 +440,46 @@ test("trimester preview and email contain only that student's in-period coordina
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
   }
 });
+
+test("bulletin previews and emails use exactly the last monthly report's behavior, without falling back", async () => {
+  const observations = [
+    observation("2025-10-31T00:00:00Z", "Comportamento anterior"),
+    observation("2025-11-01T00:00:00Z", "Bom"),
+    observation("2025-11-20T00:00:00Z", "Muito bom"),
+    observation("2025-11-28T00:00:00Z", "  "),
+    observation("2025-12-01T00:00:00Z", "Mês seguinte"),
+    observation("2026-02-20T00:00:00Z", "Não deve transitar"),
+    observation("2026-03-10T00:00:00Z", "  "),
+  ];
+  const { state, post } = setup(observations);
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const render = async (periodKey, reportType, preview = true) => {
+      const response = await post(new Request("http://localhost/api/admin/reports", {
+        method: "POST",
+        body: JSON.stringify({ preview, periodKey, reportType, turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"] }),
+      }));
+      assert.equal(response.status, 200);
+      const pdf = preview ? Buffer.from(await response.arrayBuffer()) : state.emails.at(-1).attachments[0].content;
+      return JSON.parse(pdf.toString());
+    };
+    const monthly = await render("2025-11-01|2025-11-30", "MONTHLY");
+    const monthIndex = monthly.indexOf("COMPORTAMENTO");
+    assert.ok(monthIndex >= 0);
+    assert.equal(monthly[monthIndex + 1], "Muito bom");
+    for (const preview of [true, false]) {
+      const bulletin = await render("2025-12-01|2025-12-31", "TRIMESTER_BULLETIN", preview);
+      assert.equal(bulletin[bulletin.indexOf("COMPORTAMENTO") + 1], monthly[monthIndex + 1]);
+    }
+    const blankMonthly = await render("2026-03-01|2026-03-31", "MONTHLY");
+    assert.equal(blankMonthly.indexOf("COMPORTAMENTO"), -1);
+    const blankBulletin = await render("2026-04-01|2026-04-30", "TRIMESTER_BULLETIN");
+    assert.equal(blankBulletin[blankBulletin.indexOf("COMPORTAMENTO") + 1], "—");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});

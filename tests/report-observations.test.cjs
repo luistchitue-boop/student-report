@@ -13,7 +13,7 @@ mod.paths = Module._nodeModulePaths(path.dirname(filename));
 mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, filename);
-const { observationPeriodBounds, latestRecordedBehavior } = mod.exports;
+const { observationPeriodBounds, latestRecordedBehavior, lastTrimesterMonthBehavior } = mod.exports;
 
 test("monthly bounds include both boundary days and exclude the following month", () => {
   const { gte, lt } = observationPeriodBounds(new Date(2026, 8, 1, 12), new Date(2026, 8, 30, 12));
@@ -80,4 +80,28 @@ test("empty, absent, null and whitespace-only behaviors yield null", () => {
     { weekStart: new Date("2026-09-15T00:00:00Z"), behavior: " \n\t " },
     { weekStart: new Date("2026-09-22T00:00:00Z"), behavior: "" },
   ]), null);
+});
+
+test("trimester behavior uses only the last month, with UTC boundaries in every timezone", () => {
+  const originalTz = process.env.TZ;
+  try {
+    for (const timezone of ["UTC", "Pacific/Kiritimati", "America/Los_Angeles"]) {
+      process.env.TZ = timezone;
+      for (const [month, end] of [["2025-11", "2025-12-01"], ["2026-03", "2026-04-01"], ["2026-06", "2026-07-01"]]) {
+        const endExclusive = new Date(`${end}T00:00:00Z`);
+        const first = new Date(`${month}-01T00:00:00Z`);
+        const observations = [
+          { weekStart: new Date(first.getTime() - 1), behavior: "Earlier month" },
+          { weekStart: first, behavior: "First day" },
+          { weekStart: new Date(`${month}-20T00:00:00Z`), behavior: "  Last recorded  " },
+          { weekStart: new Date(endExclusive.getTime() - 1), behavior: "  " },
+          { weekStart: endExclusive, behavior: "Next month" },
+        ];
+        assert.equal(lastTrimesterMonthBehavior(observations, endExclusive), "Last recorded", `${timezone}: ${month}`);
+        assert.equal(lastTrimesterMonthBehavior([observations[0], observations[3], observations[4]], endExclusive), null);
+      }
+    }
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+  }
 });

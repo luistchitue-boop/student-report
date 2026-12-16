@@ -10,6 +10,7 @@ import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/a
 import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaReportType } from "@/lib/pauta-export";
 import { trimesterCalendarBounds } from "@/lib/trimester-periods";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
+import { lastTrimesterMonthBehavior } from "@/lib/report-observations";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -175,6 +176,7 @@ export async function GET(request: NextRequest) {
         grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"], monthlyAc1: calcularMediasMensaisAC1(sourceGrades.filter((grade) => grade.subject === subject.disciplina), bounds.start) })),
         absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
         weeklyObservations: observationsByStudent.get(student.id) ?? [],
+        behavior: lastTrimesterMonthBehavior(observationsByStudent.get(student.id) ?? [], bounds.endExclusive),
       });
       const pdf = await PDFDocument.load(bytes);
       for (const page of await merged.copyPages(pdf, pdf.getPageIndices())) merged.addPage(page);
