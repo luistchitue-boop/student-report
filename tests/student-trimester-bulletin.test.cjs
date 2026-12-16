@@ -84,6 +84,25 @@ test("student PDF compares three monthly AC1 averages with trimester tests for e
   assert.ok(text.includes("Observações semanais do coordenador"), "existing sections are retained");
 });
 
+test("subject charts include AC2 for general education and NPP for technical education", async () => {
+  for (const [educationType, assessment, other] of [["ENSINO_GERAL", "AC2", "NPP"], ["ENSINO_TECNICO", "NPP", "AC2"]]) {
+    const grades = [
+      { ...input.grades[0], ac2: 16.25, npp: 16.25, npt: 13.75, monthlyAc1: [1, 2, 3] },
+      { ...input.grades[1], ac2: 0, npp: 0, npt: null, monthlyAc1: [4, 5, 6] },
+      { ...input.grades[1], disciplina: "Química", ac2: null, npp: null, monthlyAc1: [7, 8, 9] },
+    ];
+    const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, educationType, grades }));
+    const chart = text.slice(text.indexOf("Evolução mensal por disciplina"), text.indexOf("Resumo de faltas por mês"));
+    assert.ok(chart, "chart section is present");
+    assert.equal((chart.match(new RegExp(`\\b${assessment}\\b`, "g")) ?? []).length, 3, `${assessment} appears once per subject`);
+    assert.doesNotMatch(chart, new RegExp(`\\b${other}\\b`));
+    assert.match(chart, new RegExp(`${assessment}\\s+16\\.25`));
+    assert.match(chart, new RegExp(`${assessment}\\s+00\\.00`));
+    assert.match(chart, new RegExp(`${assessment}\\s+—`));
+    assert.equal((chart.match(/\bNPT\b/g) ?? []).length, 3);
+  }
+});
+
 test("technical bulletin explains MAC, MT, NPP and the third-trimester exam exception", async () => {
   const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, trimester: "III", start: new Date("2027-04-01T00:00:00Z"), end: new Date("2027-06-30T23:59:59Z") }));
   for (const phrase of ["Como são calculadas as médias", "MAC = média acumulada", "MT = (MAC + NPP + NPT) / 3", "MT3 = (MT1 + MT2 + MAC3) / 3", "Os gráficos mensais mostram a média"]) {

@@ -253,7 +253,7 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
       const titleLines = doc.splitTextToSize(grade.disciplina, contentWidth - 20) as string[];
       const entries: Array<{ label: string; value: number | null | undefined }> = monthLabels.map((label, index) => ({ label, value: grade.monthlyAc1?.[index] }));
       entries.push({ label: "NPT", value: grade.npt });
-      if (data.educationType === "ENSINO_TECNICO") entries.push({ label: "NPP", value: grade.npp });
+      entries.push(data.educationType === "ENSINO_GERAL" ? { label: "AC2", value: grade.ac2 } : { label: "NPP", value: grade.npp });
       const cardHeight = 16 + titleLines.length * 12 + entries.length * lineHeight + 10;
       if (y + cardHeight > height - 46) {
         header();
