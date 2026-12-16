@@ -119,6 +119,7 @@ function setup(observations, includeSibling = false) {
     }) },
     "@/lib/academic-year-closures": { isAcademicYearClosed: async () => false, ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado" },
     "@/lib/proofread-observation": { proofreadCoordinatorObservation: async (text) => text },
+    "@/lib/report-avatar": { loadCircularAvatarDataUrl: async () => null },
     "@/lib/trimester-bulletin": loadTypeScript(path.join(root, "src/lib/trimester-bulletin.ts"), {
       "@/lib/pauta-calculator": realHelpers["@/lib/pauta-calculator"],
       "@/lib/trimester-periods": realHelpers["@/lib/trimester-periods"],

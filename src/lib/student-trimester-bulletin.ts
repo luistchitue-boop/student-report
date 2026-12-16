@@ -84,6 +84,29 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     doc.setFontSize(11);
     doc.text(`${data.trimester}º trimestre · ${day(data.start)} a ${day(data.end)}`, width / 2, 128, { align: "center" });
     y = 150;
+    if (page > 1) {
+      doc.setTextColor(...ink);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      const nameLines = doc.splitTextToSize(data.studentName, contentWidth - (data.avatar ? 80 : 0)) as string[];
+      doc.text(nameLines, margin, 158, { lineHeightFactor: 1.2 });
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Turma: ${data.turmaName}`, margin, 158 + nameLines.length * 12);
+      if (data.avatar) {
+        const photoX = width - margin - 28;
+        const photoY = 171;
+        doc.setFillColor(190, 185, 178);
+        doc.circle(photoX, photoY + 2, 29, "F");
+        doc.setFillColor(220, 238, 224);
+        doc.circle(photoX, photoY, 28, "F");
+        doc.addImage(data.avatar.data, data.avatar.format, photoX - 27, photoY - 27, 54, 54);
+        doc.setDrawColor(255, 255, 255);
+        doc.setLineWidth(2);
+        doc.circle(photoX, photoY, 28, "S");
+      }
+      y = Math.max(212, 158 + nameLines.length * 12 + 22);
+    }
   }
 
   function ensureSpace(required: number) {

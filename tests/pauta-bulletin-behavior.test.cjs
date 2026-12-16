@@ -20,7 +20,7 @@ function load(file, mocks = {}) {
 }
 
 test("pauta bulletin export selects the last month's behavior independently for each student", async () => {
-  const students = ["Ana", "Bruno"].map((name) => ({ id: name, name, active: true, grades: [], absences: [], examesPauta: [], avaliacoesPauta: [], notasConclusaoPauta: [] }));
+  const students = ["Ana", "Bruno"].map((name) => ({ id: name, name, active: true, avatarUrl: `https://example.test/${name}.png`, grades: [], absences: [], examesPauta: [], avaliacoesPauta: [], notasConclusaoPauta: [] }));
   const observations = [
     { studentId: "Ana", weekStart: new Date("2025-10-10T00:00:00Z"), behavior: "Anterior", teacherObservation: "Observação anterior" },
     { studentId: "Ana", weekStart: new Date("2025-11-10T00:00:00Z"), behavior: "Bom" },
@@ -45,6 +45,7 @@ test("pauta bulletin export selects the last month's behavior independently for 
     "@/lib/pauta-export": {},
     "@/lib/trimester-periods": load("src/lib/trimester-periods.ts"),
     "@/lib/report-observations": load("src/lib/report-observations.ts"),
+    "@/lib/report-avatar": { loadCircularAvatarDataUrl: async (url) => ({ data: url, format: "PNG" }) },
     "@/lib/student-trimester-bulletin": { generateStudentTrimesterBulletinPdf: (data) => { captured.push(data); return new Uint8Array([1]); } },
   };
   const { GET } = load("src/app/api/pautas/route.ts", mocks);
@@ -53,7 +54,9 @@ test("pauta bulletin export selects the last month's behavior independently for 
   assert.equal(captured.length, 2);
   assert.equal(captured[0].studentName, "Ana");
   assert.equal(captured[0].behavior, "Muito bom");
+  assert.equal(captured[0].avatar.data, "https://example.test/Ana.png");
   assert.equal(captured[0].weeklyObservations.length, 4);
   assert.equal(captured[1].studentName, "Bruno");
   assert.equal(captured[1].behavior, null);
+  assert.equal(captured[1].avatar.data, "https://example.test/Bruno.png");
 });

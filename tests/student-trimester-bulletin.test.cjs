@@ -6,6 +6,7 @@ const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
 const { PDFDocument } = require("pdf-lib");
+const sharp = require("sharp");
 
 function load(file, mocks = {}) {
   const filename = path.resolve(__dirname, `../src/lib/${file}.ts`);
@@ -93,6 +94,28 @@ test("general education uses AC2 and preserves details across multiple pages", a
   assert.ok(!text.includes("NPP"));
   assert.ok(text.includes("15.00"));
   assert.ok(text.includes("Disciplina 48"), "last absence remains present after pagination");
+});
+
+test("every continuation page identifies the student and repeats their photo when available", async () => {
+  const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#673b29" } }).png().toBuffer();
+  const absences = Array.from({ length: 75 }, (_, index) => ({ dia: "2026-10-15T00:00:00Z", subject: `Disciplina ${index + 1}`, tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false }));
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  for (const avatar of [{ data: `data:image/png;base64,${image.toString("base64")}`, format: "PNG" }, null]) {
+    const bytes = generateStudentTrimesterBulletinPdf({ ...input, absences, avatar });
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    const doc = await task.promise;
+    assert.ok(doc.numPages >= 3);
+    for (let index = 1; index <= doc.numPages; index++) {
+      const page = await doc.getPage(index);
+      const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+      assert.ok(text.includes("Ana Exemplo"), `page ${index} must identify the student`);
+      assert.ok(text.includes("10 A"), `page ${index} must identify the turma`);
+      const operators = (await page.getOperatorList()).fnArray;
+      const images = operators.filter((operator) => operator === pdfjs.OPS.paintImageXObject || operator === pdfjs.OPS.paintInlineImageXObject);
+      assert.equal(images.length, avatar ? 1 : 0, `page ${index} should ${avatar ? "include" : "omit"} the photo`);
+    }
+    await task.destroy();
+  }
 });
 
 test("weekly observations are chronological, date-labelled, trimester-scoped and paginate without truncation", async () => {

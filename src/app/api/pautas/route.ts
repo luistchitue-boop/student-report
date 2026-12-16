@@ -11,6 +11,7 @@ import { generatePautaPdf, generatePautaXlsx, type PautaPaperSize, type PautaRep
 import { trimesterCalendarBounds } from "@/lib/trimester-periods";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
 import { lastTrimesterMonthBehavior } from "@/lib/report-observations";
+import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -177,6 +178,7 @@ export async function GET(request: NextRequest) {
         absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
         weeklyObservations: observationsByStudent.get(student.id) ?? [],
         behavior: lastTrimesterMonthBehavior(observationsByStudent.get(student.id) ?? [], bounds.endExclusive),
+        avatar: await loadCircularAvatarDataUrl(student.avatarUrl),
       });
       const pdf = await PDFDocument.load(bytes);
       for (const page of await merged.copyPages(pdf, pdf.getPageIndices())) merged.addPage(page);
