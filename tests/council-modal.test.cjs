@@ -1,0 +1,29 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Inspect the council dialog JSX using the TypeScript parser. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+test("council modal is a grade table with student navigation and grade autosave", () => {
+  const file = path.resolve(__dirname, "../src/app/pautas/pautas-client.tsx");
+  const text = fs.readFileSync(file, "utf8");
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let modal;
+  function visit(node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === "Dialog") modal = node;
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  assert.ok(modal, "council dialog exists");
+  const jsx = modal.getText(source);
+  assert.match(jsx, /<table\b/);
+  for (const column of ["Disciplina", "MAC", "AC2", "NPP", "NPT", "MT"]) assert.ok(jsx.includes(`"${column}"`), column);
+  assert.match(jsx, /councilStudent\.name/);
+  assert.match(jsx, /moveCouncilStudent\(-1\)/);
+  assert.match(jsx, /moveCouncilStudent\(1\)/);
+  assert.match(jsx, /councilGradeInput\(subject, "NPT"\)/);
+  assert.match(jsx, /flushCouncilGrades\(\)/);
+  for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Acta", "Participantes", "Avatar"]) assert.ok(!jsx.includes(removed), removed);
+  assert.ok(!text.includes("/api/pautas/conselho?"), "opening or navigating must not fetch removed AI summaries or meeting data");
+});
