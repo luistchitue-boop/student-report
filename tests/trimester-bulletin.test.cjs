@@ -114,6 +114,8 @@ test("bulletin PDF contains trimester grades, monthly absence totals and full ab
   for (const value of ["BOLETIM TRIMESTRAL", "CLASSIFICAÇÕES", "MAC", "NPP", "NPT", "MT", "RESUMO DE FALTAS", "set", "out", "nov", "DETALHE DAS FALTAS", "Ana Exemplo", "Justificada", "Injustificada", "FALTA DE MATERIAL", "2.ª Chamada"]) {
     assert.ok(text.toLocaleLowerCase("pt-AO").includes(value.toLocaleLowerCase("pt-AO")), `Expected PDF to contain ${value}`);
   }
+  assert.ok(!text.includes("01/09/2026 a 30/11/2026"), "the trimester date range must not appear");
+  assert.ok(text.includes("09/09/2026"), "individual absence dates remain visible");
   await task.destroy();
 });
 

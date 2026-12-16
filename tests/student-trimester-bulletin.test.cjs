@@ -55,6 +55,8 @@ test("portrait bulletin presents student identity, council grade columns and com
   for (const value of ["BOLETIM TRIMESTRAL", "Ana Exemplo", "Desempenho por disciplina", "Matemática", "Física", "MAC", "NPP", "NPT", "MT", "09.50", "12.00", "14.00", "11.75", "Resumo de faltas por mês", "Detalhe das faltas", "09/09/2026", "15/10/2026", "Justificada", "Injustificada", "Bom"]) {
     assert.ok(text.includes(value), `Missing ${value}`);
   }
+  assert.ok(text.includes("Iº trimestre"));
+  assert.ok(!text.includes("01/09/2026 a 30/11/2026"), "the trimester date range must not appear");
 });
 
 test("first-page identification uses the left margin without a photo and leaves room for a photo otherwise", async () => {

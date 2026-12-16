@@ -171,7 +171,7 @@ export function generateTrimesterBulletinPdf(data: TrimesterBulletinData): Array
       drawHeader(pdf, data, `BOLETIM TRIMESTRAL · ${trimesterOrdinal} TRIMESTRE · CLASSIFICAÇÕES`, page, totalPages);
       pdf.setFontSize(7);
       pdf.setTextColor(...ink);
-      pdf.text(`${dateLabel(data.start)} a ${dateLabel(data.end)} · ${gradeTypeLabel}: ${data.educationType === "ENSINO_GERAL" ? "segunda avaliação contínua" : "nota parcial prática"}`, 12, headerTop - 2);
+      pdf.text(`${gradeTypeLabel}: ${data.educationType === "ENSINO_GERAL" ? "segunda avaliação contínua" : "nota parcial prática"}`, 12, headerTop - 2);
       const fixed = [9, 43];
       const markWidth = (pageWidth - 20 - fixed.reduce((sum, value) => sum + value, 0)) / Math.max(1, visible.length * 4);
       const widths = [fixed[0], fixed[1], ...visible.flatMap(() => [markWidth, markWidth, markWidth, markWidth])];
@@ -210,7 +210,7 @@ export function generateTrimesterBulletinPdf(data: TrimesterBulletinData): Array
     drawHeader(pdf, data, `BOLETIM TRIMESTRAL · ${trimesterOrdinal} TRIMESTRE · RESUMO DE FALTAS`, page, totalPages);
     pdf.setFontSize(7);
     pdf.setTextColor(...ink);
-    pdf.text(`Faltas por mês no trimestre · Total = justificadas + injustificadas · Período: ${dateLabel(data.start)} a ${dateLabel(data.end)}`, 12, 47);
+    pdf.text("Faltas por mês no trimestre · Total = justificadas + injustificadas", 12, 47);
     const studentWidth = 42;
     const totalWidth = 18;
     const monthValueWidth = (pageWidth - 20 - studentWidth - totalWidth) / 9;
