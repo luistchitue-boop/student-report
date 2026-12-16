@@ -241,6 +241,7 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     assert.match(ana.text, /boletim trimestral do Iº trimestre/i);
     assert.match(ana.html, /boletim trimestral do Iº trimestre/i);
     assert.match(ana.text, /Segue em anexo o boletim trimestral do Iº trimestre de Ana Silva\./);
+    for (const body of [ana.subject, ana.text, ana.html]) assert.doesNotMatch(body, /2025-09-01|2025-11-30|01\/09\/2025|30\/11\/2025/);
     assert.doesNotMatch(ana.html, /A nossa equipa preparou este documento/);
     const anaText = JSON.parse(ana.attachments[0].content.toString()).join(" ");
     const brunoText = JSON.parse(bruno.attachments[0].content.toString()).join(" ");
@@ -530,9 +531,9 @@ test("debtors with no valid parent email are reported as failed notifications", 
   }
 });
 
-test("custom school email templates still explicitly identify trimester bulletin attachments", async () => {
+test("custom bulletin templates use the trimester name, not a date range", async () => {
   const { state, post } = setup([]);
-  state.reportEmailTemplate = "Olá {{recipientName}}, relatório de {{studentName}}. Escola: {{schoolName}}.";
+  state.reportEmailTemplate = "Olá {{recipientName}}, relatório de {{studentName}}. Período: {{period}}. Escola: {{schoolName}}.";
   const oldKey = process.env.RESEND_API_KEY;
   const oldFrom = process.env.RESEND_FROM_EMAIL;
   process.env.RESEND_API_KEY = "mock-key";
@@ -549,7 +550,28 @@ test("custom school email templates still explicitly identify trimester bulletin
     for (const body of [email.text, email.html]) {
       assert.match(body, /boletim trimestral do Iº trimestre/i);
       assert.match(body, /Em anexo: boletim trimestral do Iº trimestre de Ana Silva\./i);
+      assert.match(body, /Período: Iº trimestre\./);
+      assert.doesNotMatch(body, /2025-09-01|2025-11-30|01\/09\/2025|30\/11\/2025/);
     }
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("custom monthly report template retains the monthly date range", async () => {
+  const { state, post } = setup([]);
+  state.reportEmailTemplate = "Período: {{period}}.";
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST", body: JSON.stringify({ reportType: "MONTHLY", periodKey: "2025-09-01|2025-09-30", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    for (const body of [state.emails[0].text, state.emails[0].html]) assert.match(body, /Período: 2025-09-01 a 2025-09-30\./);
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
