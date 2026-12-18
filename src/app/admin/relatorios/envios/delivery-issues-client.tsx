@@ -208,7 +208,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
   const pageItems = getPaginationItems(currentPage, totalPages);
   const visibleIssues = filteredIssues.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedTurmaName = turmaId === "all" ? "Todas as turmas" : summary.find((turma) => turma.id === turmaId)?.name ?? "Turma";
-  const selectedPeriodLabel = reportType === "TRIMESTER_BULLETIN" && bulletinTrimester ? `Boletim do ${bulletinTrimester}º trimestre` : getPeriodLabel(months.find((month) => month.key === periodKey) ?? months[0]);
+  const selectedPeriodLabel = reportType === "TRIMESTER_BULLETIN" && bulletinTrimester ? `Boletim do ${bulletinTrimester} trimestre` : getPeriodLabel(months.find((month) => month.key === periodKey) ?? months[0]);
   const counts = filteredIssues.reduce((result, issue) => ({ ...result, [issue.status]: result[issue.status] + 1 }), { FAILED: 0, BOUNCED: 0, DELAYED: 0, NOT_SENT: 0 });
   const eligibleUnsentIssues = issues.filter((issue) =>
     issue.status === "NOT_SENT"

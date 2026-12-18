@@ -492,7 +492,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-1">
                 <h2 className="font-semibold">Turmas</h2>
-                <p className="text-sm text-muted-foreground">{reportType === "TRIMESTER_BULLETIN" ? `O boletim individual do ${bulletinTrimester}º trimestre será enviado aos encarregados de cada aluno.` : "Selecione uma ou mais turmas para pré-visualizar ou enviar os relatórios."}</p>
+                <p className="text-sm text-muted-foreground">{reportType === "TRIMESTER_BULLETIN" ? `O boletim individual do ${bulletinTrimester} trimestre será enviado aos encarregados de cada aluno.` : "Selecione uma ou mais turmas para pré-visualizar ou enviar os relatórios."}</p>
               </div>
               <Badge variant={selectedTurmas.length ? "secondary" : "outline"}>{selectedTurmas.length} selecionada(s)</Badge>
             </div>
@@ -683,7 +683,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
           {canSend && channel === "EMAIL" && selectedStudent && (
             <Card className="border-border/70 shadow-none">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Destinatários do {reportType === "TRIMESTER_BULLETIN" ? `boletim do ${bulletinTrimester}º trimestre` : monthlyPeriod ? "relatório mensal" : "relatório selecionado"}</CardTitle>
+                <CardTitle className="text-base">Destinatários do {reportType === "TRIMESTER_BULLETIN" ? `boletim do ${bulletinTrimester} trimestre` : monthlyPeriod ? "relatório mensal" : "relatório selecionado"}</CardTitle>
                 <CardDescription>Selecione um ou mais encarregados. O envio será feito apenas para os contactos escolhidos.</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-2 px-4 pb-4">

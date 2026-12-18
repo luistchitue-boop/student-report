@@ -82,7 +82,7 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     doc.text("BOLETIM TRIMESTRAL", width / 2, 112, { align: "center" });
     doc.setFont("times", "normal");
     doc.setFontSize(11);
-    doc.text(`${data.trimester}º trimestre`, width / 2, 128, { align: "center" });
+    doc.text(`${data.trimester} trimestre`, width / 2, 128, { align: "center" });
     y = 150;
     if (page > 1) {
       doc.setTextColor(...ink);

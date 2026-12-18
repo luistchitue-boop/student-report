@@ -367,7 +367,7 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
         <DialogCloseButton className="z-40" />
         <DialogHeader className="sr-only">
           <DialogTitle>Conselho de notas · {turma?.name}</DialogTitle>
-          <DialogDescription>Notas do {councilTrimester}º trimestre por aluno.</DialogDescription>
+          <DialogDescription>Notas do {councilTrimester} trimestre por aluno.</DialogDescription>
         </DialogHeader>
         {councilStudent && <div className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-6 pb-4 pt-12 shadow-sm">
           <div className="flex min-w-0 items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="min-w-0 break-words text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>

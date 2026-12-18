@@ -55,8 +55,25 @@ test("portrait bulletin presents student identity, council grade columns and com
   for (const value of ["BOLETIM TRIMESTRAL", "Ana Exemplo", "Desempenho por disciplina", "Matemática", "Física", "MAC", "NPP", "NPT", "MT", "09.50", "12.00", "14.00", "11.75", "Resumo de faltas por mês", "Detalhe das faltas", "09/09/2026", "15/10/2026", "Justificada", "Injustificada", "Bom"]) {
     assert.ok(text.includes(value), `Missing ${value}`);
   }
-  assert.ok(text.includes("Iº trimestre"));
+  assert.ok(text.includes("I trimestre"));
+  assert.ok(!text.includes("Iº trimestre"));
   assert.ok(!text.includes("01/09/2026 a 30/11/2026"), "the trimester date range must not appear");
+});
+
+test("each bulletin page labels the trimester without an ordinal suffix", async () => {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  for (const trimester of ["I", "II", "III"]) {
+    const bytes = generateStudentTrimesterBulletinPdf({ ...input, trimester });
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+    const doc = await task.promise;
+    for (let index = 1; index <= doc.numPages; index++) {
+      const page = await doc.getPage(index);
+      const text = (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+      assert.ok(text.includes(`${trimester} trimestre`));
+      assert.ok(!text.includes(`${trimester}º trimestre`));
+    }
+    await task.destroy();
+  }
 });
 
 test("first-page identification uses the left margin without a photo and leaves room for a photo otherwise", async () => {

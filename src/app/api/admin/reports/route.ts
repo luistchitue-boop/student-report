@@ -1090,9 +1090,9 @@ export async function POST(request: Request) {
     const logoUrl = schoolContext.school.logoUrl
       ?? (schoolContext.schoolId === "legacy-neph-school" ? `${appUrl.replace(/\/$/, "")}/school-logo.png` : "");
     const periodLabel = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester
-      ? `${bulletinTrimester}º trimestre`
+      ? `${bulletinTrimester} trimestre`
       : `${formatPeriodDate(period.start)} a ${formatPeriodDate(period.end)}`;
-    const reportTitle = reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? `boletim trimestral do ${bulletinTrimester}º trimestre` : "relatório escolar";
+    const reportTitle = reportType === ReportDeliveryType.TRIMESTER_BULLETIN ? `boletim trimestral do ${bulletinTrimester} trimestre` : "relatório escolar";
     let sent = 0;
     let noticesSent = 0;
     let noticesFailed = noticePreparationFailures.length;

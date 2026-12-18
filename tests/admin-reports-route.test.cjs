@@ -237,10 +237,10 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     assert.ok(state.deliveries.every(({ create }) => create.reportType === "TRIMESTER_BULLETIN"));
     const ana = state.emails.find((email) => email.to === "maria@escola.ao");
     const bruno = state.emails.find((email) => email.to === "jose@escola.ao");
-    assert.match(ana.subject, /boletim trimestral do Iº trimestre/i);
-    assert.match(ana.text, /boletim trimestral do Iº trimestre/i);
-    assert.match(ana.html, /boletim trimestral do Iº trimestre/i);
-    assert.match(ana.text, /Segue em anexo o boletim trimestral do Iº trimestre de Ana Silva\./);
+    assert.match(ana.subject, /boletim trimestral do I trimestre/i);
+    assert.match(ana.text, /boletim trimestral do I trimestre/i);
+    assert.match(ana.html, /boletim trimestral do I trimestre/i);
+    assert.match(ana.text, /Segue em anexo o boletim trimestral do I trimestre de Ana Silva\./);
     for (const body of [ana.subject, ana.text, ana.html]) assert.doesNotMatch(body, /2025-09-01|2025-11-30|01\/09\/2025|30\/11\/2025/);
     assert.doesNotMatch(ana.html, /A nossa equipa preparou este documento/);
     const anaText = JSON.parse(ana.attachments[0].content.toString()).join(" ");
@@ -545,12 +545,12 @@ test("custom bulletin templates use the trimester name, not a date range", async
     }));
     assert.equal(response.status, 200);
     const email = state.emails[0];
-    assert.match(email.subject, /boletim trimestral do Iº trimestre/i);
+    assert.match(email.subject, /boletim trimestral do I trimestre/i);
     assert.match(email.text, /Olá Maria, relatório de Ana Silva/);
     for (const body of [email.text, email.html]) {
-      assert.match(body, /boletim trimestral do Iº trimestre/i);
-      assert.match(body, /Em anexo: boletim trimestral do Iº trimestre de Ana Silva\./i);
-      assert.match(body, /Período: Iº trimestre\./);
+      assert.match(body, /boletim trimestral do I trimestre/i);
+      assert.match(body, /Em anexo: boletim trimestral do I trimestre de Ana Silva\./i);
+      assert.match(body, /Período: I trimestre\./);
       assert.doesNotMatch(body, /2025-09-01|2025-11-30|01\/09\/2025|30\/11\/2025/);
     }
   } finally {
@@ -572,6 +572,37 @@ test("custom monthly report template retains the monthly date range", async () =
     }));
     assert.equal(response.status, 200);
     for (const body of [state.emails[0].text, state.emails[0].html]) assert.match(body, /Período: 2025-09-01 a 2025-09-30\./);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("bulletin emails label all trimesters with Roman numerals and no ordinal sign", async () => {
+  const { state, post, student } = setup([]);
+  state.reportEmailTemplate = "Período: {{period}}.";
+  student.absences = [];
+  student.grades.push(
+    { subject: "Matemática", value: 13, term: "Trimestral:II", assessmentType: "NPT", trimester: "II", createdAt: new Date("2026-03-01T00:00:00Z") },
+    { subject: "Matemática", value: 14, term: "Trimestral:III", assessmentType: "NPT", trimester: "III", createdAt: new Date("2026-06-01T00:00:00Z") },
+  );
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    for (const [periodKey, trimester] of [["2025-12-01|2025-12-31", "I"], ["2026-04-01|2026-04-30", "II"], ["2026-08-01|2026-08-31", "III"]]) {
+      const response = await post(new Request("http://localhost/api/admin/reports", {
+        method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey, turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"], channel: "EMAIL" }),
+      }));
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).sent, 1);
+      const email = state.emails.at(-1);
+      for (const body of [email.subject, email.text, email.html]) {
+        assert.ok(body.includes(`${trimester} trimestre`));
+        assert.ok(!body.includes(`${trimester}º trimestre`));
+      }
+    }
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
