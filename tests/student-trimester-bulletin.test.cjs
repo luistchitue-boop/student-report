@@ -247,11 +247,12 @@ test("configured stamp is drawn above the signature line on the final page only"
   renderer.generateStudentTrimesterBulletinPdf({ ...input, signatureStamp: { data: "stamp", format: "PNG", width: 400, height: 100 } });
   const image = operations.find((operation) => operation.op === "image" && operation.args[0] === "stamp");
   const label = operations.find((operation) => operation.op === "text" && operation.args[0] === "A Direcção");
-  const line = operations.find((operation) => operation.op === "line" && operation.page === label.page && operation.args[0] === 595 / 2 - 90);
+  const line = operations.find((operation) => operation.op === "line" && operation.page === label.page && operation.args[0] === 595 / 2 - 120);
   assert.ok(image && line);
   assert.equal(image.page, page);
   assert.equal(label.page, page);
   assert.equal(image.args[4] / image.args[5], 4);
+  assert.equal(image.args[4], 240, "stamp should use the larger width");
   assert.ok(image.args[3] > label.args[2] && image.args[3] + image.args[5] < line.args[1]);
 });
 

@@ -373,7 +373,7 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
     y += 24;
   }
   y += 24;
-  ensureSpace(80);
+  ensureSpace(140);
   const signatureCenter = width / 2;
   doc.setTextColor(...ink);
   doc.setFont("helvetica", "normal");
@@ -381,12 +381,12 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   doc.text("A Direcção", signatureCenter, y + 12, { align: "center" });
   doc.setDrawColor(...ink);
   doc.setLineWidth(0.7);
-  doc.line(signatureCenter - 90, y + 65, signatureCenter + 90, y + 65);
+  doc.line(signatureCenter - 120, y + 125, signatureCenter + 120, y + 125);
   if (data.signatureStamp && data.signatureStamp.width > 0 && data.signatureStamp.height > 0) {
-    const scale = Math.min(180 / data.signatureStamp.width, 48 / data.signatureStamp.height);
+    const scale = Math.min(240 / data.signatureStamp.width, 108 / data.signatureStamp.height);
     const imageWidth = data.signatureStamp.width * scale;
     const imageHeight = data.signatureStamp.height * scale;
-    doc.addImage(data.signatureStamp.data, data.signatureStamp.format, signatureCenter - imageWidth / 2, y + 64 - imageHeight, imageWidth, imageHeight);
+    doc.addImage(data.signatureStamp.data, data.signatureStamp.format, signatureCenter - imageWidth / 2, y + 124 - imageHeight, imageWidth, imageHeight);
   }
   return doc.output("arraybuffer");
 }
