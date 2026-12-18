@@ -26,6 +26,7 @@ export type StudentTrimesterBulletinData = {
   logo?: PdfImage | null;
   avatar?: PdfImage | null;
   qrCode?: PdfImage | null;
+  signatureStamp?: PdfImage & { width: number; height: number } | null;
 };
 
 const ink = [102, 68, 55] as const;
@@ -381,5 +382,11 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   doc.setDrawColor(...ink);
   doc.setLineWidth(0.7);
   doc.line(signatureCenter - 90, y + 65, signatureCenter + 90, y + 65);
+  if (data.signatureStamp && data.signatureStamp.width > 0 && data.signatureStamp.height > 0) {
+    const scale = Math.min(180 / data.signatureStamp.width, 48 / data.signatureStamp.height);
+    const imageWidth = data.signatureStamp.width * scale;
+    const imageHeight = data.signatureStamp.height * scale;
+    doc.addImage(data.signatureStamp.data, data.signatureStamp.format, signatureCenter - imageWidth / 2, y + 64 - imageHeight, imageWidth, imageHeight);
+  }
   return doc.output("arraybuffer");
 }

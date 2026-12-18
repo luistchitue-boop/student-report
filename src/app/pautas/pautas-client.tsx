@@ -18,7 +18,7 @@ type TurmaOption = { id: string; name: string; educationType: "ENSINO_GERAL" | "
 type SubjectConfig = { id?: string; disciplina: string; componente: ComponenteCurricular; isNuclear: boolean; temExameFinal: boolean; tipoExame: TipoExame; pesoExameEscrito: number; pesoExamePratico: number; limiteFaltas: number | null };
 type PautaSubject = SubjectConfig & { mac1: number | null; npp: number | null; ac1?: number | null; ac2?: number | null; npt1: number | null; mac2: number | null; npt2: number | null; mac3: number | null; npt3: number | null; mt1: number | null; mt2: number | null; mt3: number | null; mfd: number | null; admitidoExame: boolean; examePendente: boolean };
 type PautaStudent = { id: string; name: string; active: boolean; avatarUrl?: string | null; subjects: PautaSubject[]; negativeCount: number; situation: string; cfc: number | null };
-type PautaData = { matrix: { curso: string; classe: ClassePauta; disciplinas: SubjectConfig[]; pesoCurricular: number; pesoEstagio: number; pesoPAP: number; exameRecursoDirecto: boolean; limiteFaltasTotal: number | null } | null; students: PautaStudent[] };
+type PautaData = { matrix: { curso: string; classe: ClassePauta; disciplinas: SubjectConfig[]; pesoCurricular: number; pesoEstagio: number; pesoPAP: number; exameRecursoDirecto: boolean; limiteFaltasTotal: number | null; signatureStampUrl: string | null } | null; students: PautaStudent[] };
 type FinalKind = "MEDIA_GLOBAL_10_12" | "NEC" | "NPAP";
 type CouncilGradeType = "NPT";
 type CouncilGradeJob = { turmaId: string; studentId: string; subject: string; trimester: "I" | "II" | "III"; assessmentType: CouncilGradeType; value: string; max: number; revision: number; busy: boolean; timer?: ReturnType<typeof setTimeout> };
@@ -29,6 +29,7 @@ const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
 export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportType, initialTrimester }: { turmas: TurmaOption[]; canEdit: boolean; initialTurmaId: string; initialReportType: "" | "TRIMESTRAL"; initialTrimester: "" | "I" | "II" | "III" }) {
   const [turmaId, setTurmaId] = useState(initialTurmaId);
   const [data, setData] = useState<PautaData | null>(null);
+  const [loadedTurmaId, setLoadedTurmaId] = useState("");
   const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
   const [curso, setCurso] = useState("");
   const [classe, setClasse] = useState<ClassePauta>(10);
@@ -46,6 +47,8 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
   const [finalValue, setFinalValue] = useState("");
   const [quarterValues, setQuarterValues] = useState<Record<(typeof gradeFields)[number], string | null>>({ mac1: null, npt1: null, mac2: null, npt2: null, mac3: null, npt3: null });
   const [busy, setBusy] = useState(false);
+  const [stampBusy, setStampBusy] = useState(false);
+  const stampInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [conselhoOpen, setConselhoOpen] = useState(false);
@@ -83,6 +86,7 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível carregar a pauta.");
       setData(result.pauta);
+      setLoadedTurmaId(turmaId);
       setAvailableSubjects(result.subjects ?? []);
       setRecordKind(result.pauta?.matrix?.classe === 13 ? "MEDIA_GLOBAL_10_12" : "AVALIACOES");
       const existing = result.pauta?.matrix?.disciplinas ?? [];
@@ -130,6 +134,26 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
   async function saveMatrix() {
     if (!curso.trim() || !subjects.length) { setError("Informe o curso e configure as disciplinas da turma."); return; }
     await send({ action: "save-matrix", curso, classe, disciplinas: subjects, ...weights, pesoCurricular: Number(weights.pesoCurricular), pesoEstagio: Number(weights.pesoEstagio), pesoPAP: Number(weights.pesoPAP), limiteFaltasTotal: nullableNumber(weights.limiteFaltasTotal) });
+  }
+
+  async function changeStamp(file?: File) {
+    if (!turmaId || loadedTurmaId !== turmaId || !data?.matrix || stampBusy) return;
+    setStampBusy(true); setError(""); setNotice("");
+    try {
+      const form = new FormData();
+      form.append("turmaId", turmaId);
+      if (file) form.append("file", file);
+      const response = await fetch("/api/pautas/stamp", { method: file ? "POST" : "DELETE", body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível actualizar o carimbo e assinatura.");
+      setData((current) => current?.matrix ? { ...current, matrix: { ...current.matrix, signatureStampUrl: result.signatureStampUrl } } : current);
+      setNotice(file ? "Carimbo e assinatura guardados." : "Carimbo e assinatura removidos.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível actualizar o carimbo e assinatura.");
+    } finally {
+      setStampBusy(false);
+      if (stampInput.current) stampInput.current.value = "";
+    }
   }
 
   async function saveTrimester() {
@@ -314,7 +338,7 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
 
   return <div className="grid gap-6">
     <Card><CardHeader><CardTitle>Selecionar turma</CardTitle><CardDescription>As pautas usam as avaliações trimesais e exames registados para cada turma.</CardDescription></CardHeader><CardContent className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-      <div className="grid gap-2"><Label htmlFor="pauta-turma">Turma</Label><Select value={turmaId} onValueChange={(value) => setTurmaId(value ?? "")}><SelectTrigger id="pauta-turma"><SelectValue placeholder="Selecione uma turma" /></SelectTrigger><SelectContent>{turmas.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
+      <div className="grid gap-2"><Label htmlFor="pauta-turma">Turma</Label><Select value={turmaId} disabled={stampBusy} onValueChange={(value) => setTurmaId(value ?? "")}><SelectTrigger id="pauta-turma"><SelectValue placeholder="Selecione uma turma" /></SelectTrigger><SelectContent>{turmas.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void load()} disabled={busy || !turmaId}><RefreshCw /> Actualizar pauta</Button><Button variant="secondary" onClick={openConselho} disabled={busy || !councilSelectionReady}><BookOpenCheck /> Conselho de notas</Button></div>
     </CardContent></Card>
 
@@ -323,7 +347,14 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
       {!matrixDisciplineNames.size && <p className="text-sm text-muted-foreground">Esta turma ainda não tem disciplinas configuradas.</p>}
       <div className="overflow-x-auto rounded-lg border"><table className="min-w-[1050px] w-full text-sm"><thead className="bg-muted/50"><tr>{["Disciplina", "Componente", "Nuclear", "Exame", "Tipo", "Peso escrito", "Peso prático", "Limite faltas"].map((heading) => <th key={heading} className="px-3 py-2 text-left font-semibold">{heading}</th>)}</tr></thead><tbody>{availableSubjects.map((name) => { const index = subjects.findIndex((subject) => subject.disciplina === name); const config = subjects[index] ?? emptyConfig(name); return <tr key={name} className="border-t"><td className="px-3 py-2 font-medium">{name}</td><td className="px-3 py-2"><Select value={config.componente} onValueChange={(value) => updateSubject(index, { componente: value as ComponenteCurricular })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["SOCIOCULTURAL", "CIENTIFICA", "TECNICA_PRATICA"].map((value) => <SelectItem key={value} value={value}>{value.replaceAll("_", " ")}</SelectItem>)}</SelectContent></Select></td><td className="px-3 py-2"><input aria-label={`${name} nuclear`} type="checkbox" checked={config.isNuclear} onChange={(event) => updateSubject(index, { isNuclear: event.target.checked })} /></td><td className="px-3 py-2"><input aria-label={`${name} tem exame`} type="checkbox" checked={config.temExameFinal} onChange={(event) => updateSubject(index, { temExameFinal: event.target.checked, tipoExame: event.target.checked ? (config.tipoExame === "NENHUM" ? "ESCRITO" : config.tipoExame) : "NENHUM" })} /></td><td className="px-3 py-2"><Select value={config.tipoExame} onValueChange={(value) => updateSubject(index, { tipoExame: value as TipoExame })} disabled={!config.temExameFinal}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["NENHUM", "ESCRITO", "PRATICO", "COMBINADO"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></td><td className="px-3 py-2"><Input aria-label={`${name} peso escrito`} type="number" min="0" max="1" step="0.01" value={config.pesoExameEscrito} disabled={config.tipoExame !== "COMBINADO"} onChange={(event) => updateSubject(index, { pesoExameEscrito: Number(event.target.value), pesoExamePratico: 1 - Number(event.target.value) })} /></td><td className="px-3 py-2"><Input aria-label={`${name} peso prático`} type="number" min="0" max="1" step="0.01" value={config.pesoExamePratico} disabled={config.tipoExame !== "COMBINADO"} onChange={(event) => updateSubject(index, { pesoExamePratico: Number(event.target.value) })} /></td><td className="px-3 py-2"><Input aria-label={`${name} limite de faltas`} type="number" min="0" value={config.limiteFaltas ?? ""} onChange={(event) => updateSubject(index, { limiteFaltas: nullableNumber(event.target.value) })} /></td></tr>; })}</tbody></table></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">{textFields.map(([label, key]) => <div key={key} className="grid gap-2"><Label>{label}</Label><Input type="number" min="0" max={key === "limiteFaltasTotal" ? undefined : "1"} step={key === "limiteFaltasTotal" ? "1" : "0.01"} value={weights[key]} onChange={(event) => setWeights((value) => ({ ...value, [key]: event.target.value }))} /></div>)}<label className="flex items-center gap-2 self-end pb-3 text-sm"><input type="checkbox" checked={weights.exameRecursoDirecto} onChange={(event) => setWeights((value) => ({ ...value, exameRecursoDirecto: event.target.checked }))} /> Recurso directo</label></div>
-      <Button className="w-fit" onClick={() => void saveMatrix()} disabled={busy}><Save /> Guardar matriz</Button>
+      <Button className="w-fit" onClick={() => void saveMatrix()} disabled={busy || stampBusy}><Save /> Guardar matriz</Button>
+      <div className="grid gap-3 rounded-lg border p-4">
+        <div><h3 className="font-semibold">Carimbo e assinatura do boletim</h3><p className="text-sm text-muted-foreground">Imagem conjunta do carimbo e assinatura para os boletins desta turma. PNG, JPEG ou WEBP até 5 MB; para melhor resultado, use fundo transparente.</p></div>
+        {loadedTurmaId !== turmaId || !data?.matrix ? <p className="text-sm text-muted-foreground">Guarde a matriz curricular antes de carregar a imagem.</p> : <>
+          {data.matrix.signatureStampUrl && <a className="w-fit text-sm text-primary underline" href={data.matrix.signatureStampUrl} target="_blank" rel="noreferrer">Ver imagem actual</a>}
+          <div className="flex flex-wrap gap-2"><input ref={stampInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} onChange={(event) => { const file = event.target.files?.[0]; if (file) void changeStamp(file); }} /><Button type="button" variant="outline" disabled={busy || stampBusy} onClick={() => stampInput.current?.click()}>{stampBusy ? "A guardar…" : data.matrix.signatureStampUrl ? "Substituir imagem" : "Carregar imagem"}</Button>{data.matrix.signatureStampUrl && <Button type="button" variant="outline" disabled={busy || stampBusy} onClick={() => void changeStamp()}>Remover imagem</Button>}</div>
+        </>}
+      </div>
     </CardContent></Card>}
 
     {data?.matrix && canEdit && <Card>

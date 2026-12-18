@@ -228,6 +228,33 @@ test("the administration signature appears exactly once on the final page", asyn
   }
 });
 
+test("configured stamp is drawn above the signature line on the final page only", () => {
+  const operations = [];
+  let page = 1;
+  class MockPdf {
+    constructor() { this.internal = { pageSize: { getWidth: () => 595, getHeight: () => 842 } }; }
+    text(...args) { operations.push({ page, op: "text", args }); return this; }
+    line(...args) { operations.push({ page, op: "line", args }); return this; }
+    addImage(...args) { operations.push({ page, op: "image", args }); return this; }
+    addPage() { page++; return this; }
+    splitTextToSize(value) { return [value]; }
+    output() { return new ArrayBuffer(0); }
+    setFillColor() { return this; } setTextColor() { return this; } setFont() { return this; }
+    setFontSize() { return this; } setDrawColor() { return this; } setLineWidth() { return this; }
+    rect() { return this; } circle() { return this; } roundedRect() { return this; }
+  }
+  const renderer = load("student-trimester-bulletin", { "@/lib/monthly-grade-color": load("monthly-grade-color"), jspdf: { jsPDF: MockPdf } });
+  renderer.generateStudentTrimesterBulletinPdf({ ...input, signatureStamp: { data: "stamp", format: "PNG", width: 400, height: 100 } });
+  const image = operations.find((operation) => operation.op === "image" && operation.args[0] === "stamp");
+  const label = operations.find((operation) => operation.op === "text" && operation.args[0] === "A Direcção");
+  const line = operations.find((operation) => operation.op === "line" && operation.page === label.page && operation.args[0] === 595 / 2 - 90);
+  assert.ok(image && line);
+  assert.equal(image.page, page);
+  assert.equal(label.page, page);
+  assert.equal(image.args[4] / image.args[5], 4);
+  assert.ok(image.args[3] > label.args[2] && image.args[3] + image.args[5] < line.args[1]);
+});
+
 test("bulletin table headers and rows use the monthly-report palette without cell gridlines", () => {
   const operations = [];
   class MockPdf {

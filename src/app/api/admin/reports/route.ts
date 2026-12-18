@@ -22,6 +22,7 @@ import { lastTrimesterMonthBehavior, latestRecordedBehavior, observationPeriodBo
 import { isBulletinDebtor, normalizeDebtorName } from "@/lib/bulletin-debtors";
 import { calculateStudentBulletinGrades, getBulletinTrimesterForReportMonth, trimesterCalendarBounds } from "@/lib/trimester-bulletin";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
+import { loadPautaSignatureStamp, PautaSignatureStampError } from "@/lib/pauta-signature-stamp";
 import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
 
 declare global {
@@ -823,7 +824,7 @@ export async function POST(request: Request) {
     const turmas = await prisma.turma.findMany({
       where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       include: {
-        matrizCurricular: { select: { curso: true, classe: true, disciplinas: { orderBy: { disciplina: "asc" }, select: { id: true, disciplina: true, componente: true, temExameFinal: true } } } },
+        matrizCurricular: { select: { curso: true, classe: true, signatureStampUrl: true, disciplinas: { orderBy: { disciplina: "asc" }, select: { id: true, disciplina: true, componente: true, temExameFinal: true } } } },
         coordinator: { select: { name: true } },
         teacherAssignments: {
           where: { isMain: true, teacher: { user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } } },
@@ -868,6 +869,7 @@ export async function POST(request: Request) {
     const previewPdfs: Buffer[] = [];
     const skippedStudents: Array<{ studentId: string; studentName: string; reason: string }> = [];
     const noticePreparationFailures: Array<{ email: string; studentName: string; success: false; error: string; paymentNotice: true }> = [];
+    const signatureStamps = new Map<string, Awaited<ReturnType<typeof loadPautaSignatureStamp>>>();
     const saveDelivery = (data: { turmaId: string; studentId: string; recipientName?: string; recipientEmail: string; reportUrl?: string; providerEmailId?: string; status: "SENT" | "FAILED"; error?: string }, deliveryType: ReportDeliveryType = reportType) => prisma.reportDelivery.upsert({
       where: { studentId_periodStart_recipientEmail_channel_reportType: { studentId: data.studentId, periodStart: period.start, recipientEmail: data.recipientEmail, channel, reportType: deliveryType } },
       update: { turmaId: data.turmaId, periodEnd: period.end, recipientName: data.recipientName, reportUrl: data.reportUrl, providerEmailId: data.providerEmailId, status: data.status, error: data.error, attemptedAt: new Date() },
@@ -949,6 +951,7 @@ export async function POST(request: Request) {
           if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && bulletinBounds && bulletinGrades) {
             const matrix = turma.matrizCurricular;
             if (!matrix) throw new Error("Configure a matriz curricular antes de emitir o boletim.");
+            if (!signatureStamps.has(turma.id)) signatureStamps.set(turma.id, await loadPautaSignatureStamp(matrix.signatureStampUrl, schoolContext.schoolId, turma.id));
             const [logo, avatar, qrCode] = await Promise.all([
               loadImageDataUrl(schoolContext.school.logoUrl, schoolContext.school.id === "legacy-neph-school"),
               loadCircularAvatarDataUrl(student.avatarUrl),
@@ -972,7 +975,7 @@ export async function POST(request: Request) {
               behavior,
               teacherName: reportTeacherName,
               teacherPhone: reportTeacherPhone,
-              logo, avatar, qrCode,
+              logo, avatar, qrCode, signatureStamp: signatureStamps.get(turma.id),
             }));
           }
           return generateStudentReportPdf({
@@ -1182,6 +1185,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: failed === 0 && skippedStudents.length === 0, sent, noticesSent, noticesFailed, failed, total: recipients.length + noticePreparationFailures.length, skippedStudents, successRate: results.length ? Math.round(((sent + noticesSent) / results.length) * 100) : 0, results });
   } catch (error) {
     console.error("Admin report dispatch error:", error);
+    if (error instanceof PautaSignatureStampError) return NextResponse.json({ error: error.message }, { status: 502 });
     return NextResponse.json({ error: "Não foi possível enviar os relatórios." }, { status: 500 });
   }
 }

@@ -30,7 +30,7 @@ test("pauta bulletin export selects the last month's behavior independently for 
     { studentId: "Bruno", weekStart: new Date("2025-11-10T00:00:00Z"), behavior: null },
   ];
   const captured = [];
-  const turma = { id: "turma", name: "10 A", educationType: "ENSINO_TECNICO", gradeScale: 20, matrizCurricular: { classe: 10, disciplinas: [] }, students };
+  const turma = { id: "turma", name: "10 A", educationType: "ENSINO_TECNICO", gradeScale: 20, matrizCurricular: { classe: 10, disciplinas: [], signatureStampUrl: "stamp-url" }, students };
   const prisma = { turma: { findFirst: async () => turma }, absence: { findMany: async () => [] }, studentWeeklyObservation: { findMany: async () => observations } };
   const mocks = {
     "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
@@ -46,6 +46,7 @@ test("pauta bulletin export selects the last month's behavior independently for 
     "@/lib/trimester-periods": load("src/lib/trimester-periods.ts"),
     "@/lib/report-observations": load("src/lib/report-observations.ts"),
     "@/lib/report-avatar": { loadCircularAvatarDataUrl: async (url) => ({ data: url, format: "PNG" }) },
+    "@/lib/pauta-signature-stamp": { loadPautaSignatureStamp: async (url) => ({ data: url, format: "PNG", width: 200, height: 100 }) },
     "@/lib/student-trimester-bulletin": { generateStudentTrimesterBulletinPdf: (data) => { captured.push(data); return new Uint8Array([1]); } },
   };
   const { GET } = load("src/app/api/pautas/route.ts", mocks);
@@ -55,8 +56,10 @@ test("pauta bulletin export selects the last month's behavior independently for 
   assert.equal(captured[0].studentName, "Ana");
   assert.equal(captured[0].behavior, "Muito bom");
   assert.equal(captured[0].avatar.data, "https://example.test/Ana.png");
+  assert.equal(captured[0].signatureStamp.data, "stamp-url");
   assert.equal(captured[0].weeklyObservations.length, 4);
   assert.equal(captured[1].studentName, "Bruno");
   assert.equal(captured[1].behavior, null);
   assert.equal(captured[1].avatar.data, "https://example.test/Bruno.png");
+  assert.equal(captured[1].signatureStamp.data, "stamp-url");
 });

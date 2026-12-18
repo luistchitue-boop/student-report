@@ -12,6 +12,7 @@ import { trimesterCalendarBounds } from "@/lib/trimester-periods";
 import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bulletin";
 import { lastTrimesterMonthBehavior } from "@/lib/report-observations";
 import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
+import { loadPautaSignatureStamp } from "@/lib/pauta-signature-stamp";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -114,7 +115,7 @@ function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "
     const situation = matrix.classe === 13 ? (cfc !== null && cfc >= 10 ? "CONCLUIDO" : "NAO_TRANSITA") : (fase !== "ANTES_EXAMES" && subjects.some((subject) => subject.mfd === null) ? "NAO_TRANSITA" : avaliarTransicao({ classe: config.classe, faltasInjustificadas: totalAbsences, limiteFaltas: matrix.limiteFaltasTotal, nec, npap, mediaGlobal10a12, pesoCurricular: config.pesoCurricular, pesoEstagio: config.pesoEstagio, pesoPAP: config.pesoPAP, classificacaoFinalCurso: cfc }, subjects.map((subject) => ({ mfd: subject.mfd, mt3: subject.mt3, isNuclear: subject.isNuclear, temExameFinal: subject.temExameFinal, faltasInjustificadas: subject.faltasInjustificadas, limiteFaltas: matrix.disciplinas.find((entry) => entry.disciplina === subject.disciplina)?.limiteFaltas })), fase));
     return { id: student.id, name: student.name, active: student.active, avatarUrl: student.avatarUrl, subjects, negativeCount: negatives.length, nuclearNegativeCount: negatives.filter((subject) => subject.isNuclear).length, examEligibleCount: eligible, situation, mediaGlobal10a12, nec, npap, cfc };
   });
-  return { matrix: config, students };
+  return { matrix: { ...config, signatureStampUrl: matrix.signatureStampUrl }, students };
 }
 
 export async function GET(request: NextRequest) {
@@ -159,6 +160,9 @@ export async function GET(request: NextRequest) {
     if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar o boletim." }, { status: 409 });
     const activeStudents = pauta.students.filter((student) => student.active);
     if (!activeStudents.length) return NextResponse.json({ error: "Não existem alunos activos para emitir boletins." }, { status: 404 });
+    let signatureStamp;
+    try { signatureStamp = await loadPautaSignatureStamp(turma.matrizCurricular.signatureStampUrl, access.school.schoolId, turma.id); }
+    catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível carregar a assinatura." }, { status: 502 }); }
     const merged = await PDFDocument.create();
     for (const student of activeStudents) {
       const sourceGrades = turma.students.find((entry) => entry.id === student.id)?.grades ?? [];
@@ -179,6 +183,7 @@ export async function GET(request: NextRequest) {
         weeklyObservations: observationsByStudent.get(student.id) ?? [],
         behavior: lastTrimesterMonthBehavior(observationsByStudent.get(student.id) ?? [], bounds.endExclusive),
         avatar: await loadCircularAvatarDataUrl(student.avatarUrl),
+        signatureStamp,
       });
       const pdf = await PDFDocument.load(bytes);
       for (const page of await merged.copyPages(pdf, pdf.getPageIndices())) merged.addPage(page);

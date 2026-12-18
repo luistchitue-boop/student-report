@@ -618,6 +618,7 @@ model MatrizCurricular {
   pesoPAP                    Float    @default(0.3)
   exameRecursoDirecto        Boolean  @default(false)
   limiteFaltasTotal          Int?
+  signatureStampUrl          String?
   createdAt                  DateTime @default(now())
   updatedAt                  DateTime @updatedAt
 

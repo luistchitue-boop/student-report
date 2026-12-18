@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], emails: [], deliveries: [], documents: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
+  const state = { queries: [], emails: [], deliveries: [], documents: [], stamps: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -93,7 +93,7 @@ function setup(observations, includeSibling = false) {
     roundedRect() { return this; }
     circle() { return this; }
     line() { return this; }
-    addImage() { return this; }
+    addImage(...args) { state.stamps.push(args); return this; }
     addPage() { return this; }
   }
   const mocks = {
@@ -122,6 +122,7 @@ function setup(observations, includeSibling = false) {
     "@/lib/academic-year-closures": { isAcademicYearClosed: async () => false, ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado" },
     "@/lib/proofread-observation": { proofreadCoordinatorObservation: async (text) => text },
     "@/lib/report-avatar": { loadCircularAvatarDataUrl: async () => null },
+    "@/lib/pauta-signature-stamp": { loadPautaSignatureStamp: async (url) => url ? { data: url, format: "PNG", width: 200, height: 100 } : null, PautaSignatureStampError: class extends Error {} },
     "@/lib/trimester-bulletin": loadTypeScript(path.join(root, "src/lib/trimester-bulletin.ts"), {
       "@/lib/pauta-calculator": realHelpers["@/lib/pauta-calculator"],
       "@/lib/trimester-periods": realHelpers["@/lib/trimester-periods"],
@@ -291,6 +292,26 @@ test("individual trimester bulletin goes only to selected parents of a non-debto
       if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
       if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
     }
+  }
+});
+
+test("bulletin email embeds the configured turma stamp", async () => {
+  const { state, post, turma } = setup([]);
+  turma.matrizCurricular.signatureStampUrl = "school-stamp";
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"] }),
+    }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sent, 1);
+    assert.equal(state.stamps.filter((args) => args[0] === "school-stamp").length, 1);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
   }
 });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "MatrizCurricular" ADD COLUMN "signatureStampUrl" TEXT;
