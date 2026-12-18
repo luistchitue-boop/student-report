@@ -369,15 +369,13 @@ export function PautasClient({ turmas, canEdit, initialTurmaId, initialReportTyp
           <DialogTitle>Conselho de notas · {turma?.name}</DialogTitle>
           <DialogDescription>Notas do {councilTrimester}º trimestre por aluno.</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6 pt-12">
+        {councilStudent && <div className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-6 pb-4 pt-12 shadow-sm">
+          <div className="flex min-w-0 items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="min-w-0 break-words text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>
+          <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0}><ArrowLeft /></Button><Button type="button" size="icon" aria-label="Próximo aluno" onClick={() => moveCouncilStudent(1)} disabled={conselhoStudentIndex >= activeStudents.length - 1}><ArrowRight /></Button></div>
+        </div>}
+        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
           {error && <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
-          {councilStudent ? <table className="w-full min-w-[640px] border-separate border-spacing-0 text-xl [&_td]:align-middle">
-            <caption className="pb-4 text-left">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>
-                <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0}><ArrowLeft /></Button><Button type="button" size="icon" aria-label="Próximo aluno" onClick={() => moveCouncilStudent(1)} disabled={conselhoStudentIndex >= activeStudents.length - 1}><ArrowRight /></Button></div>
-              </div>
-            </caption>
+          {councilStudent ? <table aria-label={`Notas de ${councilStudent.name}`} className="w-full min-w-[640px] border-separate border-spacing-0 text-xl [&_td]:align-middle">
             <thead><tr>{["Disciplina", "MAC", turma?.educationType === "ENSINO_GERAL" ? "AC2" : "NPP", "NPT", "MT"].map((heading, index) => <th key={heading} className={`sticky top-0 z-20 border-b bg-muted px-5 py-5 text-lg font-bold shadow-sm ${index === 0 ? "text-left" : "text-center"}`}>{heading}</th>)}</tr></thead>
             <tbody>{councilSubjectGrades.map((subject) => {
               const grade = subject as PautaSubject & Record<string, number | null>;

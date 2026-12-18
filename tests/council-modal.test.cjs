@@ -23,6 +23,9 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /<Avatar className="size-32\b[^"\n]*sm:size-44/);
   assert.match(jsx, /<AvatarImage src=\{councilStudent\.avatarUrl/);
   assert.match(jsx, /<AvatarFallback>/);
+  assert.match(jsx, /className="z-30 flex shrink-0[^"\n]*bg-background/);
+  assert.match(jsx, /className="min-h-0 flex-1 overflow-auto px-6 pb-6"/);
+  assert.ok(jsx.indexOf("<Avatar ") < jsx.indexOf('className="min-h-0 flex-1 overflow-auto'), "identity is outside and above the scrollable grade area");
   assert.match(jsx, /moveCouncilStudent\(-1\)/);
   assert.match(jsx, /moveCouncilStudent\(1\)/);
   assert.match(jsx, /councilGradeInput\(subject, "NPT"\)/);
