@@ -181,6 +181,52 @@ export function importMiniPautaWeeklyColumn(data: ArrayBuffer, options: ImportOp
   return mapGrades(studentRows, (row) => parseGrade(row.values[columnIndex]), options, `${column.label} (coluna ${column.columnLetter})`);
 }
 
+/** Ensino Geral NPT files can use different sheet names and grade headers; let the user choose explicitly. */
+export function getMiniPautaGeneralNptColumns(data: ArrayBuffer, options: ImportOptions): MiniPautaColumnSelection[] {
+  if (options.educationType !== "ENSINO_GERAL" || options.assessmentType !== "NPT" || !options.trimester) throw new Error("Selecione NPT e o trimestre do Ensino Geral.");
+  const workbook = XLSX.read(data, { type: "array", cellDates: false });
+  const selections: MiniPautaColumnSelection[] = [];
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet?.["!ref"]) continue;
+    const rows = getRows(sheet);
+    const header = findNameHeader(rows);
+    if (!header) continue;
+    const studentRows = getStudentRows(rows, header.rowIndex, header.columnIndex);
+    const offset = XLSX.utils.decode_range(sheet["!ref"]).s.c;
+    const width = Math.max(rows[header.rowIndex].length, ...studentRows.map((row) => row.values.length));
+    const columns: MiniPautaImportColumn[] = [];
+    for (let columnIndex = 0; columnIndex < width; columnIndex++) {
+      const label = String(rows[header.rowIndex][columnIndex] ?? "").trim();
+      if (columnIndex === header.columnIndex || ["n", "no", "numero", "numerodeordem", "ordem", "idade", "turma"].includes(normalize(label))) continue;
+      const result = mapGrades(studentRows, (row) => parseGrade(row.values[columnIndex]), options, label);
+      if (!result.grades.length) continue;
+      const columnLetter = XLSX.utils.encode_col(columnIndex + offset);
+      const gradeById = new Map(result.grades.map((grade) => [grade.studentId, grade.value]));
+      const rosterByName = new Map(options.roster.map((student) => [normalizeStudentName(student.name), student]));
+      const sample = studentRows.flatMap((row) => {
+        const student = rosterByName.get(normalizeStudentName(row.name));
+        const value = student ? gradeById.get(student.id) : undefined;
+        return value === undefined || parseGrade(row.values[columnIndex]) !== value ? [] : [{ name: row.name, value }];
+      }).slice(0, 3);
+      columns.push({ columnIndex, columnLetter, label: label || `Coluna ${columnLetter}`, validCount: result.grades.length, invalidCount: result.invalid, sample });
+    }
+    if (columns.length) selections.push({ sheetName, columns });
+  }
+  if (!selections.length) throw new Error("Não foram encontradas colunas com notas válidas e alunos correspondentes no ficheiro.");
+  return selections;
+}
+
+export function importMiniPautaGeneralNptColumn(data: ArrayBuffer, options: ImportOptions, sheetName: string, columnIndex: number): MiniPautaImportResult {
+  const selections = getMiniPautaGeneralNptColumns(data, options);
+  const column = selections.find((selection) => selection.sheetName === sheetName)?.columns.find((item) => item.columnIndex === columnIndex);
+  if (!column) throw new Error("A coluna selecionada não contém notas válidas neste ficheiro.");
+  const sheet = XLSX.read(data, { type: "array", cellDates: false }).Sheets[sheetName];
+  const rows = getRows(sheet);
+  const header = findNameHeader(rows)!;
+  return mapGrades(getStudentRows(rows, header.rowIndex, header.columnIndex), (row) => parseGrade(row.values[columnIndex]), options, `${sheetName} · ${column.label} (coluna ${column.columnLetter})`);
+}
+
 function mapGrades(
   rows: StudentRow[],
   valueForRow: (row: StudentRow) => number | null,

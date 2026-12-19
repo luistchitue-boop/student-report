@@ -19,7 +19,7 @@ function loadTypeScript(relativePath) {
   return mod.exports;
 }
 
-const { getMiniPautaWeeklyColumns, importMiniPautaWeeklyColumn, importMiniPautaGrades } = loadTypeScript("src/lib/mini-pauta-import.ts");
+const { getMiniPautaWeeklyColumns, importMiniPautaWeeklyColumn, importMiniPautaGrades, getMiniPautaGeneralNptColumns, importMiniPautaGeneralNptColumn } = loadTypeScript("src/lib/mini-pauta-import.ts");
 const roster = [{ id: "ana", name: "Ana" }, { id: "bruno", name: "Bruno" }];
 const options = { educationType: "ENSINO_GERAL", assessmentType: "", trimester: "", gradeScale: 20, roster };
 function writeWorkbook(sheets) {
@@ -74,4 +74,33 @@ test("spreadsheet column letters account for worksheets starting after column A"
   const selection = getMiniPautaWeeklyColumns(XLSX.write(workbook, { type: "array", bookType: "xlsx" }), options);
   assert.equal(selection.columns[0].columnLetter, "D");
   assert.deepEqual(importMiniPautaWeeklyColumn(XLSX.write(workbook, { type: "array", bookType: "xlsx" }), options, selection.columns[0].columnIndex).grades, [{ studentId: "ana", value: 10 }]);
+});
+
+test("general NPT allows an explicit column from any worksheet without guessing trimester or column", () => {
+  const data = writeWorkbook([
+    ["MapaMAC", [["Nome", "RT1"], ["Ana", 5], ["Bruno", 6]]],
+    ["Provas", [["N.º", "Nome do Aluno", "I trimestre", "II trimestre", "Idade"], [1, "Ana", 0, "15,5", 17], [2, "Bruno", 25, 14, 18], [3, "Outra", 8, 11, 19]]],
+  ]);
+  const npt = { ...options, assessmentType: "NPT", trimester: "II" };
+  const selections = getMiniPautaGeneralNptColumns(data, npt);
+  assert.deepEqual(selections.map((entry) => entry.sheetName), ["MapaMAC", "Provas"]);
+  assert.deepEqual(selections[1].columns.map((column) => column.label), ["I trimestre", "II trimestre"]);
+  assert.deepEqual(importMiniPautaGeneralNptColumn(data, npt, "Provas", 3).grades, [{ studentId: "ana", value: 15.5 }, { studentId: "bruno", value: 14 }]);
+  const first = importMiniPautaGeneralNptColumn(data, { ...npt, trimester: "I" }, "Provas", 2);
+  assert.deepEqual(first.grades, [{ studentId: "ana", value: 0 }]);
+  assert.equal(first.invalid, 1);
+  assert.equal(first.unmatched, 1);
+  assert.throws(() => importMiniPautaGeneralNptColumn(data, npt, "Provas", 4), /coluna selecionada/);
+  assert.throws(() => getMiniPautaGeneralNptColumns(data, { ...npt, trimester: "" }), /trimestre/);
+});
+
+test("general NPT recognizes column letters in offset sheets and rejects nonmatching students", () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Nome", "Prova"], ["Ana", 12]], { origin: "C2" }), "Pauta");
+  const data = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
+  const npt = { ...options, assessmentType: "NPT", trimester: "I" };
+  const [selection] = getMiniPautaGeneralNptColumns(data, npt);
+  assert.equal(selection.columns[0].columnLetter, "D");
+  assert.deepEqual(importMiniPautaGeneralNptColumn(data, npt, "Pauta", selection.columns[0].columnIndex).grades, [{ studentId: "ana", value: 12 }]);
+  assert.throws(() => getMiniPautaGeneralNptColumns(data, { ...npt, roster: [] }), /alunos correspondentes/);
 });
