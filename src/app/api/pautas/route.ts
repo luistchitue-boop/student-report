@@ -140,7 +140,7 @@ export async function GET(request: NextRequest) {
     const academicYear = access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR;
     const bounds = trimesterCalendarBounds(academicYear, trimester);
     const studentIds = turma.students.map((student) => student.id);
-    const [absences, observations] = studentIds.length ? await Promise.all([
+    const [absences, observations, councilNotes] = studentIds.length ? await Promise.all([
       prisma.absence.findMany({
         where: { studentId: { in: studentIds }, dia: { gte: bounds.start, lt: bounds.endExclusive } },
         select: { studentId: true, subject: true, dia: true, tempo: true, faultType: true, justified: true },
@@ -151,11 +151,16 @@ export async function GET(request: NextRequest) {
         select: { studentId: true, weekStart: true, weekEnd: true, teacherObservation: true, behavior: true },
         orderBy: { weekStart: "asc" },
       }),
-    ]) : [[], []];
+      prisma.conselhoNotaAluno.findMany({
+        where: { studentId: { in: studentIds }, conselho: { turmaId: turma.id, periodKey: `TRIMESTRAL-${trimester}` } },
+        select: { studentId: true, observacao: true },
+      }),
+    ]) : [[], [], []];
     const absencesByStudent = new Map<string, typeof absences>();
     for (const absence of absences) absencesByStudent.set(absence.studentId, [...(absencesByStudent.get(absence.studentId) ?? []), absence]);
     const observationsByStudent = new Map<string, typeof observations>();
     for (const observation of observations) observationsByStudent.set(observation.studentId, [...(observationsByStudent.get(observation.studentId) ?? []), observation]);
+    const councilNotesByStudent = new Map(councilNotes.map((note) => [note.studentId, note.observacao]));
     const pauta = computePauta(turma, "ANTES_EXAMES", trimester, academicYear);
     if (!pauta) return NextResponse.json({ error: "Configure a matriz curricular antes de exportar o boletim." }, { status: 409 });
     const activeStudents = pauta.students.filter((student) => student.active);
@@ -181,6 +186,7 @@ export async function GET(request: NextRequest) {
         grades: student.subjects.map((subject) => ({ disciplina: subject.disciplina, componente: subject.componente, mac: subject[`mac${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mac1" | "mac2" | "mac3"], npp: subject.npp, ac2: subject.ac2, npt: subject[`npt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "npt1" | "npt2" | "npt3"], mt: subject[`mt${trimester === "I" ? "1" : trimester === "II" ? "2" : "3"}` as "mt1" | "mt2" | "mt3"], monthlyAc1: calcularMediasMensaisAC1(sourceGrades.filter((grade) => grade.subject === subject.disciplina), bounds.start) })),
         absences: (absencesByStudent.get(student.id) ?? []).map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
         weeklyObservations: observationsByStudent.get(student.id) ?? [],
+        councilNote: councilNotesByStudent.get(student.id),
         behavior: lastTrimesterMonthBehavior(observationsByStudent.get(student.id) ?? [], bounds.endExclusive),
         avatar: await loadCircularAvatarDataUrl(student.avatarUrl),
         signatureStamp,

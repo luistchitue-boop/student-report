@@ -197,6 +197,35 @@ test("bulletins explicitly show when no weekly observations are recorded", async
   assert.ok(text.includes("Sem observações semanais registadas no trimestre."));
 });
 
+test("council notes are omitted when blank and long notes paginate without loss", async () => {
+  for (const councilNote of [undefined, null, "   \n  "]) {
+    const text = await pdfText(generateStudentTrimesterBulletinPdf({ ...input, councilNote }));
+    assert.ok(!text.includes("Notas do conselho"));
+  }
+  const councilNote = `INICIONOTA ${"Acompanhamento e progresso nas actividades. ".repeat(1500)} FIMNOTA`;
+  const bytes = generateStudentTrimesterBulletinPdf({ ...input, councilNote });
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+  const doc = await task.promise;
+  let text = ""; let notePages = 0;
+  for (let index = 1; index <= doc.numPages; index++) {
+    const page = await doc.getPage(index);
+    const items = (await page.getTextContent()).items.filter((item) => "str" in item);
+    const pageText = items.map((item) => item.str).join(" ");
+    if (pageText.includes("Notas do conselho")) {
+      notePages++;
+      assert.ok(pageText.includes("Ana Exemplo") && pageText.includes("10 A"));
+      for (const item of items.filter((entry) => entry.str.includes("Acompanhamento"))) assert.ok(item.transform[5] > 46, "note text stays above the footer");
+    }
+    text += ` ${pageText}`;
+  }
+  assert.ok(notePages > 1);
+  assert.ok(text.includes("INICIONOTA") && text.includes("FIMNOTA") && text.includes("Notas do conselho (continuação)"));
+  assert.equal((text.match(/Acompanhamento e progresso nas actividades\./g) ?? []).length, 1500);
+  assert.ok(text.indexOf("FIMNOTA") < text.indexOf("A Direcção"));
+  await task.destroy();
+});
+
 test("the administration signature appears exactly once on the final page", async () => {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const cases = [

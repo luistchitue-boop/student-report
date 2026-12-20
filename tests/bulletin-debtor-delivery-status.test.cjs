@@ -22,11 +22,12 @@ function load(file, mocks = {}) {
 function setup() {
   const parent = { id: "parent", name: "Encarregado", email: "parent@example.com", phone: "" };
   const student = { id: "student", name: "José Silva", turmaId: "turma", parents: [parent], grades: [], absences: [], weeklyObservations: [] };
-  const state = { debtors: ["jose silva"], clearances: [], deliveries: [] };
+  const state = { debtors: ["jose silva"], clearances: [], deliveries: [], councilNotes: [], councilQueries: [] };
   const prisma = {
     turma: { findMany: async () => [{ id: "turma", name: "Turma" }] },
     student: { findMany: async () => [student] },
     reportDelivery: { findMany: async () => state.deliveries },
+    conselhoNotaAluno: { findMany: async (query) => { state.councilQueries.push(query); return state.councilNotes.filter((note) => note.periodKey === query.where.conselho.periodKey && note.schoolId === query.where.conselho.turma.schoolId && note.academicYear === query.where.conselho.turma.academicYear); } },
     bulletinDebtorImport: { findUnique: async () => ({ debtors: state.debtors.map((normalizedName) => ({ normalizedName })), clearances: state.clearances.map((studentId) => ({ studentId })) }) },
   };
   prisma.$transaction = async (fn) => fn(prisma);
@@ -97,4 +98,22 @@ test("individual clearance switches the matching delivery without changing the i
   assert.equal(issues.length, 1);
   assert.equal(issues[0].status, "NOT_SENT");
   assert.equal(issues[0].paymentNotice, false);
+});
+
+test("delivery status tracks nonblank council notes only for the student's turma and requested period", async () => {
+  const { state, query, delivery } = setup();
+  state.debtors = [];
+  const note = { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", schoolId: "school", academicYear: "2025/2026", observacao: "   " };
+  state.councilNotes = [note, { ...note, observacao: "Outra turma", conselho: { turmaId: "other" } }, { ...note, observacao: "Outro período", periodKey: "TRIMESTRAL-II" }, { ...note, observacao: "Outra escola", schoolId: "other" }];
+  assert.equal((await (await query()).json()).issues.length, 0);
+  note.observacao = "  Nota do conselho  ";
+  let issues = (await (await query()).json()).issues;
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].status, "NOT_SENT");
+  state.deliveries = [delivery("TRIMESTER_BULLETIN", "FAILED")];
+  issues = (await (await query()).json()).issues;
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].status, "FAILED");
+  assert.equal(state.councilQueries.length, 3);
+  assert.deepEqual(state.councilQueries[0].where.conselho, { periodKey: "TRIMESTRAL-I", turma: { schoolId: "school", academicYear: "2025/2026" } });
 });

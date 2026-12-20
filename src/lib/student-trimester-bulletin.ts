@@ -20,6 +20,7 @@ export type StudentTrimesterBulletinData = {
   grades: BoletimGrade[];
   absences: BoletimAbsence[];
   weeklyObservations?: Array<{ weekStart: Date | string; weekEnd: Date | string; teacherObservation: string | null }>;
+  councilNote?: string | null;
   behavior?: string | null;
   teacherName?: string | null;
   teacherPhone?: string | null;
@@ -358,6 +359,33 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
       doc.text(chunk, margin + 14, y + 14, { lineHeightFactor: 1.4, maxWidth: contentWidth - 28 });
+      y += cardHeight + 10;
+      offset += lineCount;
+    }
+  }
+  const councilNote = data.councilNote?.trim();
+  if (councilNote) {
+    y += 28;
+    section("Notas do conselho", 65);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    const lines = doc.splitTextToSize(councilNote, contentWidth - 28) as string[];
+    let offset = 0;
+    while (offset < lines.length) {
+      if (y + 40 > height - 46) {
+        header();
+        section("Notas do conselho (continuação)", 65);
+      }
+      const lineCount = Math.min(lines.length - offset, Math.max(1, Math.floor((height - 46 - y - 16) / 14)));
+      const cardHeight = lineCount * 14 + 12;
+      doc.setFillColor(252, 241, 235);
+      doc.setDrawColor(225, 172, 149);
+      doc.setLineWidth(0.5);
+      doc.roundedRect(margin, y, contentWidth, cardHeight, 7, 7, "FD");
+      doc.setTextColor(...ink);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text(lines.slice(offset, offset + lineCount), margin + 14, y + 14, { lineHeightFactor: 1.4, maxWidth: contentWidth - 28 });
       y += cardHeight + 10;
       offset += lineCount;
     }

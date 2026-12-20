@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
   const observationBounds = bulletinBounds ? { gte: bulletinBounds.start, lt: bulletinBounds.endExclusive } : observationPeriodBounds(period.start, period.end);
   const absenceStart = bulletinBounds?.start ?? periodStartDate;
   const absenceEndExclusive = bulletinBounds?.endExclusive ?? new Date(Date.UTC(periodEndYear, periodEndMonth - 1, periodEndDay + 1));
-  const [turmas, activeStudents, deliveries, debtorImport] = await Promise.all([
+  const [turmas, activeStudents, deliveries, debtorImport, councilNotes] = await Promise.all([
     prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.student.findMany({
       where: { active: true, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
@@ -93,7 +93,18 @@ export async function GET(request: NextRequest) {
       where: { schoolId_academicYear_periodKey: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR, periodKey: period.key } },
       select: { debtors: { select: { normalizedName: true } }, clearances: { select: { studentId: true } } },
     }), { isolationLevel: "RepeatableRead" }) : null,
+    bulletinTrimester ? prisma.conselhoNotaAluno.findMany({
+      where: { conselho: { periodKey: `TRIMESTRAL-${bulletinTrimester}`, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, student: { active: true } },
+      select: { studentId: true, observacao: true, conselho: { select: { turmaId: true } } },
+    }) : [],
   ]);
+  const councilNoteStudents = new Map<string, Set<string>>();
+  for (const note of councilNotes) {
+    if (!note.observacao.trim()) continue;
+    const students = councilNoteStudents.get(note.conselho.turmaId) ?? new Set<string>();
+    students.add(note.studentId);
+    councilNoteStudents.set(note.conselho.turmaId, students);
+  }
   const debtorNames = new Set(debtorImport?.debtors.map((debtor) => debtor.normalizedName) ?? []);
   const clearedStudentIds = new Set(debtorImport?.clearances.map((clearance) => clearance.studentId) ?? []);
   const currentDeliveries = deliveries.filter((delivery) => reportType !== ReportDeliveryType.TRIMESTER_BULLETIN ||
@@ -105,7 +116,7 @@ export async function GET(request: NextRequest) {
     }
     const hasContinuousGrades = student.grades.some((grade) => grade.assessmentType === null && grade.term.startsWith("Semanal:") && grade.term.slice(-10) <= bulletinCutoff);
     const hasTrimesterGrades = student.grades.some((grade) => grade.assessmentType !== null && grade.trimester === bulletinTrimester);
-    return student.absences.length > 0 || hasContinuousGrades || hasTrimesterGrades || student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim());
+    return student.absences.length > 0 || hasContinuousGrades || hasTrimesterGrades || councilNoteStudents.get(student.turmaId)?.has(student.id) || student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim());
   }).map((student) => student.id));
 
   const countsByTurma = new Map<string, { activeStudentIds: Set<string>; sentEmails: Set<string>; deliveredStudentIds: Set<string>; failed: number; bounced: number; delayed: number }>();

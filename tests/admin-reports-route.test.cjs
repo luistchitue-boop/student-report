@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], emails: [], deliveries: [], documents: [], stamps: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
+  const state = { queries: [], councilQueries: [], councilNotes: [], emails: [], deliveries: [], documents: [], stamps: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -63,6 +63,10 @@ function setup(observations, includeSibling = false) {
       return [{ ...turma, students }];
     } },
     school: { findUnique: async () => ({ isActive: true, reportsEnabled: true }) },
+    conselhoNotaAluno: { findMany: async (query) => {
+      state.councilQueries.push(query);
+      return state.councilNotes.filter((note) => query.where.studentId.in.includes(note.studentId) && query.where.conselho.turmaId.in.includes(note.conselho.turmaId) && query.where.conselho.periodKey === note.periodKey);
+    } },
     bulletinDebtorImport: { findUnique: async (args) => {
       const names = args.select && state.debtorsOnDispatch ? state.debtorsOnDispatch : state.debtors;
       const clearances = args.select && state.clearancesOnDispatch !== null ? state.clearancesOnDispatch : state.clearances;
@@ -679,6 +683,88 @@ test("trimester preview and email contain only that student's in-period coordina
       gte: new Date("2025-09-01T00:00:00.000Z"), lt: new Date("2025-12-01T00:00:00.000Z"),
     });
     assert.equal(state.emails.length, 1, "an observation-only bulletin is eligible for sending");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("council notes are private to each student, turma and trimester in previews and note-only emails", async () => {
+  const { state, post, student, sibling } = setup([], true);
+  student.grades = []; student.absences = [];
+  sibling.grades = []; sibling.absences = [];
+  state.councilNotes = [
+    { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Nota privada de Ana" },
+    { studentId: "sibling", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Nota privada de Bruno" },
+    { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-II", observacao: "Nota do segundo trimestre" },
+    { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "FINAL-ANTES_EXAMES", observacao: "Nota de conselho final" },
+    { studentId: "student", conselho: { turmaId: "outra" }, periodKey: "TRIMESTRAL-I", observacao: "Nota da outra turma" },
+  ];
+  const oldKey = process.env.RESEND_API_KEY; const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key"; process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    for (const [preview, studentId, parentId, expected, excluded] of [
+      [true, "student", "parent", "Nota privada de Ana", "Nota privada de Bruno"],
+      [true, "sibling", "sibling-parent", "Nota privada de Bruno", "Nota privada de Ana"],
+      [false, "student", "parent", "Nota privada de Ana", "Nota privada de Bruno"],
+      [false, "sibling", "sibling-parent", "Nota privada de Bruno", "Nota privada de Ana"],
+    ]) {
+      const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ preview, reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: [studentId], parentIds: [parentId] }) }));
+      assert.equal(response.status, 200);
+      const output = preview ? Buffer.from(await response.arrayBuffer()) : state.emails.at(-1).attachments[0].content;
+      const text = JSON.parse(output.toString()).join(" ");
+      assert.ok(text.includes("Notas do conselho") && text.includes(expected));
+      for (const secret of [excluded, "Nota do segundo trimestre", "Nota de conselho final", "Nota da outra turma"]) assert.ok(!text.includes(secret));
+    }
+    assert.equal(state.emails.length, 2);
+    assert.equal(state.councilQueries.length, 4, "one bulk query per request");
+    assert.deepEqual(state.councilQueries[0].where, { studentId: { in: ["student"] }, conselho: { turmaId: { in: ["turma"] }, periodKey: "TRIMESTRAL-I" } });
+    const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ preview: true, reportType: "TRIMESTER_BULLETIN", periodKey: "2026-04-01|2026-04-30", turmaIds: ["turma"], studentIds: ["student"] }) }));
+    const text = JSON.parse(Buffer.from(await response.arrayBuffer()).toString()).join(" ");
+    assert.ok(text.includes("Nota do segundo trimestre"));
+    assert.ok(!text.includes("Nota privada de Ana"));
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("blank council notes do not make a bulletin sendable", async () => {
+  const { state, post, student } = setup([]);
+  student.grades = []; student.absences = [];
+  state.councilNotes = [{ studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "  \n " }];
+  const oldKey = process.env.RESEND_API_KEY; const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key"; process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"], parentIds: ["parent"] }) }));
+    assert.equal(response.status, 409);
+    assert.equal(state.emails.length, 0);
+    assert.match((await response.json()).error, /Não existem classificações/);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("batch bulletin sending loads council notes once and attaches only each student's note", async () => {
+  const { state, post, student, sibling } = setup([], true);
+  student.grades = []; student.absences = []; sibling.grades = []; sibling.absences = [];
+  state.councilNotes = [
+    { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Segredo Ana" },
+    { studentId: "sibling", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Segredo Bruno" },
+  ];
+  const oldKey = process.env.RESEND_API_KEY; const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key"; process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", { method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"] }) }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).sent, 2);
+    assert.equal(state.councilQueries.length, 1);
+    for (const [email, own, other] of [["maria@escola.ao", "Segredo Ana", "Segredo Bruno"], ["jose@escola.ao", "Segredo Bruno", "Segredo Ana"]]) {
+      const text = JSON.parse(state.emails.find((item) => item.to === email).attachments[0].content.toString()).join(" ");
+      assert.ok(text.includes(own));
+      assert.ok(!text.includes(other));
+    }
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;

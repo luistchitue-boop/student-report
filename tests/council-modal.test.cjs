@@ -33,5 +33,9 @@ test("council modal shows the student avatar and name with the grade table and n
   for (const value of ["Acta da reunião", "Alunos com duas ou mais negativas", "Alunos com aproveitamento excepcional", "Professores participantes", "Imprimir acta"]) assert.ok(jsx.includes(value), value);
   assert.match(jsx, /gradeScale === 20/);
   assert.match(jsx, /hasPendingCouncilGrades/);
+  assert.match(jsx, /Notas do conselho/);
+  assert.match(jsx, /councilNotes\[councilStudent\.id\]/);
+  assert.match(jsx, /saveCouncilNote\(\)/);
+  assert.match(jsx, /councilNoteDirty/);
   for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
 });

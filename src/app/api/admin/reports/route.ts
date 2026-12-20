@@ -847,6 +847,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Configure a matriz curricular trimestral de todas as turmas seleccionadas antes de emitir o boletim." }, { status: 409 });
     }
 
+    // Load only observations for the validated turmas and their active students, once per request.
+    const bulletinStudentIds = turmas.flatMap((turma) => turma.students.filter((student) => student.active && (!studentIds.length || studentIds.includes(student.id))).map((student) => student.id));
+    const councilNotes = bulletinTrimester && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinStudentIds.length
+      ? await prisma.conselhoNotaAluno.findMany({
+        where: { studentId: { in: bulletinStudentIds }, conselho: { turmaId: { in: turmas.map((turma) => turma.id) }, periodKey: `TRIMESTRAL-${bulletinTrimester}` } },
+        select: { studentId: true, observacao: true, conselho: { select: { turmaId: true } } },
+      }) : [];
+    const councilNotesByTurma = new Map<string, Map<string, string>>();
+    for (const note of councilNotes) {
+      const byStudent = councilNotesByTurma.get(note.conselho.turmaId) ?? new Map<string, string>();
+      byStudent.set(note.studentId, note.observacao);
+      councilNotesByTurma.set(note.conselho.turmaId, byStudent);
+    }
+
     if (individualEmailSend) {
       const selectedStudent = turmas.flatMap((turma) => turma.students).find((student) => student.id === studentIds[0]);
       if (!selectedStudent) {
@@ -943,7 +957,8 @@ export async function POST(request: Request) {
         const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
           ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
           : null;
-        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac != null || grade.npt != null || grade.mt != null || grade.npp != null || grade.ac1 != null || grade.ac2 != null || grade.monthlyAc1?.some((value) => value != null)) && currentAbsences.length === 0 && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
+        const councilNote = councilNotesByTurma.get(turma.id)?.get(student.id);
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac != null || grade.npt != null || grade.mt != null || grade.npp != null || grade.ac1 != null || grade.ac2 != null || grade.monthlyAc1?.some((value) => value != null)) && currentAbsences.length === 0 && !councilNote?.trim() && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações, faltas nem observações registadas no trimestre." });
           continue;
         }
@@ -972,6 +987,7 @@ export async function POST(request: Request) {
               grades: bulletinGrades,
               absences: currentAbsences.map(({ dia, subject, tempo, faultType, justified }) => ({ dia, subject, tempo, faultType, justified })),
               weeklyObservations: student.weeklyObservations,
+              councilNote,
               behavior,
               teacherName: reportTeacherName,
               teacherPhone: reportTeacherPhone,
