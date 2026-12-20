@@ -14,7 +14,7 @@ const loaded = new Module(filename, module);
 loaded.filename = filename;
 loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(code, filename);
-const { classifyCouncilMinutesStudents } = loaded.exports;
+const { classifyCouncilMinutesStudents, lowestCouncilSubjectAverages } = loaded.exports;
 
 const subject = (disciplina, mt1, mt2 = mt1, mt3 = mt1) => ({ disciplina, mt1, mt2, mt3 });
 const student = (id, name, subjects, active = true) => ({ id, name, active, subjects });
@@ -94,4 +94,30 @@ test("uses half of other scales and disables exceptional classification", () => 
     exceptionalStudents: [],
   });
   assert.deepEqual(classifyCouncilMinutesStudents([], 20, "I"), { strugglingStudents: [], exceptionalStudents: [] });
+});
+
+test("ranks the three lowest unrounded class MT averages using active students and the selected trimester", () => {
+  const students = [
+    student("1", "Ana", [subject("A", 1, 8, 20), subject("B", 1, 10, 0), subject("C", 1, 0, 0), subject("D", 1, 6, 0), subject("Sem notas", 1, null, 0)]),
+    student("2", "Beto", [subject("A", 1, 12, 0), subject("B", 1, 10, 0), subject("C", 1, null, 0), subject("D", 1, 14.01, 0), subject("Sem notas", 1, NaN, 0)]),
+    student("3", "Inactivo", [subject("A", 1, 0, 0), subject("C", 1, 20, 0)], false),
+  ];
+  const before = structuredClone(students);
+  assert.deepEqual(lowestCouncilSubjectAverages(students, "II"), [
+    { name: "C", average: 0, studentCount: 1 },
+    { name: "A", average: 10, studentCount: 2 },
+    { name: "B", average: 10, studentCount: 2 },
+  ]);
+  assert.deepEqual(students, before);
+  assert.deepEqual(lowestCouncilSubjectAverages([], "I"), []);
+});
+
+test("excludes missing values, counts zero, and ranks by precision before display rounding", () => {
+  const students = [student("1", "Ana", [subject("Z", 9.991), subject("A", 9.994), subject("B", null), subject("C", 0), subject("C", 20)])];
+  assert.deepEqual(lowestCouncilSubjectAverages(students, "I"), [
+    { name: "C", average: 0, studentCount: 1 },
+    { name: "Z", average: 9.991, studentCount: 1 },
+    { name: "A", average: 9.994, studentCount: 1 },
+  ]);
+  assert.deepEqual(lowestCouncilSubjectAverages([student("2", "Beto", [subject("A", null), subject("B", Infinity)])], "I"), []);
 });

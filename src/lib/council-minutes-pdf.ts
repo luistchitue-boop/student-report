@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import type { CouncilSubjectAverage } from "@/lib/council-minutes";
 
 export type CouncilMinutesSubject = {
   name: string;
@@ -16,16 +17,19 @@ export type CouncilMinutesPdfInput = {
   turmaName: string;
   academicYear: string;
   periodLabel: string;
-  /** Data já formatada para apresentação, ou no formato AAAA-MM-DD. */
-  meetingDate?: string | null;
   participants: string[];
   strugglingStudents: CouncilMinutesStudent[];
   exceptionalStudents: CouncilMinutesStudent[];
+  lowestSubjects: CouncilSubjectAverage[];
   scale: number;
   /** Imagem PNG ou JPEG em data URL; o chamador é responsável pelo carregamento. */
   logo?: string | null;
   autoPrint?: boolean;
 };
+
+export function formatLuandaMeetingDate(now: Date): string {
+  return new Intl.DateTimeFormat("pt-PT", { timeZone: "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric" }).format(now);
+}
 
 /** Gera a acta em memória, sem efectuar pedidos de rede. */
 export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayBuffer {
@@ -144,13 +148,16 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   paragraph(`Turma: ${input.turmaName}`);
   paragraph(`Ano lectivo: ${input.academicYear}`);
   paragraph(`Período: ${input.periodLabel}`);
-  const date = input.meetingDate?.trim();
-  const isoDate = date?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  paragraph(`Data da reunião: ${isoDate ? `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}` : date || "Não indicada"}`, { after: 4 });
+  paragraph(`Data da reunião: ${formatLuandaMeetingDate(new Date())}`, { after: 4 });
 
   section("PARTICIPANTES");
   if (!input.participants.length) paragraph("Nenhum participante indicado.", { after: 3 });
   else input.participants.forEach((participant, index) => paragraph(`${index + 1}. ${participant}`, { after: 1 }));
+
+  section("DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS");
+  paragraph("Média das MT disponíveis dos alunos activos; notas em falta são excluídas.", { size: 8 });
+  if (!input.lowestSubjects.length) paragraph("Não existem MT disponíveis para calcular as médias.", { after: 3 });
+  else input.lowestSubjects.forEach((subject, index) => paragraph(`${index + 1}. ${subject.name} — Média MT: ${subject.average.toFixed(2)} (${subject.studentCount} aluno(s))`));
 
   section("ALUNOS COM DIFICULDADES");
   paragraph(`Duas ou mais disciplinas com MT inferior a ${input.scale / 2} na escala de 0 a ${input.scale}.`, { size: 8 });

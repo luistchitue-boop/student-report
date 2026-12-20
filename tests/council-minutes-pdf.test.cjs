@@ -14,7 +14,7 @@ const loaded = new Module(filename, module);
 loaded.filename = filename;
 loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(code, filename);
-const { generateCouncilMinutesPdf } = loaded.exports;
+const { generateCouncilMinutesPdf, formatLuandaMeetingDate } = loaded.exports;
 
 const base = {
   schoolName: "Escola Técnica São João",
@@ -22,10 +22,10 @@ const base = {
   turmaName: "10.ª A",
   academicYear: "2026/2027",
   periodLabel: "1.º trimestre",
-  meetingDate: "2026-12-20",
   participants: ["Maria da Conceição", "José Manuel"],
   strugglingStudents: [{ name: "Ana da Silva", subjects: [{ name: "Matemática", mt: 9.5 }, { name: "Física", mt: null }] }],
   exceptionalStudents: [{ name: "João Baptista", subjects: [{ name: "Química", mt: 18.75 }] }],
+  lowestSubjects: [{ name: "Física", average: 7.25, studentCount: 5 }, { name: "Química", average: 9, studentCount: 3 }, { name: "Matemática", average: 9.5, studentCount: 4 }],
   scale: 20,
 };
 
@@ -55,8 +55,8 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
   for (const expected of [
     "ACTA DO CONSELHO DE NOTAS", "DOCUMENTOS DA TURMA", "Escola Técnica São João",
     "Rua da Educação, Luanda", "Turma: 10.ª A", "Ano lectivo: 2026/2027",
-    "Período: 1.º trimestre", "Data da reunião: 20/12/2026", "PARTICIPANTES",
-    "Maria da Conceição", "José Manuel", "ALUNOS COM DIFICULDADES", "Ana da Silva",
+    "Período: 1.º trimestre", `Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "PARTICIPANTES",
+    "Maria da Conceição", "José Manuel", "DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS", "Física — Média MT: 7.25 (5 aluno(s))", "Química — Média MT: 9.00 (3 aluno(s))", "Matemática — Média MT: 9.50 (4 aluno(s))", "ALUNOS COM DIFICULDADES", "Ana da Silva",
     "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",
     "João Baptista", "Química — MT: 18.75", "classificações em falta", "ASSINATURAS", "Página 1 / 1",
   ]) assert.ok(text.includes(expected), `Falta ${expected}`);
@@ -66,10 +66,10 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
 });
 
 test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", async () => {
-  const input = { ...base, schoolAddress: null, meetingDate: null, participants: [], strugglingStudents: [], scale: 5 };
+  const input = { ...base, schoolAddress: null, participants: [], strugglingStudents: [], lowestSubjects: [], scale: 5 };
   const pages = await extract(generateCouncilMinutesPdf(input));
   const text = pages.map((page) => page.text).join(" ");
-  for (const expected of ["Data da reunião: Não indicada", "Nenhum participante indicado.", "Nenhum aluno com dificuldades indicado.", "classificações em falta"]) {
+  for (const expected of [`Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "Nenhum participante indicado.", "Não existem MT disponíveis para calcular as médias.", "Nenhum aluno com dificuldades indicado.", "classificações em falta"]) {
     assert.ok(text.includes(expected), `Falta ${expected}`);
   }
   assert.ok(!text.includes("ALUNOS COM APROVEITAMENTO EXCEPCIONAL"));
@@ -77,6 +77,23 @@ test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", a
 
   const [emptyPage] = await extract(generateCouncilMinutesPdf({ ...input, scale: 20, exceptionalStudents: [] }));
   assert.ok(emptyPage.text.includes("Nenhum aluno com aproveitamento excepcional indicado."));
+});
+
+test("meeting date follows Luanda time at midnight regardless of the host timezone", () => {
+  const original = process.env.TZ;
+  try {
+    for (const timezone of ["UTC", "America/Los_Angeles", "Pacific/Kiritimati"]) {
+      process.env.TZ = timezone;
+      assert.equal(formatLuandaMeetingDate(new Date("2026-12-31T22:59:59Z")), "31/12/2026");
+      assert.equal(formatLuandaMeetingDate(new Date("2026-12-31T23:00:00Z")), "01/01/2027");
+    }
+  } finally { if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
+});
+
+test("printed date is current even if an old meeting date is supplied", async () => {
+  const text = (await extract(generateCouncilMinutesPdf({ ...base, meetingDate: "2000-01-01" })))[0].text;
+  assert.ok(text.includes(`Data da reunião: ${formatLuandaMeetingDate(new Date())}`));
+  assert.ok(!text.includes("01/01/2000"));
 });
 
 test("preserva todos os nomes e disciplinas ao longo de múltiplas páginas", async () => {

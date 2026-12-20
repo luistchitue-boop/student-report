@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { councilPeriodTrimester } from "@/lib/council-period";
-import { classifyCouncilMinutesStudents } from "@/lib/council-minutes";
+import { classifyCouncilMinutesStudents, lowestCouncilSubjectAverages } from "@/lib/council-minutes";
 import { generateCouncilMinutesPdf } from "@/lib/council-minutes-pdf";
 import { formatCouncilGrade } from "@/lib/council-grade-format";
 import { monthlyGradeCssColor } from "@/lib/monthly-grade-color";
@@ -61,7 +61,6 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const [participantsLoading, setParticipantsLoading] = useState(false);
   const [participantsSaving, setParticipantsSaving] = useState(false);
   const [participantsLoaded, setParticipantsLoaded] = useState(false);
-  const [meetingDate, setMeetingDate] = useState<string | null>(null);
   const [councilNotice, setCouncilNotice] = useState("");
   const councilOpenSequence = useRef(0);
   const [councilGradeDrafts, setCouncilGradeDrafts] = useState<Record<string, string>>({});
@@ -81,6 +80,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const councilTrimesterNumber = councilTrimester === "I" ? "1" : councilTrimester === "II" ? "2" : "3";
   const councilSubjectGrades = councilStudent?.subjects ?? [];
   const councilSummary = classifyCouncilMinutesStudents(activeStudents, gradeScale, councilTrimester);
+  const lowestSubjects = lowestCouncilSubjectAverages(activeStudents, councilTrimester);
   const hasPendingCouncilGrades = Object.keys(councilGradeDrafts).some((key) => {
     try { const [jobTurma, , , jobTrimester] = JSON.parse(key) as string[]; return jobTurma === turmaId && jobTrimester === councilTrimester; }
     catch { return false; }
@@ -342,7 +342,6 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
     setConselhoPeriodKey(councilPeriodKey);
     setConselhoStudentIndex(0);
     setParticipants("");
-    setMeetingDate(null);
     setCouncilNotice("");
     setParticipantsLoaded(false);
     setParticipantsLoading(true);
@@ -354,7 +353,6 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
       if (!response.ok) throw new Error(result.error || "Não foi possível carregar a acta.");
       if (sequence !== councilOpenSequence.current) return;
       setParticipants(result.conselho?.participantes ?? "");
-      setMeetingDate(result.conselho?.meetingDate?.slice(0, 10) ?? null);
       setParticipantsLoaded(true);
     } catch (cause) {
       if (sequence === councilOpenSequence.current) setError(cause instanceof Error ? cause.message : "Não foi possível carregar a acta.");
@@ -378,7 +376,6 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
       if (!response.ok) throw new Error(result.error || "Não foi possível guardar os participantes.");
       if (sequence !== councilOpenSequence.current) return;
       setParticipants(result.conselho.participantes);
-      setMeetingDate(result.conselho.meetingDate?.slice(0, 10) ?? null);
       setCouncilNotice("Participantes guardados.");
     } catch (cause) { if (sequence === councilOpenSequence.current) setError(cause instanceof Error ? cause.message : "Não foi possível guardar os participantes."); }
     finally { setParticipantsSaving(false); }
@@ -387,7 +384,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   function printCouncilMinutes() {
     if (!turma || hasPendingCouncilGrades) return;
     try {
-      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, meetingDate, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, scale: gradeScale, autoPrint: true });
+      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, lowestSubjects, scale: gradeScale, autoPrint: true });
       const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
       const opened = window.open(url, "_blank");
       if (!opened) {
@@ -485,6 +482,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
           </table> : <div className="grid gap-6 py-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-2xl font-semibold">Acta da reunião · {councilTrimester} trimestre</h3>{activeStudents.length > 0 && <Button type="button" variant="outline" onClick={() => moveCouncilStudent(-1)}><ArrowLeft /> Voltar ao último aluno</Button>}</div>
             {hasPendingCouncilGrades && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Existem notas por guardar ou com erro. Aguarde a gravação ou regresse ao aluno para corrigir antes de imprimir.</p>}
+            <section className="grid gap-3"><h4 className="text-lg font-semibold">Disciplinas com médias MT mais baixas</h4><p className="text-sm text-muted-foreground">Média das MT disponíveis dos alunos activos; notas em falta são excluídas.</p>{lowestSubjects.length ? <ol className="divide-y rounded-lg border">{lowestSubjects.map((subject, index) => <li key={subject.name} className="p-3"><strong>{index + 1}. {subject.name}</strong><p className="text-sm text-muted-foreground">Média MT: {subject.average.toFixed(2)} · {subject.studentCount} aluno(s)</p></li>)}</ol> : <p className="text-sm text-muted-foreground">Não existem MT disponíveis para calcular as médias.</p>}</section>
             <section className="grid gap-3"><h4 className="text-lg font-semibold">Alunos com duas ou mais negativas</h4><p className="text-sm text-muted-foreground">MT inferior a {gradeScale / 2} na escala de 0 a {gradeScale}.</p>{councilSummary.strugglingStudents.length ? <ul className="divide-y rounded-lg border">{councilSummary.strugglingStudents.map((student, index) => <li key={`${student.name}-${index}`} className="p-3"><strong>{student.name}</strong><p className="text-sm text-muted-foreground">{student.subjects.map((subject) => `${subject.name}: ${formatCouncilGrade(subject.mt)}`).join(" · ")}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum aluno com duas ou mais negativas.</p>}</section>
             {gradeScale === 20 && <section className="grid gap-3"><h4 className="text-lg font-semibold">Alunos com aproveitamento excepcional</h4><p className="text-sm text-muted-foreground">Todas as disciplinas com MT superior a 14.</p>{councilSummary.exceptionalStudents.length ? <ul className="divide-y rounded-lg border">{councilSummary.exceptionalStudents.map((student, index) => <li key={`${student.name}-${index}`} className="p-3"><strong>{student.name}</strong><p className="text-sm text-muted-foreground">{student.subjects.map((subject) => `${subject.name}: ${formatCouncilGrade(subject.mt)}`).join(" · ")}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum aluno com aproveitamento excepcional.</p>}</section>}
             <p className="text-xs text-muted-foreground">Notas em falta não contam como negativas; alunos com MT em falta não são classificados como excepcionais.</p>

@@ -22,6 +22,30 @@ export type CouncilMinutesSummary = {
   exceptionalStudents: CouncilMinutesSummaryStudent[];
 };
 
+export type CouncilSubjectAverage = { name: string; average: number; studentCount: number };
+
+/** Use one MT per active student, rank unrounded averages and break ties by subject name. */
+export function lowestCouncilSubjectAverages(students: readonly CouncilMinutesInputStudent[], trimester: CouncilMinutesTrimester): CouncilSubjectAverage[] {
+  const mtKey = { I: "mt1", II: "mt2", III: "mt3" } as const;
+  const subjects = new Map<string, { total: number; count: number }>();
+  for (const student of students) {
+    if (!student.active) continue;
+    const seen = new Set<string>();
+    for (const subject of student.subjects) {
+      const mt = subject[mtKey[trimester]];
+      if (seen.has(subject.disciplina) || typeof mt !== "number" || !Number.isFinite(mt)) continue;
+      seen.add(subject.disciplina);
+      const current = subjects.get(subject.disciplina) ?? { total: 0, count: 0 };
+      current.total += mt;
+      current.count++;
+      subjects.set(subject.disciplina, current);
+    }
+  }
+  return [...subjects].map(([name, value]) => ({ name, average: value.total / value.count, studentCount: value.count }))
+    .sort((a, b) => a.average - b.average || a.name.localeCompare(b.name, "pt-AO"))
+    .slice(0, 3);
+}
+
 /** Classifies active students using only the selected trimester's MT values. */
 export function classifyCouncilMinutesStudents(
   students: readonly CouncilMinutesInputStudent[],
