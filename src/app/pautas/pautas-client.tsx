@@ -29,7 +29,7 @@ const gradeFields = ["mac1", "npt1", "mac2", "npt2", "mac3", "npt3"] as const;
 const emptyConfig = (disciplina: string): SubjectConfig => ({ disciplina, componente: "SOCIOCULTURAL", isNuclear: false, temExameFinal: false, tipoExame: "NENHUM", pesoExameEscrito: 0.4, pesoExamePratico: 0.6, limiteFaltas: null });
 const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
 
-export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, academicYear, initialTurmaId, initialReportType, initialTrimester }: { turmas: TurmaOption[]; canEdit: boolean; schoolName: string; schoolAddress: string | null; academicYear: string; initialTurmaId: string; initialReportType: "" | "TRIMESTRAL"; initialTrimester: "" | "I" | "II" | "III" }) {
+export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoolLogo, academicYear, initialTurmaId, initialReportType, initialTrimester }: { turmas: TurmaOption[]; canEdit: boolean; schoolName: string; schoolAddress: string | null; schoolLogo: string | null; academicYear: string; initialTurmaId: string; initialReportType: "" | "TRIMESTRAL"; initialTrimester: "" | "I" | "II" | "III" }) {
   const [turmaId, setTurmaId] = useState(initialTurmaId);
   const [data, setData] = useState<PautaData | null>(null);
   const [loadedTurmaId, setLoadedTurmaId] = useState("");
@@ -387,7 +387,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, acade
   function printCouncilMinutes() {
     if (!turma || hasPendingCouncilGrades) return;
     try {
-      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, meetingDate, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, scale: gradeScale, autoPrint: true });
+      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, meetingDate, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, scale: gradeScale, autoPrint: true });
       const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
       const opened = window.open(url, "_blank");
       if (!opened) {

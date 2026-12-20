@@ -8,7 +8,7 @@ import { turmaDocuments, type TurmaDocumentType } from "@/lib/turma-documents";
 
 type School = { id: string; name: string; logoUrl: string | null; website: string | null };
 type Turma = { name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null; isExamClass: boolean; students: Array<{ name: string; active: boolean }> };
-async function loadLogo(school: School) {
+export async function loadTurmaDocumentLogo(school: School) {
   try {
     let bytes: Buffer;
     if (school.logoUrl) {
@@ -29,7 +29,7 @@ async function loadLogo(school: School) {
 
 export async function generateTurmaDocumentPdf(school: School, turma: Turma, type: TurmaDocumentType, now = new Date()) {
   const [logo, qr] = await Promise.all([
-    loadLogo(school),
+    loadTurmaDocumentLogo(school),
     (() => {
       const target = makeSchoolWebsiteQrTarget(school.website);
       return target ? QRCode.toDataURL(target, { errorCorrectionLevel: "M", margin: 4, width: 256 }).catch(() => null) : null;

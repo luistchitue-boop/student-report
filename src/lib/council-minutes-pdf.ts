@@ -41,6 +41,7 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   const contentWidth = width - 2 * margin;
   const bottom = height - 19;
   let y = 0;
+  let schoolNameTruncated = false;
 
   function header() {
     pdf.setFillColor(...blue);
@@ -55,13 +56,26 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
     pdf.setTextColor(...ink);
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(12);
-    pdf.text("ACTA DO CONSELHO DE NOTAS", input.logo ? 30 : margin, 14);
+    const schoolX = input.logo ? 30 : margin;
+    const schoolWidth = width - margin - schoolX;
+    let size = 12;
+    while (size > 8 && pdf.getTextWidth(input.schoolName) > schoolWidth) pdf.setFontSize(size -= 0.5);
+    let schoolLabel = input.schoolName;
+    while (schoolLabel.length > 1 && pdf.getTextWidth(schoolLabel) > schoolWidth) {
+      schoolLabel = `${schoolLabel.slice(0, -4).trimEnd()}...`;
+      schoolNameTruncated = true;
+    }
+    pdf.text(schoolLabel, schoolX, 14);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
-    pdf.text("DOCUMENTOS DA TURMA", input.logo ? 30 : margin, 20);
+    pdf.text("DOCUMENTOS DA TURMA", schoolX, 20);
     pdf.setFillColor(...red);
     pdf.rect(margin, 26, contentWidth, 0.9, "F");
-    y = 34;
+    pdf.setTextColor(...ink);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(14);
+    pdf.text("ACTA DO CONSELHO DE NOTAS", width / 2, 35, { align: "center", maxWidth: contentWidth });
+    y = 43;
   }
 
   function ensureSpace(required: number) {
@@ -125,7 +139,7 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   }
 
   header();
-  paragraph(input.schoolName, { bold: true, size: 11, after: 1 });
+  if (schoolNameTruncated) paragraph(input.schoolName, { bold: true, size: 11, after: 1 });
   if (input.schoolAddress) paragraph(input.schoolAddress, { size: 8, after: 2 });
   paragraph(`Turma: ${input.turmaName}`);
   paragraph(`Ano lectivo: ${input.academicYear}`);

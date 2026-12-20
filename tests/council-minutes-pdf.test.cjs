@@ -60,6 +60,9 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
     "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",
     "João Baptista", "Química — MT: 18.75", "classificações em falta", "ASSINATURAS", "Página 1 / 1",
   ]) assert.ok(text.includes(expected), `Falta ${expected}`);
+  const school = pages[0].items.find((item) => item.str === base.schoolName);
+  const title = pages[0].items.find((item) => item.str === "ACTA DO CONSELHO DE NOTAS");
+  assert.ok(school.transform[5] > title.transform[5], "school identification must be above the acta title");
 });
 
 test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", async () => {
@@ -90,7 +93,7 @@ test("preserva todos os nomes e disciplinas ao longo de múltiplas páginas", as
   students.push({ name: "Aluno Sem Disciplinas", subjects: [] });
   const pages = await extract(generateCouncilMinutesPdf({ ...base, participants, strugglingStudents: students }));
   assert.ok(pages.length > 4);
-  const text = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 88).map((item) => item.str)).join(" ").replace(/\s+/g, " ");
+  const text = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 120).map((item) => item.str)).join(" ").replace(/\s+/g, " ");
   for (const value of [...participants, ...students.map((student) => student.name), longSubject]) {
     assert.ok(text.includes(value.trim().replace(/\s+/g, " ")), `Conteúdo não preservado: ${value.slice(0, 40)}`);
   }
@@ -118,7 +121,7 @@ test("divide nomes sem espaços e metadados extensos sem ultrapassar as margens"
     exceptionalStudents: [],
   }));
   assert.ok(pages.length > 1);
-  const body = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 88).map((item) => item.str)).join("").replace(/\s+/g, "");
+  const body = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 120).map((item) => item.str)).join("").replace(/\s+/g, "");
   assert.ok(body.includes(schoolName.replace(/\s+/g, "")));
   assert.ok(body.includes(name));
   pages.forEach((page) => page.items.forEach((item) => {
@@ -135,7 +138,20 @@ test("aceita logo fornecido em memória e não efectua pedidos de rede", async (
     const bytes = generateCouncilMinutesPdf({ ...base, logo, participants: Array.from({ length: 100 }, (_, index) => `Participante ${index + 1}`) });
     const pages = await extract(bytes);
     assert.ok(pages.length > 1);
-    for (const page of pages) assert.ok(page.text.includes("ACTA DO CONSELHO DE NOTAS"));
+    for (const page of pages) {
+      assert.ok(page.text.includes("ACTA DO CONSELHO DE NOTAS"));
+      const school = page.items.find((item) => item.str === base.schoolName);
+      const title = page.items.find((item) => item.str === "ACTA DO CONSELHO DE NOTAS");
+      assert.ok(school && school.transform[5] > title.transform[5]);
+    }
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+    const document = await task.promise;
+    for (let index = 1; index <= document.numPages; index++) {
+      const operators = (await (await document.getPage(index)).getOperatorList()).fnArray;
+      assert.ok(operators.includes(pdfjs.OPS.paintImageXObject) || operators.includes(pdfjs.OPS.paintInlineImageXObject), `Missing logo on page ${index}`);
+    }
+    await task.destroy();
   } finally {
     global.fetch = originalFetch;
   }
