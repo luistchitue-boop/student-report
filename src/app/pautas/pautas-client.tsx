@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpenCheck, FileSpreadsheet, FileText, Printer, RefreshCw, Save, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, FileSpreadsheet, FileText, Printer, RefreshCw, Save, Sparkles, UserRound } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -65,6 +65,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const [councilNotes, setCouncilNotes] = useState<Record<string, string>>({});
   const [savedCouncilNotes, setSavedCouncilNotes] = useState<Record<string, string>>({});
   const [councilNoteSaving, setCouncilNoteSaving] = useState(false);
+  const [councilNoteImproving, setCouncilNoteImproving] = useState(false);
   const [councilNoteMessage, setCouncilNoteMessage] = useState("");
   const councilOpenSequence = useRef(0);
   const [councilGradeDrafts, setCouncilGradeDrafts] = useState<Record<string, string>>({});
@@ -376,14 +377,14 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   }
 
   function moveCouncilStudent(direction: -1 | 1) {
-    if (councilNoteSaving || (councilStudent && (councilNotes[councilStudent.id] ?? "") !== (savedCouncilNotes[councilStudent.id] ?? ""))) return;
+    if (councilNoteSaving || councilNoteImproving || (councilStudent && (councilNotes[councilStudent.id] ?? "") !== (savedCouncilNotes[councilStudent.id] ?? ""))) return;
     flushCouncilGrades();
     const nextIndex = Math.max(0, Math.min(activeStudents.length, conselhoStudentIndex + direction));
     setConselhoStudentIndex(nextIndex);
   }
 
   async function saveCouncilNote() {
-    if (!councilStudent || !participantsLoaded || councilNoteSaving) return;
+    if (!councilStudent || !participantsLoaded || councilNoteSaving || councilNoteImproving) return;
     const sequence = councilOpenSequence.current;
     const studentId = councilStudent.id;
     setCouncilNoteSaving(true); setCouncilNoteMessage("");
@@ -397,6 +398,24 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
       setCouncilNoteMessage("Nota do conselho guardada.");
     } catch (cause) { if (sequence === councilOpenSequence.current) setCouncilNoteMessage(cause instanceof Error ? cause.message : "Não foi possível guardar a nota do conselho."); }
     finally { setCouncilNoteSaving(false); }
+  }
+
+  async function improveCouncilNote() {
+    if (!councilStudent || !participantsLoaded || councilNoteSaving || councilNoteImproving) return;
+    const studentId = councilStudent.id;
+    const original = councilNotes[studentId] ?? "";
+    if (!original.trim()) return;
+    const sequence = councilOpenSequence.current;
+    setCouncilNoteImproving(true); setCouncilNoteMessage("");
+    try {
+      const response = await fetch("/api/pautas/conselho/notes/improve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turmaId, periodKey: `TRIMESTRAL-${councilTrimester}`, studentId, note: original }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível melhorar o texto.");
+      if (sequence !== councilOpenSequence.current) return;
+      setCouncilNotes((current) => current[studentId] === original ? { ...current, [studentId]: result.note } : current);
+      setCouncilNoteMessage("Revisão concluída. Confirme o texto e guarde a nota.");
+    } catch (cause) { if (sequence === councilOpenSequence.current) setCouncilNoteMessage(cause instanceof Error ? cause.message : "Não foi possível melhorar o texto."); }
+    finally { setCouncilNoteImproving(false); }
   }
 
   async function saveParticipants() {
@@ -491,7 +510,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
       </CardContent></Card>
 
     </>}
-    <Dialog open={conselhoOpen} onOpenChange={(open) => { if (!open) { if (councilNoteSaving || (councilNoteDirty && !window.confirm("A nota do conselho tem alterações não guardadas. Pretende descartá-las?"))) return; flushCouncilGrades(); councilOpenSequence.current++; } setConselhoOpen(open); }}>
+    <Dialog open={conselhoOpen} onOpenChange={(open) => { if (!open) { if (councilNoteSaving || councilNoteImproving || (councilNoteDirty && !window.confirm("A nota do conselho tem alterações não guardadas. Pretende descartá-las?"))) return; flushCouncilGrades(); councilOpenSequence.current++; } setConselhoOpen(open); }}>
       <DialogContent className="flex h-[94svh] max-h-[94svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-6xl">
         <DialogCloseButton className="z-40" />
         <DialogHeader className="sr-only">
@@ -500,7 +519,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
         </DialogHeader>
         {councilStudent && <div className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-6 pb-4 pt-12 shadow-sm">
           <div className="flex min-w-0 items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="min-w-0 break-words text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>
-          <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || councilNoteDirty || councilNoteSaving}><ArrowLeft /></Button><Button type="button" size="icon" aria-label={conselhoStudentIndex === activeStudents.length - 1 ? "Abrir acta da reunião" : "Próximo aluno"} onClick={() => moveCouncilStudent(1)} disabled={councilNoteDirty || councilNoteSaving}><ArrowRight /></Button></div>
+          <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || councilNoteDirty || councilNoteSaving || councilNoteImproving}><ArrowLeft /></Button><Button type="button" size="icon" aria-label={conselhoStudentIndex === activeStudents.length - 1 ? "Abrir acta da reunião" : "Próximo aluno"} onClick={() => moveCouncilStudent(1)} disabled={councilNoteDirty || councilNoteSaving || councilNoteImproving}><ArrowRight /></Button></div>
         </div>}
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
           {error && <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
@@ -513,7 +532,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
               const continuousGrade = turma?.educationType === "ENSINO_GERAL" ? subject.ac2 : subject.npp;
               return <tr key={subject.disciplina} className="border-t"><td className="px-5 py-5 text-lg font-semibold">{subject.disciplina}</td><td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums" style={{ color: monthlyGradeCssColor(mac, gradeScale) }}>{formatCouncilGrade(mac) || "—"}</td><td className="px-5 py-5 text-center text-2xl font-extrabold tabular-nums" style={{ color: monthlyGradeCssColor(continuousGrade, gradeScale) }}>{formatCouncilGrade(continuousGrade) || "—"}</td><td className="px-5 py-5 text-center">{councilGradeInput(subject, "NPT")}</td><td className="px-5 py-5 text-center text-2xl font-black tabular-nums" style={{ color: monthlyGradeCssColor(mt, gradeScale) }}>{formatCouncilGrade(mt) || "—"}</td></tr>;
             })}</tbody>
-          </table><div className="grid gap-3 border-t py-6"><Label htmlFor="council-student-note" className="text-base font-semibold">Notas do conselho</Label><Textarea id="council-student-note" value={councilNotes[councilStudent.id] ?? ""} maxLength={2000} disabled={!participantsLoaded || participantsLoading || councilNoteSaving} onChange={(event) => { setCouncilNotes((current) => ({ ...current, [councilStudent.id]: event.target.value })); setCouncilNoteMessage(""); }} placeholder="Nota para o boletim deste aluno" className="min-h-28" /><p className="text-sm text-muted-foreground">A nota guardada será incluída no boletim do {councilTrimester} trimestre. Guarde antes de mudar de aluno.</p><Button type="button" variant="outline" className="w-fit" disabled={!participantsLoaded || participantsLoading || councilNoteSaving || !councilNoteDirty} onClick={() => void saveCouncilNote()}><Save /> {councilNoteSaving ? "A guardar…" : "Guardar nota"}</Button>{councilNoteMessage && <p role="status" className="text-sm">{councilNoteMessage}</p>}</div></> : <div className="grid gap-6 py-5">
+          </table><div className="grid gap-3 border-t py-6"><Label htmlFor="council-student-note" className="text-base font-semibold">Notas do conselho</Label><Textarea id="council-student-note" value={councilNotes[councilStudent.id] ?? ""} maxLength={2000} disabled={!participantsLoaded || participantsLoading || councilNoteSaving || councilNoteImproving} onChange={(event) => { setCouncilNotes((current) => ({ ...current, [councilStudent.id]: event.target.value })); setCouncilNoteMessage(""); }} placeholder="Nota para o boletim deste aluno" className="min-h-28" /><p className="text-sm text-muted-foreground">A nota guardada será incluída no boletim do {councilTrimester} trimestre. Melhorar texto envia a nota a um serviço externo de IA. Reveja o resultado e guarde antes de mudar de aluno.</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={!participantsLoaded || participantsLoading || councilNoteSaving || councilNoteImproving || !(councilNotes[councilStudent.id] ?? "").trim()} onClick={() => void improveCouncilNote()}><Sparkles /> {councilNoteImproving ? "A melhorar…" : "Melhorar texto"}</Button><Button type="button" variant="outline" disabled={!participantsLoaded || participantsLoading || councilNoteSaving || councilNoteImproving || !councilNoteDirty} onClick={() => void saveCouncilNote()}><Save /> {councilNoteSaving ? "A guardar…" : "Guardar nota"}</Button></div>{councilNoteMessage && <p role="status" className="text-sm">{councilNoteMessage}</p>}</div></> : <div className="grid gap-6 py-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-2xl font-semibold">Acta da reunião · {councilTrimester} trimestre</h3>{activeStudents.length > 0 && <Button type="button" variant="outline" onClick={() => moveCouncilStudent(-1)}><ArrowLeft /> Voltar ao último aluno</Button>}</div>
             {hasPendingCouncilGrades && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Existem notas por guardar ou com erro. Aguarde a gravação ou regresse ao aluno para corrigir antes de imprimir.</p>}
             <section className="grid gap-3"><h4 className="text-lg font-semibold">Disciplinas com médias MT mais baixas</h4><p className="text-sm text-muted-foreground">Média das MT disponíveis dos alunos activos; notas em falta são excluídas.</p>{lowestSubjects.length ? <ol className="divide-y rounded-lg border">{lowestSubjects.map((subject, index) => <li key={subject.name} className="p-3"><strong>{index + 1}. {subject.name}</strong><p className="text-sm text-muted-foreground">Média MT: {subject.average.toFixed(2)} · {subject.studentCount} aluno(s)</p></li>)}</ol> : <p className="text-sm text-muted-foreground">Não existem MT disponíveis para calcular as médias.</p>}</section>
