@@ -21,6 +21,8 @@ export type CouncilMinutesPdfInput = {
   strugglingStudents: CouncilMinutesStudent[];
   exceptionalStudents: CouncilMinutesStudent[];
   lowestSubjects: CouncilSubjectAverage[];
+  /** Roster order as used by turma documents; inactive students remain in the list. */
+  studentRoster?: Array<{ name: string; active?: boolean }>;
   scale: number;
   /** Imagem PNG ou JPEG em data URL; o chamador é responsável pelo carregamento. */
   logo?: string | null;
@@ -167,6 +169,21 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
     section("ALUNOS COM APROVEITAMENTO EXCEPCIONAL");
     paragraph("Todas as disciplinas com MT superior a 14.", { size: 8 });
     students(input.exceptionalStudents, "Nenhum aluno com aproveitamento excepcional indicado.");
+  }
+
+  section("OBSERVAÇÕES POR ALUNO");
+  if (!input.studentRoster?.length) {
+    paragraph("Não há alunos registados nesta turma.");
+  } else {
+    for (const [index, student] of input.studentRoster.entries()) {
+      paragraph(`${index + 1}. ${student.name}${student.active === false ? " (Inactivo)" : ""}`, { bold: true, after: 0.5 });
+      ensureSpace(12);
+      pdf.setDrawColor(...border);
+      pdf.setLineWidth(0.25);
+      pdf.line(margin + 3, y + 4, width - margin, y + 4);
+      pdf.line(margin + 3, y + 10, width - margin, y + 10);
+      y += 13;
+    }
   }
 
   paragraph("Nota: As classificações em falta podem afectar a identificação dos alunos e a análise dos resultados.", { size: 8, after: 4 });

@@ -41,5 +41,6 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /improveCouncilNote\(\)/);
   assert.match(jsx, /councilNoteImproving/);
   assert.match(jsx, /serviço externo de IA/);
+  assert.match(text, /studentRoster: data\?\.students\.map/);
   for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
 });

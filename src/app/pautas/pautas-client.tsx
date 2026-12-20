@@ -437,7 +437,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   function printCouncilMinutes() {
     if (!turma || hasPendingCouncilGrades) return;
     try {
-      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, lowestSubjects, scale: gradeScale, autoPrint: true });
+      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, lowestSubjects, studentRoster: data?.students.map(({ name, active }) => ({ name, active })) ?? [], scale: gradeScale, autoPrint: true });
       const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
       const opened = window.open(url, "_blank");
       if (!opened) {

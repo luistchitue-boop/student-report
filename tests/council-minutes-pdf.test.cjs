@@ -79,6 +79,23 @@ test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", a
   assert.ok(emptyPage.text.includes("Nenhum aluno com aproveitamento excepcional indicado."));
 });
 
+  test("lists the complete document roster in order with observation space, including inactive students", async () => {
+    const studentRoster = Array.from({ length: 42 }, (_, index) => ({ name: `Aluno da pauta ${String(index + 1).padStart(2, "0")}`, active: index !== 2 }));
+    const pages = await extract(generateCouncilMinutesPdf({ ...base, studentRoster }));
+    assert.ok(pages.length >= 2, "the observations section should paginate for a full class");
+    const text = pages.map((page) => page.text).join(" ");
+    assert.ok(text.includes("OBSERVAÇÕES POR ALUNO"));
+    assert.ok(text.includes("3. Aluno da pauta 03 (Inactivo)"));
+    assert.ok(text.includes("42. Aluno da pauta 42"));
+    let prior = -1;
+    for (let index = 1; index <= studentRoster.length; index++) {
+      const position = text.indexOf(`${index}. Aluno da pauta ${String(index).padStart(2, "0")}`);
+      assert.ok(position > prior, `student ${index} should remain in roster order`);
+      prior = position;
+    }
+    assert.ok(text.lastIndexOf("42. Aluno da pauta 42") < text.lastIndexOf("ASSINATURAS"), "roster notes should precede the acta signatures");
+  });
+
 test("meeting date follows Luanda time at midnight regardless of the host timezone", () => {
   const original = process.env.TZ;
   try {
