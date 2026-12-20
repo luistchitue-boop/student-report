@@ -103,6 +103,51 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ conselho, student: { id: student.id, name: student.name, avatarUrl: student.avatarUrl }, weeklySummary, behavior }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
+export async function PATCH(request: NextRequest) {
+  const access = await getAccess();
+  if ("response" in access) return access.response;
+  if (access.school.role !== "ADMIN") return NextResponse.json({ error: "Apenas administradores podem registar as deliberações do conselho." }, { status: 403 });
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "O pedido deve conter JSON válido." }, { status: 400 });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Dados do conselho inválidos." }, { status: 400 });
+  const { turmaId, tipo, periodKey, trimester, fase, participantes } = body as Record<string, unknown>;
+  if (typeof turmaId !== "string" || !turmaId.trim() || typeof periodKey !== "string"
+    || !Object.values(ConselhoTipo).includes(tipo as ConselhoTipo)
+    || (tipo === ConselhoTipo.TRIMESTRAL && typeof trimester !== "string")
+    || !isPeriodKeyValid(tipo as ConselhoTipo, periodKey, trimester, fase)) {
+    return NextResponse.json({ error: "O período do conselho é inválido." }, { status: 400 });
+  }
+  if (typeof participantes !== "string" || participantes.length > 4000) {
+    return NextResponse.json({ error: "Os participantes devem ser um texto com no máximo 4000 caracteres." }, { status: 400 });
+  }
+
+  try {
+    const turma = await findAccessibleTurma(turmaId, access.userId, access.school.schoolId, access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR, access.school.role);
+    if (!turma) return NextResponse.json({ error: "Turma não encontrada." }, { status: 404 });
+    if (await isTurmaAcademicYearClosed(prisma, access.school.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
+    const conselho = await prisma.conselhoNotas.upsert({
+      where: { turmaId_periodKey: { turmaId, periodKey } },
+      create: {
+        turmaId, periodKey, tipo: tipo as ConselhoTipo,
+        trimester: tipo === ConselhoTipo.TRIMESTRAL ? trimester as Trimester : null,
+        fase: tipo === ConselhoTipo.FINAL ? fase as string : null,
+        meetingDate: new Date(), participantes: participantes.trim(),
+      },
+      update: { participantes: participantes.trim() },
+      select: { participantes: true, meetingDate: true },
+    });
+    return NextResponse.json({ success: true, conselho });
+  } catch (error) {
+    console.error("Council participants save error:", error);
+    return NextResponse.json({ error: "Não foi possível guardar os participantes do conselho." }, { status: 500 });
+  }
+}
+
 export async function PUT(request: NextRequest) {
   const access = await getAccess();
   if ("response" in access) return access.response;

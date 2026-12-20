@@ -1,0 +1,142 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Load the TypeScript module for Node's test runner. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const Module = require("node:module");
+const ts = require("typescript");
+
+const filename = path.resolve(__dirname, "../src/lib/council-minutes-pdf.ts");
+const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const loaded = new Module(filename, module);
+loaded.filename = filename;
+loaded.paths = Module._nodeModulePaths(path.dirname(filename));
+loaded._compile(code, filename);
+const { generateCouncilMinutesPdf } = loaded.exports;
+
+const base = {
+  schoolName: "Escola Técnica São João",
+  schoolAddress: "Rua da Educação, Luanda",
+  turmaName: "10.ª A",
+  academicYear: "2026/2027",
+  periodLabel: "1.º trimestre",
+  meetingDate: "2026-12-20",
+  participants: ["Maria da Conceição", "José Manuel"],
+  strugglingStudents: [{ name: "Ana da Silva", subjects: [{ name: "Matemática", mt: 9.5 }, { name: "Física", mt: null }] }],
+  exceptionalStudents: [{ name: "João Baptista", subjects: [{ name: "Química", mt: 18.75 }] }],
+  scale: 20,
+};
+
+async function extract(bytes) {
+  assert.ok(bytes instanceof ArrayBuffer);
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true });
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    for (let number = 1; number <= pdf.numPages; number += 1) {
+      const page = await pdf.getPage(number);
+      const content = await page.getTextContent();
+      const items = content.items.filter((item) => "str" in item && item.str);
+      pages.push({ text: items.map((item) => item.str).join(" "), items, view: page.view });
+    }
+    return pages;
+  } finally {
+    await task.destroy();
+  }
+}
+
+test("gera a acta com metadados, participantes, notas e aviso de dados em falta", async () => {
+  const pages = await extract(generateCouncilMinutesPdf(base));
+  assert.equal(pages.length, 1);
+  const text = pages[0].text;
+  for (const expected of [
+    "ACTA DO CONSELHO DE NOTAS", "DOCUMENTOS DA TURMA", "Escola Técnica São João",
+    "Rua da Educação, Luanda", "Turma: 10.ª A", "Ano lectivo: 2026/2027",
+    "Período: 1.º trimestre", "Data da reunião: 20/12/2026", "PARTICIPANTES",
+    "Maria da Conceição", "José Manuel", "ALUNOS COM DIFICULDADES", "Ana da Silva",
+    "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",
+    "João Baptista", "Química — MT: 18.75", "classificações em falta", "ASSINATURAS", "Página 1 / 1",
+  ]) assert.ok(text.includes(expected), `Falta ${expected}`);
+});
+
+test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", async () => {
+  const input = { ...base, schoolAddress: null, meetingDate: null, participants: [], strugglingStudents: [], scale: 5 };
+  const pages = await extract(generateCouncilMinutesPdf(input));
+  const text = pages.map((page) => page.text).join(" ");
+  for (const expected of ["Data da reunião: Não indicada", "Nenhum participante indicado.", "Nenhum aluno com dificuldades indicado.", "classificações em falta"]) {
+    assert.ok(text.includes(expected), `Falta ${expected}`);
+  }
+  assert.ok(!text.includes("ALUNOS COM APROVEITAMENTO EXCEPCIONAL"));
+  assert.ok(!text.includes("João Baptista"));
+
+  const [emptyPage] = await extract(generateCouncilMinutesPdf({ ...input, scale: 20, exceptionalStudents: [] }));
+  assert.ok(emptyPage.text.includes("Nenhum aluno com aproveitamento excepcional indicado."));
+});
+
+test("preserva todos os nomes e disciplinas ao longo de múltiplas páginas", async () => {
+  const longParticipant = `InícioParticipante ${"NomeComprido ".repeat(220)} FimParticipante`;
+  const longName = `InícioAluno ${"Sobrenome ".repeat(180)} FimAluno`;
+  const longSubject = `InícioDisciplina ${"Conteúdo ".repeat(130)} FimDisciplina`;
+  const participants = Array.from({ length: 60 }, (_, index) => `Participante Número ${index + 1}`);
+  participants.splice(5, 0, longParticipant);
+  const students = Array.from({ length: 50 }, (_, index) => ({
+    name: `Estudante Número ${index + 1}`,
+    subjects: [{ name: `Disciplina Número ${index + 1}`, mt: index % 20 }],
+  }));
+  students.splice(5, 0, { name: longName, subjects: [{ name: longSubject, mt: 7.25 }] });
+  students.push({ name: "Aluno Sem Disciplinas", subjects: [] });
+  const pages = await extract(generateCouncilMinutesPdf({ ...base, participants, strugglingStudents: students }));
+  assert.ok(pages.length > 4);
+  const text = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 88).map((item) => item.str)).join(" ").replace(/\s+/g, " ");
+  for (const value of [...participants, ...students.map((student) => student.name), longSubject]) {
+    assert.ok(text.includes(value.trim().replace(/\s+/g, " ")), `Conteúdo não preservado: ${value.slice(0, 40)}`);
+  }
+  for (let index = 0; index < 50; index += 1) assert.ok(text.includes(`Disciplina Número ${index + 1}`));
+  assert.ok(text.includes("MT: 7.25"));
+  assert.ok(text.includes("Sem disciplinas indicadas."));
+  assert.ok(text.includes("João Baptista"));
+  pages.forEach((page, index) => {
+    assert.ok(page.text.includes(`Página ${index + 1} / ${pages.length}`));
+    // Text baselines must remain within the page, including header and footer.
+    for (const item of page.items) {
+      assert.ok(item.transform[5] > 0 && item.transform[5] < page.view[3], `Texto fora da página: ${item.str}`);
+    }
+  });
+});
+
+test("divide nomes sem espaços e metadados extensos sem ultrapassar as margens", async () => {
+  const schoolName = `Escola ${"Internacional ".repeat(110)} FinalEscola`;
+  const name = `Inicio${"Sobrenome".repeat(500)}Fim`;
+  const pages = await extract(generateCouncilMinutesPdf({
+    ...base,
+    schoolName,
+    participants: [name],
+    strugglingStudents: [],
+    exceptionalStudents: [],
+  }));
+  assert.ok(pages.length > 1);
+  const body = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 88).map((item) => item.str)).join("").replace(/\s+/g, "");
+  assert.ok(body.includes(schoolName.replace(/\s+/g, "")));
+  assert.ok(body.includes(name));
+  pages.forEach((page) => page.items.forEach((item) => {
+    assert.ok(item.transform[4] >= 30 && item.transform[4] + item.width <= page.view[2] - 30, `Texto fora das margens: ${item.str}`);
+  }));
+});
+
+test("aceita logo fornecido em memória e não efectua pedidos de rede", async () => {
+  const png = await require("sharp")({ create: { width: 2, height: 2, channels: 3, background: "#456789" } }).png().toBuffer();
+  const logo = `data:image/png;base64,${png.toString("base64")}`;
+  const originalFetch = global.fetch;
+  global.fetch = () => { throw new Error("Não deve aceder à rede"); };
+  try {
+    const bytes = generateCouncilMinutesPdf({ ...base, logo, participants: Array.from({ length: 100 }, (_, index) => `Participante ${index + 1}`) });
+    const pages = await extract(bytes);
+    assert.ok(pages.length > 1);
+    for (const page of pages) assert.ok(page.text.includes("ACTA DO CONSELHO DE NOTAS"));
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

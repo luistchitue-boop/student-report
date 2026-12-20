@@ -34,7 +34,7 @@ export default async function PautasPage({ searchParams }: { searchParams: Promi
     <AppShell active="pautas">
       <main className="main-content mx-auto flex w-full max-w-[1500px] flex-col gap-6 px-4 sm:px-6 lg:gap-8 lg:px-8">
         <PageHeaderCard badge="Gestão escolar" title="Pautas" description="Consulte as médias, acompanhe a situação final dos alunos e configure a matriz curricular e as classificações de exame." icon={ClipboardCheck} />
-        <PautasClient turmas={turmas} canEdit={school.role === "ADMIN"} initialTurmaId={initialTurmaId} initialReportType={requestedReportType === "TRIMESTRAL" ? "TRIMESTRAL" : ""} initialTrimester={requestedTrimester === "I" || requestedTrimester === "II" || requestedTrimester === "III" ? requestedTrimester : ""} />
+        <PautasClient turmas={turmas} canEdit={school.role === "ADMIN"} schoolName={school.school.name} schoolAddress={school.school.address} academicYear={school.academicYear ?? ""} initialTurmaId={initialTurmaId} initialReportType={requestedReportType === "TRIMESTRAL" ? "TRIMESTRAL" : ""} initialTrimester={requestedTrimester === "I" || requestedTrimester === "II" || requestedTrimester === "III" ? requestedTrimester : ""} />
       </main>
     </AppShell>
   );

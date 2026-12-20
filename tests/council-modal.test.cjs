@@ -30,6 +30,8 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /moveCouncilStudent\(1\)/);
   assert.match(jsx, /councilGradeInput\(subject, "NPT"\)/);
   assert.match(jsx, /flushCouncilGrades\(\)/);
-  for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Acta", "Participantes", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
-  assert.ok(!text.includes("/api/pautas/conselho?"), "opening or navigating must not fetch removed AI summaries or meeting data");
+  for (const value of ["Acta da reunião", "Alunos com duas ou mais negativas", "Alunos com aproveitamento excepcional", "Professores participantes", "Imprimir acta"]) assert.ok(jsx.includes(value), value);
+  assert.match(jsx, /gradeScale === 20/);
+  assert.match(jsx, /hasPendingCouncilGrades/);
+  for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
 });
