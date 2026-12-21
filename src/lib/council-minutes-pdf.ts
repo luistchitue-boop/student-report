@@ -34,6 +34,14 @@ export function formatLuandaMeetingDate(now: Date): string {
   return new Intl.DateTimeFormat("pt-PT", { timeZone: "Africa/Luanda", day: "2-digit", month: "2-digit", year: "numeric" }).format(now);
 }
 
+export function formatCouncilTurmaName(name: string): string {
+  const turmaName = name.trim();
+  const match = /^(\d+)(.*)$/u.exec(turmaName);
+  if (!match) return turmaName;
+  const suffix = match[2].replace(/^\s*[.ºª°]+/u, "");
+  return `${match[1]}ª${suffix}`;
+}
+
 /** Gera a acta em memória, sem efectuar pedidos de rede. */
 export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayBuffer {
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
@@ -148,7 +156,7 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   header();
   if (schoolNameTruncated) paragraph(input.schoolName, { bold: true, size: 11, after: 1 });
   if (input.schoolAddress) paragraph(input.schoolAddress, { size: 8, after: 2 });
-  paragraph(`Turma: ${input.turmaName}`);
+  paragraph(`Turma: ${formatCouncilTurmaName(input.turmaName)}`);
   if (input.coordinatorName?.trim()) paragraph(`Coordenador(a) da turma: ${input.coordinatorName.trim()}`, { bold: true, size: 10, after: 2 });
   paragraph(`Ano lectivo: ${input.academicYear}`);
   paragraph(`Período: ${input.periodLabel}`);

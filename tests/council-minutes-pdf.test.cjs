@@ -14,12 +14,12 @@ const loaded = new Module(filename, module);
 loaded.filename = filename;
 loaded.paths = Module._nodeModulePaths(path.dirname(filename));
 loaded._compile(code, filename);
-const { generateCouncilMinutesPdf, formatLuandaMeetingDate } = loaded.exports;
+const { generateCouncilMinutesPdf, formatLuandaMeetingDate, formatCouncilTurmaName } = loaded.exports;
 
 const base = {
   schoolName: "Escola Técnica São João",
   schoolAddress: "Rua da Educação, Luanda",
-  turmaName: "10.ª A",
+  turmaName: "10A",
   coordinatorName: "Professora Coordenadora",
   academicYear: "2026/2027",
   periodLabel: "1.º trimestre",
@@ -55,7 +55,7 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
   const text = pages[0].text;
   for (const expected of [
     "ACTA DO CONSELHO DE NOTAS", "DOCUMENTOS DA TURMA", "Escola Técnica São João",
-    "Rua da Educação, Luanda", "Turma: 10.ª A", "Ano lectivo: 2026/2027",
+    "Rua da Educação, Luanda", "Turma: 10ªA", "Ano lectivo: 2026/2027",
     "Coordenador(a) da turma: Professora Coordenadora",
     "Período: 1.º trimestre", `Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "PARTICIPANTES", "PROFESSORES", "DIRECÇÃO",
     "Maria da Conceição", "José Manuel", "DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS", "Física — Média MT: 7.25 (5 aluno(s))", "Química — Média MT: 9.00 (3 aluno(s))", "Matemática — Média MT: 9.50 (4 aluno(s))", "ALUNOS COM DIFICULDADES", "Ana da Silva",
@@ -64,11 +64,19 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
   ]) assert.ok(text.includes(expected), `Falta ${expected}`);
   const coordinator = pages[0].items.find((item) => item.str === "Coordenador(a) da turma: Professora Coordenadora");
   assert.ok(coordinator, "the acta should show the coordinator with a clear label");
-  const turmaLine = pages[0].items.find((item) => item.str === "Turma: 10.ª A");
+  const turmaLine = pages[0].items.find((item) => item.str === "Turma: 10ªA");
   assert.ok(coordinator.transform[5] < turmaLine.transform[5], "coordinator should be displayed immediately after turma identification");
   const school = pages[0].items.find((item) => item.str === base.schoolName);
   const title = pages[0].items.find((item) => item.str === "ACTA DO CONSELHO DE NOTAS");
   assert.ok(school.transform[5] > title.transform[5], "school identification must be above the acta title");
+});
+
+test("formats numbered turma names with one ordinal feminine marker", async () => {
+  for (const [source, expected] of [["6C", "6ªC"], ["10CFB", "10ªCFB"], ["10.ª A", "10ª A"], [" 12ºB ", "12ªB"], ["Turma C", "Turma C"]]) {
+    assert.equal(formatCouncilTurmaName(source), expected);
+  }
+  const text = (await extract(generateCouncilMinutesPdf({ ...base, turmaName: "10CFB" })))[0].text;
+  assert.ok(text.includes("Turma: 10ªCFB"));
 });
 
 test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", async () => {
