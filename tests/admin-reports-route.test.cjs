@@ -224,7 +224,11 @@ for (const preview of [true, false]) {
 }
 
 test("December trimester bulletin is emailed as a private per-student PDF and tracked separately", async () => {
-  const { state, post } = setup([], true);
+  const { state, post, sibling } = setup([], true);
+  sibling.grades.push(
+    { subject: "Matemática", value: 13, term: "Trimestral:I", assessmentType: "NPP", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+    { subject: "Matemática", value: 15, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  );
   const previousKey = process.env.RESEND_API_KEY;
   const previousFrom = process.env.RESEND_FROM_EMAIL;
   process.env.RESEND_API_KEY = "mock-key";
@@ -377,6 +381,44 @@ test("general education bulletin sends when only weekly AC1 grades are available
   }
 });
 
+test("bulk bulletin skips students with any uncalculable MT while sending complete classmates", async () => {
+  const { state, post, student, sibling, turma } = setup([], true);
+  turma.educationType = "ENSINO_GERAL";
+  student.absences = [];
+  student.grades = [
+    { subject: "Matemática", value: 12, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") },
+    { subject: "Matemática", value: 16, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  ];
+  student.avaliacoesPauta = [];
+  sibling.grades = [
+    { subject: "Matemática", value: 12, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") },
+    { subject: "Matemática", value: 14, term: "Trimestral:I", assessmentType: "AC2", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+    { subject: "Matemática", value: 16, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  ];
+  sibling.absences = [];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST", body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sent, 1);
+    assert.equal(result.skippedStudents.length, 1);
+    assert.equal(result.skippedStudents[0].studentName, "Ana Silva");
+    assert.match(result.skippedStudents[0].reason, /Matemática/);
+    assert.match(result.skippedStudents[0].reason, /Complete as classificações necessárias/);
+    assert.deepEqual(state.emails.map((email) => email.to), ["jose@escola.ao"]);
+    assert.equal(state.emails[0].attachments.length, 1);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
 test("blocked individual and bulk bulletin sends report their actual trimester or matrix reason", async () => {
   const { state, post, student, turma } = setup([]);
   student.grades = [];
@@ -422,7 +464,11 @@ test("trimester bulletin cannot be sent in a month outside its release schedule"
 });
 
 test("debtors receive only a payment notice while other parents receive their bulletin", async () => {
-  const { state, post } = setup([], true);
+  const { state, post, sibling } = setup([], true);
+  sibling.grades.push(
+    { subject: "Matemática", value: 13, term: "Trimestral:I", assessmentType: "NPP", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+    { subject: "Matemática", value: 15, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  );
   state.debtors = ["ana silva"];
   const oldKey = process.env.RESEND_API_KEY;
   const oldFrom = process.env.RESEND_FROM_EMAIL;
@@ -749,7 +795,11 @@ test("blank council notes do not make a bulletin sendable", async () => {
 
 test("batch bulletin sending loads council notes once and attaches only each student's note", async () => {
   const { state, post, student, sibling } = setup([], true);
-  student.grades = []; student.absences = []; sibling.grades = []; sibling.absences = [];
+  student.absences = []; sibling.absences = [];
+  for (const recipient of [student, sibling]) recipient.grades.push(
+    { subject: "Matemática", value: 13, term: "Trimestral:I", assessmentType: "NPP", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+    { subject: "Matemática", value: 15, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  );
   state.councilNotes = [
     { studentId: "student", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Segredo Ana" },
     { studentId: "sibling", conselho: { turmaId: "turma" }, periodKey: "TRIMESTRAL-I", observacao: "Segredo Bruno" },

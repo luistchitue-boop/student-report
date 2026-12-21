@@ -958,6 +958,13 @@ export async function POST(request: Request) {
           ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
           : null;
         const councilNote = councilNotesByTurma.get(turma.id)?.get(student.id);
+        if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !individualEmailSend && bulletinGrades) {
+          const missingMtDisciplines = bulletinGrades.filter((grade) => grade.mt == null).map((grade) => grade.disciplina);
+          if (missingMtDisciplines.length) {
+            skippedStudents.push({ studentId: student.id, studentName: student.name, reason: `Não é possível calcular a MT nas disciplinas: ${missingMtDisciplines.join(", ")}. Complete as classificações necessárias antes do envio em lote.` });
+            continue;
+          }
+        }
         if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinGrades && !bulletinGrades.some((grade) => grade.mac != null || grade.npt != null || grade.mt != null || grade.npp != null || grade.ac1 != null || grade.ac2 != null || grade.monthlyAc1?.some((value) => value != null)) && currentAbsences.length === 0 && !councilNote?.trim() && !student.weeklyObservations.some((observation) => observation.teacherObservation?.trim() || observation.behavior?.trim())) {
           skippedStudents.push({ studentId: student.id, studentName: student.name, reason: "Não existem classificações, faltas nem observações registadas no trimestre." });
           continue;
