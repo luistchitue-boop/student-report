@@ -30,6 +30,12 @@ const gradeFields = ["mac1", "npt1", "mac2", "npt2", "mac3", "npt3"] as const;
 const emptyConfig = (disciplina: string): SubjectConfig => ({ disciplina, componente: "SOCIOCULTURAL", isNuclear: false, temExameFinal: false, tipoExame: "NENHUM", pesoExameEscrito: 0.4, pesoExamePratico: 0.6, limiteFaltas: null });
 const nullableNumber = (value: string) => value.trim() ? Number(value) : null;
 
+function studentCouncilDisplayName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(" ");
+  return `${parts[0]} ${parts[parts.length - 1]}`;
+}
+
 export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoolLogo, academicYear, initialTurmaId, initialReportType, initialTrimester }: { turmas: TurmaOption[]; canEdit: boolean; schoolName: string; schoolAddress: string | null; schoolLogo: string | null; academicYear: string; initialTurmaId: string; initialReportType: "" | "TRIMESTRAL"; initialTrimester: "" | "I" | "II" | "III" }) {
   const [turmaId, setTurmaId] = useState(initialTurmaId);
   const [data, setData] = useState<PautaData | null>(null);
@@ -529,7 +535,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
           <DialogDescription>Notas do {councilTrimester} trimestre por aluno.</DialogDescription>
         </DialogHeader>
         {councilStudent && <div className="z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-background px-6 pb-4 pt-12 shadow-sm">
-          <div className="flex min-w-0 items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${councilStudent.name}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="min-w-0 break-words text-3xl font-semibold sm:text-4xl">{councilStudent.name}</h3></div>
+          <div className="flex min-w-0 items-center gap-5"><Avatar className="size-32 border-4 border-background shadow-lg sm:size-44"><AvatarImage src={councilStudent.avatarUrl ?? undefined} alt={`Fotografia de ${studentCouncilDisplayName(councilStudent.name)}`} /><AvatarFallback><UserRound className="size-12" /></AvatarFallback></Avatar><h3 className="min-w-0 break-words text-3xl font-semibold sm:text-4xl">{studentCouncilDisplayName(councilStudent.name)}</h3></div>
           <div className="flex gap-2"><Button type="button" size="icon" variant="outline" aria-label="Aluno anterior" onClick={() => moveCouncilStudent(-1)} disabled={conselhoStudentIndex === 0 || councilNoteDirty || councilNoteSaving || councilNoteImproving}><ArrowLeft /></Button><Button type="button" size="icon" aria-label={conselhoStudentIndex === activeStudents.length - 1 ? "Abrir acta da reunião" : "Próximo aluno"} onClick={() => moveCouncilStudent(1)} disabled={councilNoteDirty || councilNoteSaving || councilNoteImproving}><ArrowRight /></Button></div>
         </div>}
         <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">

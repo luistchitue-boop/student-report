@@ -22,6 +22,7 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /councilStudent\.name/);
   assert.match(jsx, /<Avatar className="size-32\b[^"\n]*sm:size-44/);
   assert.match(jsx, /<AvatarImage src=\{councilStudent\.avatarUrl/);
+  assert.match(jsx, /\{studentCouncilDisplayName\(councilStudent\.name\)\}/);
   assert.match(jsx, /<AvatarFallback>/);
   assert.match(jsx, /className="z-30 flex shrink-0[^"\n]*bg-background/);
   assert.match(jsx, /className="min-h-0 flex-1 overflow-auto px-6 pb-6"/);
@@ -45,5 +46,6 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /htmlFor="council-professors">Professores/);
   assert.match(jsx, /htmlFor="council-direction">Direcção/);
   assert.match(text, /serializeCouncilParticipants\(/);
+  assert.match(text, /function studentCouncilDisplayName\(name: string\)/);
   for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
 });
