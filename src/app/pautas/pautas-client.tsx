@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { councilPeriodTrimester } from "@/lib/council-period";
 import { classifyCouncilMinutesStudents, lowestCouncilSubjectAverages } from "@/lib/council-minutes";
 import { generateCouncilMinutesPdf } from "@/lib/council-minutes-pdf";
+import { parseCouncilParticipants, serializeCouncilParticipants } from "@/lib/council-participants";
 import { formatCouncilGrade } from "@/lib/council-grade-format";
 import { monthlyGradeCssColor } from "@/lib/monthly-grade-color";
 import type { ClassePauta, ComponenteCurricular, FaseAvaliacao, TipoExame } from "@/lib/pauta-calculator";
@@ -57,7 +58,8 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const [conselhoOpen, setConselhoOpen] = useState(false);
   const [conselhoPeriodKey, setConselhoPeriodKey] = useState("");
   const [conselhoStudentIndex, setConselhoStudentIndex] = useState(0);
-  const [participants, setParticipants] = useState("");
+  const [professorParticipants, setProfessorParticipants] = useState("");
+  const [directionParticipants, setDirectionParticipants] = useState("");
   const [participantsLoading, setParticipantsLoading] = useState(false);
   const [participantsSaving, setParticipantsSaving] = useState(false);
   const [participantsLoaded, setParticipantsLoaded] = useState(false);
@@ -87,6 +89,8 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const councilSubjectGrades = councilStudent?.subjects ?? [];
   const councilSummary = classifyCouncilMinutesStudents(activeStudents, gradeScale, councilTrimester);
   const lowestSubjects = lowestCouncilSubjectAverages(activeStudents, councilTrimester);
+  const serializedCouncilParticipants = serializeCouncilParticipants({ professores: professorParticipants.split(/[\n,;]+/), direccao: directionParticipants.split(/[\n,;]+/) });
+  const councilParticipantsTooLong = serializedCouncilParticipants.length > 4000;
   const hasPendingCouncilGrades = Object.keys(councilGradeDrafts).some((key) => {
     try { const [jobTurma, , , jobTrimester] = JSON.parse(key) as string[]; return jobTurma === turmaId && jobTrimester === councilTrimester; }
     catch { return false; }
@@ -347,7 +351,8 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
     setError("");
     setConselhoPeriodKey(councilPeriodKey);
     setConselhoStudentIndex(0);
-    setParticipants("");
+    setProfessorParticipants("");
+    setDirectionParticipants("");
     setCouncilNotes({});
     setSavedCouncilNotes({});
     setCouncilNoteMessage("");
@@ -366,7 +371,9 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
       const notePeriod = `TRIMESTRAL-${councilPeriodTrimester(councilPeriodKey)}`;
       const [council, notesCouncil] = await Promise.all([readCouncil(councilPeriodKey), notePeriod === councilPeriodKey ? Promise.resolve(undefined) : readCouncil(notePeriod)]);
       if (sequence !== councilOpenSequence.current) return;
-      setParticipants(council?.participantes ?? "");
+      const groups = parseCouncilParticipants(council?.participantes);
+      setProfessorParticipants(groups.professores.join("\n"));
+      setDirectionParticipants(groups.direccao.join("\n"));
       const notes = Object.fromEntries(((notesCouncil ?? council)?.deliberacoes ?? []).map((entry) => [entry.studentId, entry.observacao ?? ""]));
       setCouncilNotes(notes);
       setSavedCouncilNotes(notes);
@@ -419,16 +426,19 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   }
 
   async function saveParticipants() {
-    if (!canEdit || !participantsLoaded || participantsSaving) return;
+    if (!canEdit || !participantsLoaded || participantsSaving || councilParticipantsTooLong) return;
     const sequence = councilOpenSequence.current;
     setParticipantsSaving(true); setError(""); setCouncilNotice("");
     try {
       const isTrimester = conselhoPeriodKey.startsWith("TRIMESTRAL-");
-      const response = await fetch("/api/pautas/conselho", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turmaId, periodKey: conselhoPeriodKey, tipo: isTrimester ? "TRIMESTRAL" : "FINAL", trimester: isTrimester ? councilTrimester : null, fase: isTrimester ? null : conselhoPeriodKey.slice("FINAL-".length), participantes: participants }) });
+      const participantes = serializedCouncilParticipants;
+      const response = await fetch("/api/pautas/conselho", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turmaId, periodKey: conselhoPeriodKey, tipo: isTrimester ? "TRIMESTRAL" : "FINAL", trimester: isTrimester ? councilTrimester : null, fase: isTrimester ? null : conselhoPeriodKey.slice("FINAL-".length), participantes }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Não foi possível guardar os participantes.");
       if (sequence !== councilOpenSequence.current) return;
-      setParticipants(result.conselho.participantes);
+      const groups = parseCouncilParticipants(result.conselho.participantes);
+      setProfessorParticipants(groups.professores.join("\n"));
+      setDirectionParticipants(groups.direccao.join("\n"));
       setCouncilNotice("Participantes guardados.");
     } catch (cause) { if (sequence === councilOpenSequence.current) setError(cause instanceof Error ? cause.message : "Não foi possível guardar os participantes."); }
     finally { setParticipantsSaving(false); }
@@ -437,7 +447,8 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   function printCouncilMinutes() {
     if (!turma || hasPendingCouncilGrades) return;
     try {
-      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, participants: participants.split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean), ...councilSummary, lowestSubjects, studentRoster: data?.students.map(({ name, active }) => ({ name, active })) ?? [], scale: gradeScale, autoPrint: true });
+      const parsedParticipants = parseCouncilParticipants(serializedCouncilParticipants);
+      const pdf = generateCouncilMinutesPdf({ schoolName, schoolAddress, logo: schoolLogo, academicYear, turmaName: turma.name, periodLabel: conselhoPeriodKey.startsWith("TRIMESTRAL-") ? `${councilTrimester} trimestre` : `Conselho final · ${councilTrimester} trimestre`, participants: parsedParticipants, ...councilSummary, lowestSubjects, studentRoster: data?.students.map(({ name, active }) => ({ name, active })) ?? [], scale: gradeScale, autoPrint: true });
       const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
       const opened = window.open(url, "_blank");
       if (!opened) {
@@ -539,10 +550,11 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
             <section className="grid gap-3"><h4 className="text-lg font-semibold">Alunos com duas ou mais negativas</h4><p className="text-sm text-muted-foreground">MT inferior a {gradeScale / 2} na escala de 0 a {gradeScale}.</p>{councilSummary.strugglingStudents.length ? <ul className="divide-y rounded-lg border">{councilSummary.strugglingStudents.map((student, index) => <li key={`${student.name}-${index}`} className="p-3"><strong>{student.name}</strong><p className="text-sm text-muted-foreground">{student.subjects.map((subject) => `${subject.name}: ${formatCouncilGrade(subject.mt)}`).join(" · ")}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum aluno com duas ou mais negativas.</p>}</section>
             {gradeScale === 20 && <section className="grid gap-3"><h4 className="text-lg font-semibold">Alunos com aproveitamento excepcional</h4><p className="text-sm text-muted-foreground">Todas as disciplinas com MT superior a 14.</p>{councilSummary.exceptionalStudents.length ? <ul className="divide-y rounded-lg border">{councilSummary.exceptionalStudents.map((student, index) => <li key={`${student.name}-${index}`} className="p-3"><strong>{student.name}</strong><p className="text-sm text-muted-foreground">{student.subjects.map((subject) => `${subject.name}: ${formatCouncilGrade(subject.mt)}`).join(" · ")}</p></li>)}</ul> : <p className="text-sm text-muted-foreground">Nenhum aluno com aproveitamento excepcional.</p>}</section>}
             <p className="text-xs text-muted-foreground">Notas em falta não contam como negativas; alunos com MT em falta não são classificados como excepcionais.</p>
-            <div className="grid gap-2"><Label htmlFor="council-participants">Professores participantes</Label><Textarea id="council-participants" value={participants} maxLength={4000} onChange={(event) => { setParticipants(event.target.value); setCouncilNotice(""); }} disabled={!canEdit || participantsLoading || !participantsLoaded || participantsSaving} placeholder="Um nome por linha" /><p className="text-xs text-muted-foreground">Insira um nome por linha. {canEdit ? "Guarde os participantes para os consultar mais tarde." : "Apenas a Administração pode alterar os participantes."}</p></div>
+            <div className="grid gap-4 sm:grid-cols-2"><div className="grid gap-2"><Label htmlFor="council-professors">Professores</Label><Textarea id="council-professors" value={professorParticipants} maxLength={1900} onChange={(event) => { setProfessorParticipants(event.target.value); setCouncilNotice(""); }} disabled={!canEdit || participantsLoading || !participantsLoaded || participantsSaving} placeholder="Um professor por linha" /></div><div className="grid gap-2"><Label htmlFor="council-direction">Direcção</Label><Textarea id="council-direction" value={directionParticipants} maxLength={1900} onChange={(event) => { setDirectionParticipants(event.target.value); setCouncilNotice(""); }} disabled={!canEdit || participantsLoading || !participantsLoaded || participantsSaving} placeholder="Um membro da Direcção por linha" /></div></div><p className="text-xs text-muted-foreground">Na acta impressa, cada nome terá uma linha à esquerda para assinatura.</p>
+            {councilParticipantsTooLong && <p role="alert" className="text-sm text-destructive">A lista conjunta excede o limite permitido. Reduza os nomes ou linhas.</p>}
             {participantsLoading && <p role="status" className="text-sm text-muted-foreground">A carregar participantes…</p>}
             {councilNotice && <p role="status" className="text-sm text-primary">{councilNotice}</p>}
-            <div className="flex flex-wrap gap-3">{canEdit && <Button type="button" variant="outline" onClick={() => void saveParticipants()} disabled={!participantsLoaded || participantsSaving}><Save /> {participantsSaving ? "A guardar…" : "Guardar participantes"}</Button>}<Button type="button" onClick={printCouncilMinutes} disabled={hasPendingCouncilGrades || participantsLoading || !participantsLoaded || participantsSaving}><Printer /> Imprimir acta</Button></div>
+            <div className="flex flex-wrap gap-3">{canEdit && <Button type="button" variant="outline" onClick={() => void saveParticipants()} disabled={!participantsLoaded || participantsSaving || councilParticipantsTooLong}><Save /> {participantsSaving ? "A guardar…" : "Guardar participantes"}</Button>}<Button type="button" onClick={printCouncilMinutes} disabled={hasPendingCouncilGrades || participantsLoading || !participantsLoaded || participantsSaving || councilParticipantsTooLong}><Printer /> Imprimir acta</Button></div>
           </div>}
         </div>
       </DialogContent>

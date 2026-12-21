@@ -30,7 +30,7 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /moveCouncilStudent\(1\)/);
   assert.match(jsx, /councilGradeInput\(subject, "NPT"\)/);
   assert.match(jsx, /flushCouncilGrades\(\)/);
-  for (const value of ["Acta da reunião", "Alunos com duas ou mais negativas", "Alunos com aproveitamento excepcional", "Professores participantes", "Imprimir acta"]) assert.ok(jsx.includes(value), value);
+  for (const value of ["Acta da reunião", "Alunos com duas ou mais negativas", "Alunos com aproveitamento excepcional", "Professores", "Direcção", "Imprimir acta"]) assert.ok(jsx.includes(value), value);
   assert.match(jsx, /gradeScale === 20/);
   assert.match(jsx, /hasPendingCouncilGrades/);
   assert.match(jsx, /Notas do conselho/);
@@ -42,5 +42,8 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(jsx, /councilNoteImproving/);
   assert.match(jsx, /serviço externo de IA/);
   assert.match(text, /studentRoster: data\?\.students\.map/);
+  assert.match(jsx, /htmlFor="council-professors">Professores/);
+  assert.match(jsx, /htmlFor="council-direction">Direcção/);
+  assert.match(text, /serializeCouncilParticipants\(/);
   for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
 });

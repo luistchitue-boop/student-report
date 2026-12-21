@@ -22,7 +22,7 @@ const base = {
   turmaName: "10.ª A",
   academicYear: "2026/2027",
   periodLabel: "1.º trimestre",
-  participants: ["Maria da Conceição", "José Manuel"],
+  participants: { professores: ["Maria da Conceição"], direccao: ["José Manuel"] },
   strugglingStudents: [{ name: "Ana da Silva", subjects: [{ name: "Matemática", mt: 9.5 }, { name: "Física", mt: null }] }],
   exceptionalStudents: [{ name: "João Baptista", subjects: [{ name: "Química", mt: 18.75 }] }],
   lowestSubjects: [{ name: "Física", average: 7.25, studentCount: 5 }, { name: "Química", average: 9, studentCount: 3 }, { name: "Matemática", average: 9.5, studentCount: 4 }],
@@ -55,7 +55,7 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
   for (const expected of [
     "ACTA DO CONSELHO DE NOTAS", "DOCUMENTOS DA TURMA", "Escola Técnica São João",
     "Rua da Educação, Luanda", "Turma: 10.ª A", "Ano lectivo: 2026/2027",
-    "Período: 1.º trimestre", `Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "PARTICIPANTES",
+    "Período: 1.º trimestre", `Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "PARTICIPANTES", "PROFESSORES", "DIRECÇÃO",
     "Maria da Conceição", "José Manuel", "DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS", "Física — Média MT: 7.25 (5 aluno(s))", "Química — Média MT: 9.00 (3 aluno(s))", "Matemática — Média MT: 9.50 (4 aluno(s))", "ALUNOS COM DIFICULDADES", "Ana da Silva",
     "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",
     "João Baptista", "Química — MT: 18.75", "classificações em falta", "ASSINATURAS", "Página 1 / 1",
@@ -66,7 +66,7 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
 });
 
 test("apresenta estados vazios e omite alunos excepcionais fora da escala 20", async () => {
-  const input = { ...base, schoolAddress: null, participants: [], strugglingStudents: [], lowestSubjects: [], scale: 5 };
+  const input = { ...base, schoolAddress: null, participants: { professores: [], direccao: [] }, strugglingStudents: [], lowestSubjects: [], scale: 5 };
   const pages = await extract(generateCouncilMinutesPdf(input));
   const text = pages.map((page) => page.text).join(" ");
   for (const expected of [`Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "Nenhum participante indicado.", "Não existem MT disponíveis para calcular as médias.", "Nenhum aluno com dificuldades indicado.", "classificações em falta"]) {
@@ -107,6 +107,17 @@ test("meeting date follows Luanda time at midnight regardless of the host timezo
   } finally { if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
 });
 
+test("prints professor and direction groups separately with a signature line before each name", async () => {
+  const pages = await extract(generateCouncilMinutesPdf({ ...base, participants: { professores: ["Professora Ana", "Professor Beto"], direccao: ["Directora Carla"] } }));
+  const page = pages[0];
+  for (const group of ["PROFESSORES", "DIRECÇÃO"]) assert.ok(page.text.includes(group));
+  for (const name of ["1. Professora Ana", "2. Professor Beto", "1. Directora Carla"]) {
+    const item = page.items.find((candidate) => candidate.str === name);
+    assert.ok(item, `missing ${name}`);
+    assert.ok(item.transform[4] > 70, `${name} should follow a blank signature line`);
+  }
+});
+
 test("printed date is current even if an old meeting date is supplied", async () => {
   const text = (await extract(generateCouncilMinutesPdf({ ...base, meetingDate: "2000-01-01" })))[0].text;
   assert.ok(text.includes(`Data da reunião: ${formatLuandaMeetingDate(new Date())}`));
@@ -125,7 +136,7 @@ test("preserva todos os nomes e disciplinas ao longo de múltiplas páginas", as
   }));
   students.splice(5, 0, { name: longName, subjects: [{ name: longSubject, mt: 7.25 }] });
   students.push({ name: "Aluno Sem Disciplinas", subjects: [] });
-  const pages = await extract(generateCouncilMinutesPdf({ ...base, participants, strugglingStudents: students }));
+  const pages = await extract(generateCouncilMinutesPdf({ ...base, participants: { professores: participants, direccao: [] }, strugglingStudents: students }));
   assert.ok(pages.length > 4);
   const text = pages.flatMap((page) => page.items.filter((item) => item.transform[5] > 51 && item.transform[5] < page.view[3] - 120).map((item) => item.str)).join(" ").replace(/\s+/g, " ");
   for (const value of [...participants, ...students.map((student) => student.name), longSubject]) {
@@ -150,7 +161,7 @@ test("divide nomes sem espaços e metadados extensos sem ultrapassar as margens"
   const pages = await extract(generateCouncilMinutesPdf({
     ...base,
     schoolName,
-    participants: [name],
+    participants: { professores: [name], direccao: [] },
     strugglingStudents: [],
     exceptionalStudents: [],
   }));
@@ -169,7 +180,7 @@ test("aceita logo fornecido em memória e não efectua pedidos de rede", async (
   const originalFetch = global.fetch;
   global.fetch = () => { throw new Error("Não deve aceder à rede"); };
   try {
-    const bytes = generateCouncilMinutesPdf({ ...base, logo, participants: Array.from({ length: 100 }, (_, index) => `Participante ${index + 1}`) });
+    const bytes = generateCouncilMinutesPdf({ ...base, logo, participants: { professores: Array.from({ length: 100 }, (_, index) => `Participante ${index + 1}`), direccao: [] } });
     const pages = await extract(bytes);
     assert.ok(pages.length > 1);
     for (const page of pages) {

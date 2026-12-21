@@ -17,7 +17,7 @@ export type CouncilMinutesPdfInput = {
   turmaName: string;
   academicYear: string;
   periodLabel: string;
-  participants: string[];
+  participants: { professores: string[]; direccao: string[] };
   strugglingStudents: CouncilMinutesStudent[];
   exceptionalStudents: CouncilMinutesStudent[];
   lowestSubjects: CouncilSubjectAverage[];
@@ -153,8 +153,24 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   paragraph(`Data da reunião: ${formatLuandaMeetingDate(new Date())}`, { after: 4 });
 
   section("PARTICIPANTES");
-  if (!input.participants.length) paragraph("Nenhum participante indicado.", { after: 3 });
-  else input.participants.forEach((participant, index) => paragraph(`${index + 1}. ${participant}`, { after: 1 }));
+  const participantGroups = [
+    ["PROFESSORES", input.participants.professores],
+    ["DIRECÇÃO", input.participants.direccao],
+  ] as const;
+  for (const [group, names] of participantGroups) {
+    paragraph(group, { bold: true, size: 8, after: 1 });
+    if (!names.length) {
+      paragraph("Nenhum participante indicado.", { indent: 2, size: 8, after: 2 });
+      continue;
+    }
+    for (const [index, name] of names.entries()) {
+      ensureSpace(12);
+      pdf.setDrawColor(...border);
+      pdf.setLineWidth(0.25);
+      pdf.line(margin + 2, y + 3.5, margin + 62, y + 3.5);
+      paragraph(`${index + 1}. ${name}`, { indent: 64, after: 2 });
+    }
+  }
 
   section("DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS");
   paragraph("Média das MT disponíveis dos alunos activos; notas em falta são excluídas.", { size: 8 });
