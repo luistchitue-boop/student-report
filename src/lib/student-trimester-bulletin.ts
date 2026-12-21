@@ -200,13 +200,14 @@ export function generateStudentTrimesterBulletinPdf(data: StudentTrimesterBullet
   });
 
   y = 340;
-  const secondColumn = data.educationType === "ENSINO_GERAL" ? "AC2" : "NPP";
-  const gradeWidths = [contentWidth - 4 * 60, 60, 60, 60, 60];
+  const isGeneralEducation = data.educationType === "ENSINO_GERAL";
+  const gradeHeaders = ["Disciplina", "MAC", ...(!isGeneralEducation ? ["NPP"] : []), "NPT", "MT"];
+  const gradeWidths = [contentWidth - (gradeHeaders.length - 1) * 60, ...Array.from({ length: gradeHeaders.length - 1 }, () => 60)];
   section("Desempenho por disciplina", 60);
-  tableHeader(["Disciplina", "MAC", secondColumn, "NPT", "MT"], gradeWidths);
+  tableHeader(gradeHeaders, gradeWidths);
   for (const grade of data.grades) {
-    if (y + 35 > height - 46) { header(); section("Desempenho por disciplina (continuação)"); tableHeader(["Disciplina", "MAC", secondColumn, "NPT", "MT"], gradeWidths); }
-    const values = [grade.mac, data.educationType === "ENSINO_GERAL" ? grade.ac2 : grade.npp, grade.npt, grade.mt];
+    if (y + 35 > height - 46) { header(); section("Desempenho por disciplina (continuação)"); tableHeader(gradeHeaders, gradeWidths); }
+    const values = [grade.mac, ...(!isGeneralEducation ? [grade.npp] : []), grade.npt, grade.mt];
     tableRow([grade.disciplina, ...values.map(mark)], gradeWidths, [ink, ...values.map((value) => value == null ? ink : monthlyGradeColor(value, data.gradeScale))]);
   }
   y += 28;

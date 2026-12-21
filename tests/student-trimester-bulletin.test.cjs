@@ -151,6 +151,32 @@ test("general education uses AC2 and preserves details across multiple pages", a
   assert.ok(text.includes("Disciplina 48"), "last absence remains present after pagination");
 });
 
+test("first-page grade table omits AC2 for general education and retains NPP for technical education", () => {
+  const calls = [];
+  class MockPdf {
+    constructor() { this.internal = { pageSize: { getWidth: () => 595, getHeight: () => 842 } }; }
+    text(...args) { calls.push(args); return this; }
+    splitTextToSize(value) { return [value]; }
+    output() { return new ArrayBuffer(0); }
+    setFillColor() { return this; } setTextColor() { return this; } setFont() { return this; }
+    setFontSize() { return this; } setDrawColor() { return this; } setLineWidth() { return this; }
+    rect() { return this; } circle() { return this; } roundedRect() { return this; }
+    line() { return this; } addPage() { return this; } addImage() { return this; }
+  }
+  const renderer = load("student-trimester-bulletin", { "@/lib/monthly-grade-color": load("monthly-grade-color"), jspdf: { jsPDF: MockPdf } });
+  const getTableHeadings = (educationType) => {
+    calls.length = 0;
+    renderer.generateStudentTrimesterBulletinPdf({ ...input, educationType, grades: [{ ...input.grades[0], ac2: 15, npp: 14 }] });
+    const tableY = calls.find(([value]) => value === "Disciplina")?.[2];
+    assert.ok(tableY !== undefined, "grade table should render a discipline header");
+    return calls.filter(([, , y]) => y === tableY).map(([text]) => text);
+  };
+  const generalHeadings = getTableHeadings("ENSINO_GERAL");
+  assert.deepEqual(generalHeadings, ["Disciplina", "MAC", "NPT", "MT"]);
+  const technicalHeadings = getTableHeadings("ENSINO_TECNICO");
+  assert.deepEqual(technicalHeadings, ["Disciplina", "MAC", "NPP", "NPT", "MT"]);
+});
+
 test("every continuation page identifies the student and repeats their photo when available", async () => {
   const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#673b29" } }).png().toBuffer();
   const absences = Array.from({ length: 75 }, (_, index) => ({ dia: "2026-10-15T00:00:00Z", subject: `Disciplina ${index + 1}`, tempo: "1.ª Chamada", faultType: "AUSENCIA_NA_SALA", justified: false }));

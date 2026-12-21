@@ -18,7 +18,9 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.ok(modal, "council dialog exists");
   const jsx = modal.getText(source);
   assert.match(jsx, /<table\b/);
-  for (const column of ["Disciplina", "MAC", "AC2", "NPP", "NPT", "MT"]) assert.ok(jsx.includes(`"${column}"`), column);
+  for (const column of ["Disciplina", "MAC", "NPP", "NPT", "MT"]) assert.ok(jsx.includes(`"${column}"`), column);
+  assert.match(jsx, /turma\?\.educationType === "ENSINO_GERAL" \? \[\] : \["NPP"\]/);
+  assert.doesNotMatch(jsx, /turma\?\.educationType === "ENSINO_GERAL" \? "AC2"/);
   assert.match(jsx, /councilStudent\.name/);
   assert.match(jsx, /<Avatar className="size-32\b[^"\n]*sm:size-44/);
   assert.match(jsx, /<AvatarImage src=\{councilStudent\.avatarUrl/);
