@@ -18,7 +18,7 @@ function setup() {
     turma: { id: "turma", schoolId: "school", academicYear: "2026/2027", assigned: true, gradeScale: 20, educationType: "ENSINO_TECNICO", subjects: [{ name: "Matemática" }], matrizCurricular: { classe: 12, disciplinas: [{ id: "config", disciplina: "Matemática", temExameFinal: false }] } },
     student: { id: "student", turmaId: "turma", active: true },
     grades: [], fallback: { matrizDisciplinaId: "config", studentId: "student", mac1: 11, npt1: 8, npt2: 9, npt3: 10 },
-    closed: false, logs: [], failLog: false, failWrite: false, transactions: 0,
+    closed: false, gradeClosure: false, logs: [], failLog: false, failWrite: false, transactions: 0,
   };
   const tx = {
     turma: { findFirst: async ({ where }) => {
@@ -55,6 +55,7 @@ function setup() {
     "@/lib/school-context": { getSchoolContext: async () => state.school },
     "@/lib/academic-years": { DEFAULT_ACADEMIC_YEAR: "2026/2027" },
     "@/lib/academic-year-closures": { ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado", isTurmaAcademicYearClosed: async () => state.closed },
+    "@/lib/grade-period-closures": { getGradePeriodClosureError: async (_prisma, _turmaId, context) => state.gradeClosure ? `A nota ${context.assessmentType} do ${context.periodKey} trimestre está fechada para esta turma.` : null },
     "@/lib/activity-log": { describeActorName: (user) => user.name, createActivityLog: async (entry) => { if (state.failLog) throw new Error("log failed"); state.logs.push(entry); } },
   };
   const mod = new Module(filename, module);
@@ -93,6 +94,19 @@ test("authentication, school, year and assigned direction are enforced", async (
   assert.equal((await post()).status, 423);
   state.closed = false;
   assert.equal((await post()).status, 200);
+});
+
+test("closed trimester NPT blocks council writes before changing stored grades or fallback", async () => {
+  const { state, base, post } = setup();
+  state.grades = [{ ...base, value: 7 }];
+  state.gradeClosure = true;
+  const result = await post();
+  assert.equal(result.status, 403);
+  assert.equal(result.body.error, "A nota NPT do I trimestre está fechada para esta turma.");
+  assert.deepEqual(state.grades, [{ ...base, value: 7 }]);
+  assert.equal(state.fallback.npt1, 8);
+  assert.equal(state.logs.length, 0);
+  assert.equal(state.transactions, 1);
 });
 
 test("rejects malformed input, unsupported types and grades outside both scales", async () => {

@@ -54,6 +54,7 @@ model User {
   weeklyReports WeeklyCoordinationReport[]
   closedPeriods ClosedWeeklyPeriod[]
   closedTurmaMonthlyPeriods ClosedTurmaMonthlyPeriod[]
+  gradePeriodClosures GradePeriodClosure[]
   academicYearsClosed AcademicYearClosure[]
   schoolMemberships SchoolMembership[]
   lessonPlans LessonPlan[]
@@ -346,6 +347,18 @@ enum GradeAssessmentType {
   NPT
 }
 
+enum GradeClosurePeriodType {
+  MONTHLY
+  TRIMESTER
+}
+
+enum GradeClosureAssessmentType {
+  AC1
+  AC2
+  NPP
+  NPT
+}
+
 enum Trimester {
   I
   II
@@ -420,6 +433,7 @@ model Turma {
   direccaoAssignments DireccaoTurma[]
   teacherAssignments TeacherTurma[]
   closedMonthlyPeriods ClosedTurmaMonthlyPeriod[]
+  gradePeriodClosures GradePeriodClosure[]
   lessonPlans LessonPlan[]
   assessmentAssignments AssessmentAssignment[]
   assessments Assessment[]
@@ -854,6 +868,23 @@ model ClosedTurmaMonthlyPeriod {
 
   @@unique([turmaId, periodStart])
   @@index([turmaId, periodStart, periodEnd])
+}
+
+model GradePeriodClosure {
+  id             String                      @id @default(cuid())
+  turmaId        String
+  periodType     GradeClosurePeriodType
+  periodKey      String
+  assessmentType GradeClosureAssessmentType
+  closedAt       DateTime                    @default(now())
+  closedByUserId String
+  reason         String?
+
+  turma    Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  closedBy User  @relation(fields: [closedByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([turmaId, periodType, periodKey, assessmentType])
+  @@index([turmaId, periodType, periodKey])
 }
 
 model AcademicYearClosure {

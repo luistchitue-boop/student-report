@@ -7,6 +7,7 @@ import { isTurmaWeeklyPeriodClosed } from "@/lib/closed-periods";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
+import { getGradeAssessmentClosureError } from "@/lib/grade-period-closures";
 
 const prisma = new PrismaClient();
 
@@ -125,6 +126,15 @@ export async function POST(request: NextRequest) {
       const periodClosed = await isTurmaWeeklyPeriodClosed(turmaId, officialPeriod.start, officialPeriod.end, prisma);
       if (periodClosed) return NextResponse.json({ error: "Este período semanal está fechado. Não é possível registar notas." }, { status: 403 });
     }
+
+    const gradeClosureError = await getGradeAssessmentClosureError(
+      prisma,
+      turmaId,
+      classification.assessmentType,
+      classification.trimester,
+      isTrimesterAssessment ? `Trimestral:${classification.trimester}` : `Semanal:${weekStart}:${weekEnd}`,
+    );
+    if (gradeClosureError) return NextResponse.json({ error: gradeClosureError }, { status: 403 });
 
     if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
 

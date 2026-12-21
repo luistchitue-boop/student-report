@@ -4,6 +4,7 @@ import { createActivityLog, describeActorName } from "@/lib/activity-log";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { getSchoolContext } from "@/lib/school-context";
+import { getGradePeriodClosureError } from "@/lib/grade-period-closures";
 
 const prisma = new PrismaClient();
 
@@ -51,6 +52,8 @@ export async function POST(request: Request) {
       });
       if (!turma) return { status: 404, error: "Turma não encontrada ou sem permissão." } as const;
       if (await isTurmaAcademicYearClosed(tx, school.schoolId, turmaId)) return { status: 423, error: ACADEMIC_YEAR_CLOSED_MESSAGE } as const;
+      const closureError = await getGradePeriodClosureError(tx, turmaId, { periodType: "TRIMESTER", periodKey: gradeTrimester, assessmentType: "NPT" });
+      if (closureError) return { status: 403, error: closureError } as const;
       const matrix = turma.matrizCurricular;
       const config = matrix?.disciplinas[0];
       if (!matrix || ![10, 11, 12].includes(matrix.classe) || !config || !turma.subjects.length) {

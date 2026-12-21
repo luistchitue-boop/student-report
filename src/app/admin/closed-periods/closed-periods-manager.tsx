@@ -30,7 +30,8 @@ type WeeklyPeriodWithStatus = {
   closedInfo?: ClosedPeriod;
 };
 
-type Turma = { id: string; name: string };
+type Turma = { id: string; name: string; educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null };
+type GradeClosure = { id: string; turmaId: string; periodType: "MONTHLY" | "TRIMESTER"; periodKey: string; assessmentType: "AC1" | "AC2" | "NPP" | "NPT"; closedAt: string; reason: string | null };
 type MonthlyClosure = {
   id: string;
   turmaId: string;
@@ -60,10 +61,16 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
   const [closeReason, setCloseReason] = useState("");
   const [turmas, setTurmas] = useState<Turma[]>([]);
   const [monthlyClosures, setMonthlyClosures] = useState<MonthlyClosure[]>([]);
+  const [gradeClosures, setGradeClosures] = useState<GradeClosure[]>([]);
   const monthlyPeriods = getAvailableMonthlyPeriods(academicYear);
   const [selectedMonthKey, setSelectedMonthKey] = useState(() => monthlyPeriods[0]?.key ?? "");
   const [selectedTurmaId, setSelectedTurmaId] = useState("");
   const [monthlyCloseReason, setMonthlyCloseReason] = useState("");
+  const [gradeClosurePeriodType, setGradeClosurePeriodType] = useState<"MONTHLY" | "TRIMESTER">("MONTHLY");
+  const [gradeClosurePeriodKeys, setGradeClosurePeriodKeys] = useState<string[]>(() => monthlyPeriods[0] ? [formatPeriodDate(monthlyPeriods[0].start).slice(0, 7)] : []);
+  const [gradeClosureTurmaIds, setGradeClosureTurmaIds] = useState<string[]>([]);
+  const [gradeClosureAssessmentTypes, setGradeClosureAssessmentTypes] = useState<Array<"AC1" | "AC2" | "NPP" | "NPT">>(["AC1"]);
+  const [gradeClosureReason, setGradeClosureReason] = useState("");
   const [academicYearClosure, setAcademicYearClosure] = useState<AcademicYearClosure | null>(null);
   const [confirmYearChange, setConfirmYearChange] = useState(false);
 
@@ -76,6 +83,7 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
       const data = await response.json();
       setTurmas(data.turmas ?? []);
       setMonthlyClosures(data.monthlyClosures ?? []);
+      setGradeClosures(data.gradeClosures ?? []);
       setAcademicYearClosure(data.academicYearClosure ?? null);
       
       const closedPeriodsMap = new Map<string, ClosedPeriod>(
@@ -264,6 +272,41 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
     `${formatPeriodDate(new Date(closure.periodStart))}|${formatPeriodDate(new Date(closure.periodEnd))}` === selectedMonthKey
   );
   const selectedMonthIsClosed = selectedMonthlyClosures.some((closure) => closure.turmaId === selectedTurmaId);
+  const availableGradeClosureTypes: Array<"AC1" | "AC2" | "NPP" | "NPT"> = gradeClosurePeriodType === "MONTHLY"
+    ? ["AC1"]
+    : gradeClosureTurmaIds.length
+      ? (["AC2", "NPP", "NPT"] as const).filter((assessmentType) => {
+        const selectedTurmas = turmas.filter((turma) => gradeClosureTurmaIds.includes(turma.id));
+        return selectedTurmas.length === gradeClosureTurmaIds.length && selectedTurmas.every((turma) =>
+          assessmentType === "NPT" || assessmentType === "AC2" && turma.educationType === "ENSINO_GERAL" || assessmentType === "NPP" && turma.educationType === "ENSINO_TECNICO");
+      })
+      : [];
+  const effectiveGradeClosureAssessmentTypes = gradeClosureAssessmentTypes.filter((value) => availableGradeClosureTypes.includes(value));
+  const selectedGradeClosureRecords = gradeClosures.filter((closure) => closure.periodType === gradeClosurePeriodType && gradeClosurePeriodKeys.includes(closure.periodKey));
+
+  function toggleSelection(current: string[], value: string) {
+    return current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
+  }
+
+  async function changeGradeClosures(actionName: "closeGradePeriods" | "openGradePeriods", closure?: GradeClosure) {
+    const turmaIds = closure ? [closure.turmaId] : gradeClosureTurmaIds;
+    const periodKeys = closure ? [closure.periodKey] : gradeClosurePeriodKeys;
+    const assessmentTypes = closure ? [closure.assessmentType] : effectiveGradeClosureAssessmentTypes;
+    if (!turmaIds.length || !periodKeys.length || !assessmentTypes.length) return;
+    setAction("saving"); setMessage("");
+    try {
+      const response = await fetch("/api/admin/closed-periods", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: actionName, turmaIds, periodType: closure?.periodType ?? gradeClosurePeriodType, periodKeys, assessmentTypes, reason: actionName === "closeGradePeriods" ? gradeClosureReason || null : undefined }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível actualizar os fechos das notas.");
+      setAction("success");
+      setMessage(actionName === "closeGradePeriods" ? `${result.changed} fecho(s) de notas criado(s).` : `${result.changed} fecho(s) de notas reaberto(s).`);
+      setGradeClosureReason("");
+      await loadPeriods(true);
+    } catch (error) {
+      setAction("error");
+      setMessage(error instanceof Error ? error.message : "Não foi possível actualizar os fechos das notas.");
+    }
+  }
 
   return (
     <div className="grid gap-6">
@@ -456,6 +499,53 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
             ) : (
               <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">Ainda não há turmas fechadas para este mês.</p>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="gap-0 border-destructive/20 bg-gradient-to-br from-destructive/[0.04] via-muted/40 to-card py-0 shadow-sm">
+        <CardHeader className="gap-3 border-b bg-transparent py-4">
+          <Badge variant="outline" className="w-fit gap-1.5"><LockKeyhole /> Fecho de avaliações</Badge>
+          <CardTitle className="text-xl">Fechar tipos de notas por período</CardTitle>
+          <CardDescription>Selecione uma ou mais turmas, períodos e tipos de avaliação. O fecho mensal afecta AC1 nos períodos semanais daquele mês; AC2, NPP e NPT são fechados por trimestre.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5 pt-5 pb-5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="radio" name="grade-closure-period-type" checked={gradeClosurePeriodType === "MONTHLY"} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => { setGradeClosurePeriodType("MONTHLY"); setGradeClosurePeriodKeys(monthlyPeriods[0] ? [formatPeriodDate(monthlyPeriods[0].start).slice(0, 7)] : []); setGradeClosureAssessmentTypes(["AC1"]); }} />Fecho mensal · notas AC1 semanais</label>
+            <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="radio" name="grade-closure-period-type" checked={gradeClosurePeriodType === "TRIMESTER"} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => { setGradeClosurePeriodType("TRIMESTER"); setGradeClosurePeriodKeys(["I"]); setGradeClosureAssessmentTypes([]); }} />Fecho trimestral · AC2, NPP ou NPT</label>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <fieldset className="grid content-start gap-2 rounded-xl border p-3">
+              <legend className="px-1 text-sm font-semibold">{gradeClosurePeriodType === "MONTHLY" ? "Meses" : "Trimestres"}</legend>
+              <div className="grid max-h-56 gap-2 overflow-y-auto">
+                {gradeClosurePeriodType === "MONTHLY" ? monthlyPeriods.map((period) => {
+                  const key = formatPeriodDate(period.start).slice(0, 7);
+                  const selected = gradeClosurePeriodKeys.includes(key);
+                  return <label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => setGradeClosurePeriodKeys((current) => toggleSelection(current, key))} />{getPeriodLabel(period)}</label>;
+                }) : (["I", "II", "III"] as const).map((value) => <label key={value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={gradeClosurePeriodKeys.includes(value)} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => setGradeClosurePeriodKeys((current) => toggleSelection(current, value))} />{value} trimestre</label>)}
+              </div>
+            </fieldset>
+
+            <fieldset className="grid content-start gap-2 rounded-xl border p-3">
+              <legend className="px-1 text-sm font-semibold">Turmas</legend>
+              <div className="mb-1 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={action === "saving" || Boolean(academicYearClosure) || !turmas.length} onClick={() => setGradeClosureTurmaIds(turmas.map(({ id }) => id))}>Seleccionar todas</Button><Button type="button" size="sm" variant="ghost" disabled={action === "saving" || Boolean(academicYearClosure)} onClick={() => setGradeClosureTurmaIds([])}>Limpar</Button></div>
+              <div className="grid max-h-56 gap-2 overflow-y-auto">
+                {turmas.map((turma) => <label key={turma.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={gradeClosureTurmaIds.includes(turma.id)} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => setGradeClosureTurmaIds((current) => toggleSelection(current, turma.id))} /><span>{turma.name}</span><span className="text-xs text-muted-foreground">{turma.educationType === "ENSINO_GERAL" ? "Geral" : turma.educationType === "ENSINO_TECNICO" ? "Técnico" : "Sem tipo"}</span></label>)}
+              </div>
+            </fieldset>
+
+            <fieldset className="grid content-start gap-2 rounded-xl border p-3">
+              <legend className="px-1 text-sm font-semibold">Tipos de notas</legend>
+            </fieldset>
+          </div>
+
+          <div className="grid gap-2"><Label htmlFor="grade-closure-reason">Motivo do fecho <span className="font-normal text-muted-foreground">(opcional)</span></Label><Textarea id="grade-closure-reason" value={gradeClosureReason} disabled={Boolean(academicYearClosure)} onChange={(event) => setGradeClosureReason(event.target.value)} placeholder="Ex.: Classificações confirmadas pelo conselho" rows={2} /></div>
+          <Button type="button" variant="destructive" className="w-fit" disabled={action === "saving" || Boolean(academicYearClosure) || !gradeClosureTurmaIds.length || !gradeClosurePeriodKeys.length || !effectiveGradeClosureAssessmentTypes.length} onClick={() => void changeGradeClosures("closeGradePeriods")}><LockKeyhole /> Fechar avaliações seleccionadas</Button>
+
+          <div className="grid gap-3 border-t pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Fechos de avaliações seleccionados</h3><Badge variant="secondary">{selectedGradeClosureRecords.length} fecho(s)</Badge></div>
+            {selectedGradeClosureRecords.length ? <div className="grid gap-2">{selectedGradeClosureRecords.map((closure) => <Card key={closure.id} className="gap-0 border-destructive/20 bg-destructive/[0.03] py-0 shadow-none"><CardContent className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"><div className="grid gap-1"><p className="font-medium">{turmas.find((turma) => turma.id === closure.turmaId)?.name ?? closure.turmaId} · {closure.periodType === "MONTHLY" ? closure.periodKey : `${closure.periodKey} trimestre`} · {closure.assessmentType}</p>{closure.reason && <p className="text-xs text-muted-foreground">{closure.reason}</p>}</div><Button type="button" size="sm" variant="outline" disabled={action === "saving" || Boolean(academicYearClosure)} onClick={() => void changeGradeClosures("openGradePeriods", closure)}><LockOpen /> Reabrir</Button></CardContent></Card>)}</div> : <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">Não existem fechos para a selecção actual.</p>}
           </div>
         </CardContent>
       </Card>

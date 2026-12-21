@@ -56,6 +56,7 @@ test("pauta bulletin export selects the last month's behavior independently for 
     "@/lib/report-observations": load("src/lib/report-observations.ts"),
     "@/lib/report-avatar": { loadCircularAvatarDataUrl: async (url) => ({ data: url, format: "PNG" }) },
     "@/lib/pauta-signature-stamp": { loadPautaSignatureStamp: async (url) => ({ data: url, format: "PNG", width: 200, height: 100 }) },
+    "@/lib/grade-period-closures": { getGradePeriodClosureError: async () => null, getGradeTrimesterMonths: () => [] },
     "@/lib/student-trimester-bulletin": { generateStudentTrimesterBulletinPdf: (data) => { captured.push(data); return renderer.generateStudentTrimesterBulletinPdf({ ...data, avatar: null, signatureStamp: null }); } },
   };
   const renderer = load("src/lib/student-trimester-bulletin.ts", { "@/lib/monthly-grade-color": load("src/lib/monthly-grade-color.ts") });

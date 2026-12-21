@@ -5,6 +5,10 @@ import { isWeeklyPeriodClosed, getClosedWeeklyPeriods } from "@/lib/closed-perio
 import { formatPeriodDate, getMonthlyCoordinationPeriods, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getSchoolContext } from "@/lib/school-context";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
+import { createActivityLog, describeActorName } from "@/lib/activity-log";
+import { ACADEMIC_YEAR_CLOSED_MESSAGE, isAcademicYearClosed } from "@/lib/academic-year-closures";
+import type { GradeClosureAssessmentType, GradeClosurePeriodType } from "@prisma/client";
+import { isGradeClosureAssessmentType, isGradeClosureCombinationSupported, isGradeClosurePeriodKeyValid, isGradeClosurePeriodType } from "@/lib/grade-period-closures";
 
 declare global {
   var prismaAdminPeriods: PrismaClient | undefined;
@@ -23,7 +27,7 @@ export async function GET() {
     return NextResponse.json({ error: "Acesso não autorizado" }, { status: 403 });
   }
   try {
-    const [closedPeriods, monthlyClosures, turmas, academicYearClosure] = await Promise.all([
+    const [closedPeriods, monthlyClosures, turmas, gradeClosures, academicYearClosure] = await Promise.all([
       getClosedWeeklyPeriods(prisma, schoolContext.schoolId),
       prisma.closedTurmaMonthlyPeriod.findMany({
         where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
@@ -33,13 +37,18 @@ export async function GET() {
         },
         orderBy: [{ periodStart: "desc" }, { turma: { name: "asc" } }],
       }),
-      prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+      prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true, educationType: true } }),
+      prisma.gradePeriodClosure.findMany({
+        where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+        select: { id: true, turmaId: true, periodType: true, periodKey: true, assessmentType: true, closedAt: true, reason: true },
+        orderBy: [{ periodType: "asc" }, { periodKey: "desc" }, { assessmentType: "asc" }],
+      }),
       prisma.academicYearClosure.findUnique({
         where: { schoolId_academicYear: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR } },
         select: { closedAt: true, closedBy: { select: { name: true, email: true } }, reason: true },
       }),
     ]);
-    return NextResponse.json({ closedPeriods, monthlyClosures, turmas, academicYearClosure });
+    return NextResponse.json({ closedPeriods, monthlyClosures, turmas, gradeClosures, academicYearClosure });
   } catch (error) {
     console.error("Error fetching closed periods:", error);
     return NextResponse.json({ error: "Não foi possível carregar os períodos fechados." }, { status: 500 });
@@ -57,6 +66,80 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { action, weekStart, weekEnd, reason } = body;
+
+    if (action === "closeGradePeriods" || action === "openGradePeriods") {
+      const periodTypeValue: unknown = body.periodType;
+      const rawTurmaIds: unknown[] = Array.isArray(body.turmaIds) ? body.turmaIds : [];
+      const rawPeriodKeys: unknown[] = Array.isArray(body.periodKeys) ? body.periodKeys : [];
+      const rawAssessmentTypes: unknown[] = Array.isArray(body.assessmentTypes) ? body.assessmentTypes : [];
+      const turmaIds = [...new Set(rawTurmaIds.filter((value): value is string => typeof value === "string"))];
+      const periodKeys = [...new Set(rawPeriodKeys.filter((value): value is string => typeof value === "string"))];
+      const assessmentTypes = [...new Set(rawAssessmentTypes.filter(isGradeClosureAssessmentType))];
+      const periodType = isGradeClosurePeriodType(periodTypeValue) ? periodTypeValue : null;
+      const activeAcademicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+      if (await isAcademicYearClosed(prisma, schoolContext.schoolId, activeAcademicYear)) {
+        return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
+      }
+      if (!periodType || rawTurmaIds.length !== turmaIds.length || rawPeriodKeys.length !== periodKeys.length || rawAssessmentTypes.length !== assessmentTypes.length || !turmaIds.length || !periodKeys.length || !assessmentTypes.length
+        || turmaIds.length > 100 || periodKeys.length > 12 || assessmentTypes.length > 4
+        || turmaIds.some((id) => !id.trim())
+        || periodKeys.some((key) => !isGradeClosurePeriodKeyValid(periodType, key, activeAcademicYear))) {
+        return NextResponse.json({ error: "Turmas, períodos ou tipos de avaliação inválidos para o ano lectivo activo." }, { status: 400 });
+      }
+
+      const turmas = await prisma.turma.findMany({
+        where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: activeAcademicYear },
+        select: { id: true, educationType: true },
+      });
+      if (turmas.length !== turmaIds.length) return NextResponse.json({ error: "Uma ou mais turmas não pertencem à escola ou ao ano lectivo activo." }, { status: 400 });
+      if (turmas.some((turma) => assessmentTypes.some((assessmentType) => !isGradeClosureCombinationSupported(turma.educationType, periodType, assessmentType)))) {
+        return NextResponse.json({ error: "Um ou mais tipos de avaliação não são suportados por todas as turmas seleccionadas." }, { status: 400 });
+      }
+
+      const reasonValue = typeof reason === "string" && reason.trim() ? reason.trim().slice(0, 500) : null;
+      const changed = await prisma.$transaction(async (tx) => {
+        const records: Array<{ turmaId: string; periodType: GradeClosurePeriodType; periodKey: string; assessmentType: GradeClosureAssessmentType }> = turmaIds.flatMap((turmaId) => periodKeys.flatMap((periodKey) => assessmentTypes.map((assessmentType) => ({
+          turmaId,
+          periodType,
+          periodKey,
+          assessmentType,
+        }))));
+        if (action === "closeGradePeriods") {
+          const created = [];
+          for (const record of records) {
+            const existing = await tx.gradePeriodClosure.findUnique({
+              where: { turmaId_periodType_periodKey_assessmentType: record },
+              select: { id: true },
+            });
+            if (existing) continue;
+            created.push(await tx.gradePeriodClosure.create({
+              data: { ...record, closedByUserId: session.user.id!, reason: reasonValue },
+              select: { id: true, turmaId: true, periodType: true, periodKey: true, assessmentType: true },
+            }));
+          }
+          return created;
+        }
+        const existing = await tx.gradePeriodClosure.findMany({ where: { OR: records }, select: { id: true, turmaId: true, periodType: true, periodKey: true, assessmentType: true } });
+        if (existing.length) await tx.gradePeriodClosure.deleteMany({ where: { id: { in: existing.map((record) => record.id) } } });
+        return existing;
+      });
+
+      for (const record of changed) {
+        try {
+          await createActivityLog({
+            actorId: session.user.id!,
+            actorName: describeActorName(session.user),
+            action: action === "closeGradePeriods" ? "Fechou período de avaliação" : "Reabriu período de avaliação",
+            entity: "GradePeriodClosure",
+            entityId: record.id,
+            details: { turmaId: record.turmaId, periodType: record.periodType, periodKey: record.periodKey, assessmentType: record.assessmentType },
+          });
+        } catch (error) {
+          console.error("Grade period closure audit error:", error);
+        }
+      }
+      return NextResponse.json({ success: true, changed: changed.length });
+    }
 
     if (action === "closeAcademicYear" || action === "openAcademicYear") {
       const academicYear = schoolContext.academicYear ?? DEFAULT_ACADEMIC_YEAR;

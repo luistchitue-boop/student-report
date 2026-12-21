@@ -13,6 +13,7 @@ import { generateStudentTrimesterBulletinPdf } from "@/lib/student-trimester-bul
 import { lastTrimesterMonthBehavior } from "@/lib/report-observations";
 import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
 import { loadPautaSignatureStamp } from "@/lib/pauta-signature-stamp";
+import { getGradePeriodClosureError, getGradeTrimesterMonths } from "@/lib/grade-period-closures";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -298,6 +299,29 @@ export async function PUT(request: NextRequest) {
       const values = Object.fromEntries(fields.map((field) => [field, assessment[field] == null || assessment[field] === "" ? null : typeof assessment[field] === "number" ? Math.round((assessment[field] + Number.EPSILON) * 100) / 100 : assessment[field]])) as Record<(typeof fields)[number], number | null>;
       if (fields.some((field) => values[field] !== null && !isGrade(values[field]))) return NextResponse.json({ error: "As notas trimestrais devem estar entre 0 e 20." }, { status: 400 });
       if (turma.educationType === "ENSINO_TECNICO" && turma.matrizCurricular.classe === 12 && config.temExameFinal && values.npt3 !== null) return NextResponse.json({ error: "As disciplinas com exame na 12.ª classe do ensino técnico não têm NPT3." }, { status: 400 });
+      const academicYear = access.school.academicYear ?? DEFAULT_ACADEMIC_YEAR;
+      const trimesterFields = [
+        { trimester: "I", mac: values.mac1, npt: values.npt1 },
+        { trimester: "II", mac: values.mac2, npt: values.npt2 },
+        { trimester: "III", mac: values.mac3, npt: values.npt3 },
+      ] as const;
+      for (const entry of trimesterFields) {
+        if (entry.mac !== null) {
+          for (const periodKey of getGradeTrimesterMonths(academicYear, entry.trimester)) {
+            const closureError = await getGradePeriodClosureError(prisma, turmaId, { periodType: "MONTHLY", periodKey, assessmentType: "AC1" });
+            if (closureError) return NextResponse.json({ error: closureError }, { status: 403 });
+          }
+          const continuousAssessment = turma.educationType === "ENSINO_GERAL" ? "AC2" : turma.educationType === "ENSINO_TECNICO" ? "NPP" : null;
+          if (continuousAssessment) {
+            const closureError = await getGradePeriodClosureError(prisma, turmaId, { periodType: "TRIMESTER", periodKey: entry.trimester, assessmentType: continuousAssessment });
+            if (closureError) return NextResponse.json({ error: closureError }, { status: 403 });
+          }
+        }
+        if (entry.npt !== null) {
+          const closureError = await getGradePeriodClosureError(prisma, turmaId, { periodType: "TRIMESTER", periodKey: entry.trimester, assessmentType: "NPT" });
+          if (closureError) return NextResponse.json({ error: closureError }, { status: 403 });
+        }
+      }
       const saved = await prisma.pautaAvaliacaoTrimestral.upsert({ where: { matrizDisciplinaId_studentId: { matrizDisciplinaId: config.id, studentId } }, create: { matrizDisciplinaId: config.id, studentId, ...values }, update: values });
       return NextResponse.json({ success: true, id: saved.id });
     }

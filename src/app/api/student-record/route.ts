@@ -6,6 +6,7 @@ import { isTurmaDateClosed, isTurmaWeeklyPeriodClosed } from "@/lib/closed-perio
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isStudentAcademicYearClosed } from "@/lib/academic-year-closures";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
+import { getGradeAssessmentClosureError } from "@/lib/grade-period-closures";
 
 const prisma = new PrismaClient();
 
@@ -152,7 +153,7 @@ export async function POST(request: NextRequest) {
             id: studentId,
             turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } },
           },
-      select: { turma: { select: { id: true, gradeScale: true, subjects: { select: { name: true } } } } },
+      select: { turma: { select: { id: true, gradeScale: true, educationType: true, subjects: { select: { name: true } } } } },
     });
 
     if (!student) {
@@ -162,35 +163,39 @@ export async function POST(request: NextRequest) {
     const subjectNames = new Set(student.turma.subjects.map((subject) => subject.name));
 
     if (body.grades) {
-      const grades = Array.isArray(body.grades) ? body.grades : [];
+      const grades = (Array.isArray(body.grades) ? body.grades : []) as Array<{ subject: string; value: unknown; term?: string; assessmentType?: string | null; trimester?: string | null }>;
+      const validEntries = grades.filter((entry) => {
+        const numericValue = Number(entry.value);
+        return subjectNames.has(entry.subject) && entry.value !== undefined && entry.value !== null && entry.value !== "" && Number.isFinite(numericValue) && numericValue >= 0 && numericValue <= student.turma.gradeScale;
+      });
 
-      for (const entry of grades) {
-        const rawValue = entry.value;
-        const numericValue = Number(rawValue);
-
-        if (!subjectNames.has(entry.subject) || rawValue === undefined || rawValue === null || rawValue === "" || Number.isNaN(numericValue) || numericValue < 0 || numericValue > student.turma.gradeScale) {
-          continue;
-        }
-
-        // Check if the term corresponds to a closed period
-        if (entry.term && entry.term.startsWith("Semanal:")) {
-          const termParts = entry.term.split(":");
+      for (const entry of validEntries) {
+        const assessmentType = typeof entry.assessmentType === "string" && ["AC2", "NPP", "NPT"].includes(entry.assessmentType) ? entry.assessmentType : null;
+        const trimester = typeof entry.trimester === "string" && ["I", "II", "III"].includes(entry.trimester) ? entry.trimester : null;
+        const term = typeof entry.term === "string" ? entry.term : "Semanal";
+        const gradeClosureError = await getGradeAssessmentClosureError(prisma, student.turma.id, assessmentType, trimester, term);
+        if (gradeClosureError) return NextResponse.json({ error: gradeClosureError }, { status: 403 });
+        if (term.startsWith("Semanal:")) {
+          const termParts = term.split(":");
           if (termParts.length === 3) {
             const weekStart = new Date(`${termParts[1]}T00:00:00Z`);
             const weekEnd = new Date(`${termParts[2]}T23:59:59.999Z`);
             const periodClosed = await isTurmaWeeklyPeriodClosed(student.turma.id, weekStart, weekEnd, prisma);
-            if (periodClosed) {
-              return NextResponse.json({ error: `O período semanal de ${termParts[1]} está fechado. Não é possível registar notas.` }, { status: 403 });
-            }
+            if (periodClosed) return NextResponse.json({ error: `O período semanal de ${termParts[1]} está fechado. Não é possível registar notas.` }, { status: 403 });
           }
         }
+      }
 
+      for (const entry of validEntries) {
+        const numericValue = Number(entry.value);
         const createdGrade = await prisma.grade.create({
           data: {
             studentId,
             subject: entry.subject,
             value: numericValue,
             term: entry.term ?? "Semanal",
+            ...(entry.assessmentType && ["AC2", "NPP", "NPT"].includes(entry.assessmentType) ? { assessmentType: entry.assessmentType as "AC2" | "NPP" | "NPT" } : {}),
+            ...(entry.trimester && ["I", "II", "III"].includes(entry.trimester) ? { trimester: entry.trimester as "I" | "II" | "III" } : {}),
           },
         });
 
@@ -308,7 +313,7 @@ export async function PATCH(request: NextRequest) {
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } } }
           : { id, student: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } } } },
-        include: { student: { include: { turma: { select: { id: true, gradeScale: true, academicYear: true, subjects: { select: { name: true } } } } } } },
+        include: { student: { include: { turma: { select: { id: true, gradeScale: true, academicYear: true, educationType: true, subjects: { select: { name: true } } } } } } },
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
       if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, grade.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
@@ -319,7 +324,12 @@ export async function PATCH(request: NextRequest) {
       if (await isGradeTermClosed(grade.student.turma.id, grade.term, prisma) || await isGradeTermClosed(grade.student.turma.id, targetTerm, prisma)) {
         return NextResponse.json({ error: "O período semanal desta nota está fechado para esta turma." }, { status: 403 });
       }
-      const updated = await prisma.grade.update({ where: { id }, data: { value, subject, term: targetTerm } });
+      const nextAssessmentType = body.assessmentType === undefined ? grade.assessmentType : body.assessmentType;
+      const nextTrimester = body.trimester === undefined ? grade.trimester : body.trimester;
+      const oldGradeClosureError = await getGradeAssessmentClosureError(prisma, grade.student.turma.id, grade.assessmentType, grade.trimester, grade.term);
+      const newGradeClosureError = await getGradeAssessmentClosureError(prisma, grade.student.turma.id, nextAssessmentType, nextTrimester, targetTerm);
+      if (oldGradeClosureError || newGradeClosureError) return NextResponse.json({ error: oldGradeClosureError ?? newGradeClosureError }, { status: 403 });
+      const updated = await prisma.grade.update({ where: { id }, data: { value, subject, term: targetTerm, assessmentType: nextAssessmentType, trimester: nextTrimester } });
       await createActivityLog({
         actorId: session.user.id,
         actorName: describeActorName(session.user),
@@ -402,6 +412,8 @@ export async function DELETE(request: NextRequest) {
       });
       if (!grade) return NextResponse.json({ error: "Grade not found" }, { status: 404 });
       if (await isStudentAcademicYearClosed(prisma, schoolContext.schoolId, grade.studentId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
+      const gradeClosureError = await getGradeAssessmentClosureError(prisma, grade.student.turmaId, grade.assessmentType, grade.trimester, grade.term);
+      if (gradeClosureError) return NextResponse.json({ error: gradeClosureError }, { status: 403 });
       if (await isGradeTermClosed(grade.student.turmaId, grade.term, prisma)) return NextResponse.json({ error: "O período semanal desta nota está fechado para esta turma." }, { status: 403 });
       await prisma.grade.delete({ where: { id } });
       await createActivityLog({
