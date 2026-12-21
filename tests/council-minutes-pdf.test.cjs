@@ -62,6 +62,10 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
     "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",
     "João Baptista", "Química — MT: 18.75", "classificações em falta", "ASSINATURAS", "Página 1 / 1",
   ]) assert.ok(text.includes(expected), `Falta ${expected}`);
+  const coordinator = pages[0].items.find((item) => item.str === "Coordenador(a) da turma: Professora Coordenadora");
+  assert.ok(coordinator, "the acta should show the coordinator with a clear label");
+  const turmaLine = pages[0].items.find((item) => item.str === "Turma: 10.ª A");
+  assert.ok(coordinator.transform[5] < turmaLine.transform[5], "coordinator should be displayed immediately after turma identification");
   const school = pages[0].items.find((item) => item.str === base.schoolName);
   const title = pages[0].items.find((item) => item.str === "ACTA DO CONSELHO DE NOTAS");
   assert.ok(school.transform[5] > title.transform[5], "school identification must be above the acta title");

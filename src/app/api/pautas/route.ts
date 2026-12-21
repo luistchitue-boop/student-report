@@ -80,7 +80,13 @@ async function findTurma(turmaId: string, userId: string, schoolId: string, acad
   return prisma.turma.findFirst({
     where: { id: turmaId, schoolId, academicYear, ...(role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId } } } } : {}) },
     select: {
-      id: true, name: true, educationType: true, isInternship: true, gradeScale: true, coordinator: { select: { name: true } },
+      id: true, name: true, educationType: true, isInternship: true, gradeScale: true,
+      coordinator: { select: { name: true } },
+      teacherAssignments: {
+        where: { isMain: true, teacher: { user: { schoolMemberships: { some: { schoolId, role: "COORDENADOR" } } } } },
+        select: { teacher: { select: { name: true } } },
+        take: 1,
+      },
       matrizCurricular: { include: { disciplinas: { orderBy: { disciplina: "asc" }, include: { exames: true } } } },
       subjects: { orderBy: { name: "asc" }, select: { name: true } },
       students: { orderBy: studentRosterOrderBy, select: { id: true, name: true, active: true, avatarUrl: true, grades: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { subject: true, value: true, term: true, assessmentType: true, trimester: true, createdAt: true } }, absences: { where: { justified: false }, select: { subject: true } }, examesPauta: { where: { epoca: { in: [PautaEpocaExame.ORDINARIA, PautaEpocaExame.RECURSO] } }, select: { id: true, studentId: true, epoca: true, nota: true, notaEscrita: true, notaPratica: true, matrizDisciplinaId: true } }, avaliacoesPauta: { select: { matrizDisciplinaId: true, mac1: true, npt1: true, mac2: true, npt2: true, mac3: true, npt3: true } }, notasConclusaoPauta: { select: { tipo: true, valor: true } } } },
@@ -115,7 +121,7 @@ function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "
     const situation = matrix.classe === 13 ? (cfc !== null && cfc >= 10 ? "CONCLUIDO" : "NAO_TRANSITA") : (fase !== "ANTES_EXAMES" && subjects.some((subject) => subject.mfd === null) ? "NAO_TRANSITA" : avaliarTransicao({ classe: config.classe, faltasInjustificadas: totalAbsences, limiteFaltas: matrix.limiteFaltasTotal, nec, npap, mediaGlobal10a12, pesoCurricular: config.pesoCurricular, pesoEstagio: config.pesoEstagio, pesoPAP: config.pesoPAP, classificacaoFinalCurso: cfc }, subjects.map((subject) => ({ mfd: subject.mfd, mt3: subject.mt3, isNuclear: subject.isNuclear, temExameFinal: subject.temExameFinal, faltasInjustificadas: subject.faltasInjustificadas, limiteFaltas: matrix.disciplinas.find((entry) => entry.disciplina === subject.disciplina)?.limiteFaltas })), fase));
     return { id: student.id, name: student.name, active: student.active, avatarUrl: student.avatarUrl, subjects, negativeCount: negatives.length, nuclearNegativeCount: negatives.filter((subject) => subject.isNuclear).length, examEligibleCount: eligible, situation, mediaGlobal10a12, nec, npap, cfc };
   });
-  return { matrix: { ...config, signatureStampUrl: matrix.signatureStampUrl }, students, coordinatorName: turma.coordinator?.name ?? null };
+  return { matrix: { ...config, signatureStampUrl: matrix.signatureStampUrl }, students, coordinatorName: turma.teacherAssignments[0]?.teacher.name ?? turma.coordinator?.name ?? null };
 }
 
 export async function GET(request: NextRequest) {
