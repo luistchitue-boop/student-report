@@ -30,7 +30,7 @@ test("pauta bulletin export selects the last month's behavior independently for 
     { studentId: "Bruno", weekStart: new Date("2025-11-10T00:00:00Z"), behavior: null },
   ];
   const captured = [];
-  const turma = { id: "turma", name: "10 A", educationType: "ENSINO_TECNICO", gradeScale: 20, matrizCurricular: { classe: 10, disciplinas: [], signatureStampUrl: "stamp-url" }, students };
+  const turma = { id: "turma", name: "10 A", coordinator: { name: "Professora Coordenadora" }, educationType: "ENSINO_TECNICO", gradeScale: 20, matrizCurricular: { classe: 10, disciplinas: [], signatureStampUrl: "stamp-url" }, students };
   const councilQueries = [];
   const councilNotes = [
     { studentId: "Ana", turmaId: "turma", periodKey: "TRIMESTRAL-I", observacao: "Nota de Ana" },

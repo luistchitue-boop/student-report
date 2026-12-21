@@ -20,6 +20,7 @@ const base = {
   schoolName: "Escola Técnica São João",
   schoolAddress: "Rua da Educação, Luanda",
   turmaName: "10.ª A",
+  coordinatorName: "Professora Coordenadora",
   academicYear: "2026/2027",
   periodLabel: "1.º trimestre",
   participants: { professores: ["Maria da Conceição"], direccao: ["José Manuel"] },
@@ -55,6 +56,7 @@ test("gera a acta com metadados, participantes, notas e aviso de dados em falta"
   for (const expected of [
     "ACTA DO CONSELHO DE NOTAS", "DOCUMENTOS DA TURMA", "Escola Técnica São João",
     "Rua da Educação, Luanda", "Turma: 10.ª A", "Ano lectivo: 2026/2027",
+    "Coordenador(a) da turma: Professora Coordenadora",
     "Período: 1.º trimestre", `Data da reunião: ${formatLuandaMeetingDate(new Date())}`, "PARTICIPANTES", "PROFESSORES", "DIRECÇÃO",
     "Maria da Conceição", "José Manuel", "DISCIPLINAS COM MÉDIAS MT MAIS BAIXAS", "Física — Média MT: 7.25 (5 aluno(s))", "Química — Média MT: 9.00 (3 aluno(s))", "Matemática — Média MT: 9.50 (4 aluno(s))", "ALUNOS COM DIFICULDADES", "Ana da Silva",
     "Matemática — MT: 9.50", "Física — MT: sem nota", "ALUNOS COM APROVEITAMENTO EXCEPCIONAL",

@@ -47,7 +47,7 @@ function setup(observations, includeSibling = false) {
     grades: [{ subject: "Matemática", value: 18, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") }],
     absences: [],
   };
-  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professor" }, teacherAssignments: [] };
+  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professora Coordenadora" }, teacherAssignments: [] };
   const prisma = {
     turma: { findMany: async (query) => {
       state.queries.push(query);
@@ -252,6 +252,7 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
     const brunoText = JSON.parse(bruno.attachments[0].content.toString()).join(" ");
     assert.ok(anaText.includes("BOLETIM TRIMESTRAL"));
     assert.ok(anaText.includes("Ana Silva"));
+    assert.ok(anaText.includes("Professora Coordenadora"), "existing bulletin teacher/coordinator identification remains present");
     assert.ok(!anaText.includes("Bruno Silva"), "parent PDF must not expose another student's record");
     assert.ok(brunoText.includes("Bruno Silva"));
     assert.ok(!brunoText.includes("Ana Silva"), "each parent receives only their own student's bulletin");

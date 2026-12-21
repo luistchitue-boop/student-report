@@ -15,6 +15,7 @@ export type CouncilMinutesPdfInput = {
   schoolName: string;
   schoolAddress?: string | null;
   turmaName: string;
+  coordinatorName?: string | null;
   academicYear: string;
   periodLabel: string;
   participants: { professores: string[]; direccao: string[] };
@@ -148,6 +149,7 @@ export function generateCouncilMinutesPdf(input: CouncilMinutesPdfInput): ArrayB
   if (schoolNameTruncated) paragraph(input.schoolName, { bold: true, size: 11, after: 1 });
   if (input.schoolAddress) paragraph(input.schoolAddress, { size: 8, after: 2 });
   paragraph(`Turma: ${input.turmaName}`);
+  if (input.coordinatorName?.trim()) paragraph(`Coordenador(a) da turma: ${input.coordinatorName.trim()}`);
   paragraph(`Ano lectivo: ${input.academicYear}`);
   paragraph(`Período: ${input.periodLabel}`);
   paragraph(`Data da reunião: ${formatLuandaMeetingDate(new Date())}`, { after: 4 });
