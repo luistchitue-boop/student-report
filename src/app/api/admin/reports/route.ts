@@ -843,6 +843,20 @@ export async function POST(request: Request) {
         },
       },
     });
+    const previouslySentBulletins = !preview && !retryDelivery && reportType === ReportDeliveryType.TRIMESTER_BULLETIN
+      ? await prisma.reportDelivery.findMany({
+        where: {
+          periodStart: period.start,
+          channel: "EMAIL",
+          reportType: ReportDeliveryType.TRIMESTER_BULLETIN,
+          status: { in: ["SENT", "DELIVERED", "DELAYED"] },
+          turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
+          studentId: { in: turmas.flatMap((turma) => turma.students.map((student) => student.id)) },
+        },
+        select: { studentId: true, recipientEmail: true },
+      })
+      : [];
+    const previouslySentBulletinRecipients = new Set(previouslySentBulletins.map((delivery) => `${delivery.studentId}:${delivery.recipientEmail.trim().toLowerCase()}`));
     if (preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && turmas.some((turma) => !turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
       return NextResponse.json({ error: "Configure a matriz curricular trimestral de todas as turmas seleccionadas antes de emitir o boletim." }, { status: 409 });
     }
@@ -882,6 +896,7 @@ export async function POST(request: Request) {
     const recipients: Array<{ email: string; phone: string; reportUrl: string; studentName: string; firstName: string; studentId: string; turmaId: string; recipientName: string; paymentNotice?: boolean; pdfBuffer?: Buffer }> = [];
     const previewPdfs: Buffer[] = [];
     const skippedStudents: Array<{ studentId: string; studentName: string; reason: string }> = [];
+    let alreadySentBulletins = 0;
     const noticePreparationFailures: Array<{ email: string; studentName: string; success: false; error: string; paymentNotice: true }> = [];
     const signatureStamps = new Map<string, Awaited<ReturnType<typeof loadPautaSignatureStamp>>>();
     const saveDelivery = (data: { turmaId: string; studentId: string; recipientName?: string; recipientEmail: string; reportUrl?: string; providerEmailId?: string; status: "SENT" | "FAILED"; error?: string }, deliveryType: ReportDeliveryType = reportType) => prisma.reportDelivery.upsert({
@@ -1052,6 +1067,10 @@ export async function POST(request: Request) {
             await saveDelivery({ turmaId: turma.id, studentId: student.id, recipientName: parent.name, recipientEmail: recipient || `(sem ${channel === "EMAIL" ? "email" : "telefone"} ${parent.name})`, status: "FAILED", error });
             continue;
           }
+          if (reportType === ReportDeliveryType.TRIMESTER_BULLETIN && previouslySentBulletinRecipients.has(`${student.id}:${recipient.toLowerCase()}`)) {
+            alreadySentBulletins++;
+            continue;
+          }
           const firstName = parent.name.trim().split(/\s+/)[0] || "encarregado";
           approvedParents.set(recipient, { firstName, phone, email: email ?? "" });
         }
@@ -1108,7 +1127,8 @@ export async function POST(request: Request) {
       if (retryDelivery) {
         return NextResponse.json({ error: "O contacto de e-mail associado a este envio já foi alterado ou removido. Atualize o contacto e envie o relatório novamente." }, { status: 409 });
       }
-      return NextResponse.json({ success: false, sent: 0, noticesSent: 0, noticesFailed: noticePreparationFailures.length, failed: noticePreparationFailures.length, total: noticePreparationFailures.length, results: noticePreparationFailures, skippedStudents, message: `Nenhum encarregado com ${channel === "EMAIL" ? "email" : "número de WhatsApp"} válido encontrado nas turmas selecionadas.` });
+      const onlyPreviouslySentBulletins = alreadySentBulletins > 0 && noticePreparationFailures.length === 0;
+      return NextResponse.json({ success: onlyPreviouslySentBulletins, sent: 0, noticesSent: 0, noticesFailed: noticePreparationFailures.length, failed: noticePreparationFailures.length, total: noticePreparationFailures.length, alreadySentBulletins, results: noticePreparationFailures, skippedStudents, message: onlyPreviouslySentBulletins ? "Todos os destinatários válidos já receberam o boletim deste trimestre." : `Nenhum encarregado com ${channel === "EMAIL" ? "email" : "número de WhatsApp"} válido encontrado nas turmas selecionadas.` });
     }
 
     const resend = channel === "EMAIL" ? new Resend(RESEND_API_KEY) : null;
@@ -1205,7 +1225,7 @@ export async function POST(request: Request) {
     }
 
     const failed = results.filter((result) => !result.success).length;
-    return NextResponse.json({ success: failed === 0 && skippedStudents.length === 0, sent, noticesSent, noticesFailed, failed, total: recipients.length + noticePreparationFailures.length, skippedStudents, successRate: results.length ? Math.round(((sent + noticesSent) / results.length) * 100) : 0, results });
+    return NextResponse.json({ success: failed === 0 && skippedStudents.length === 0, sent, noticesSent, noticesFailed, failed, total: recipients.length + noticePreparationFailures.length, alreadySentBulletins, skippedStudents, successRate: results.length ? Math.round(((sent + noticesSent) / results.length) * 100) : 0, results });
   } catch (error) {
     console.error("Admin report dispatch error:", error);
     if (error instanceof PautaSignatureStampError) return NextResponse.json({ error: error.message }, { status: 502 });

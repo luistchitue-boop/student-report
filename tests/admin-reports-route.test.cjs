@@ -29,7 +29,7 @@ function observation(date, behavior, teacherObservation = "") {
 }
 
 function setup(observations, includeSibling = false) {
-  const state = { queries: [], councilQueries: [], councilNotes: [], emails: [], deliveries: [], documents: [], stamps: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
+  const state = { queries: [], councilQueries: [], councilNotes: [], emails: [], deliveries: [], existingDeliveries: [], documents: [], stamps: [], reportEmailTemplate: null, debtors: [], clearances: [], clearancesOnDispatch: null, debtorImportExists: true, debtorsOnDispatch: null };
   const student = {
     id: "student", name: "Ana Silva", active: true, avatarUrl: null,
     parents: [{ id: "parent", name: "Maria Silva", email: "maria@escola.ao", phone: null }],
@@ -72,7 +72,12 @@ function setup(observations, includeSibling = false) {
       const clearances = args.select && state.clearancesOnDispatch !== null ? state.clearancesOnDispatch : state.clearances;
       return state.debtorImportExists ? { debtors: names.filter((name) => !args.select?.debtors?.where || name === args.select.debtors.where.normalizedName).map((normalizedName) => ({ id: normalizedName, normalizedName })), clearances: clearances.filter((id) => !args.select?.clearances?.where || id === args.select.clearances.where.studentId).map((studentId) => ({ id: studentId, studentId })) } : null;
     } },
-    reportDelivery: { upsert: async (args) => { state.deliveries.push(args); } },
+    reportDelivery: {
+      findMany: async ({ where }) => state.existingDeliveries
+        .filter((delivery) => delivery.reportType === where.reportType && where.status.in.includes(delivery.status))
+        .map(({ studentId, recipientEmail }) => ({ studentId, recipientEmail })),
+      upsert: async (args) => { state.deliveries.push(args); },
+    },
   };
   prisma.$transaction = async (fn) => fn(prisma);
 
@@ -270,6 +275,36 @@ test("December trimester bulletin is emailed as a private per-student PDF and tr
   } finally {
     if (previousKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = previousKey;
     if (previousFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = previousFrom;
+  }
+});
+
+test("bulk bulletin sends to cleared debtors without resending to recipients who already got the bulletin", async () => {
+  const { state, post, student } = setup([]);
+  student.parents.push({ id: "parent-two", name: "Carlos Silva", email: "carlos@escola.ao", phone: null });
+  state.debtors = ["ana silva"];
+  state.clearances = ["student"];
+  state.existingDeliveries = [
+    { studentId: "student", recipientEmail: "maria@escola.ao", reportType: "BULLETIN_PAYMENT_NOTICE", status: "SENT" },
+    { studentId: "student", recipientEmail: "carlos@escola.ao", reportType: "TRIMESTER_BULLETIN", status: "DELIVERED" },
+  ];
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const response = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.sent, 1);
+    assert.equal(result.alreadySentBulletins, 1);
+    assert.deepEqual(state.emails.map((email) => email.to), ["maria@escola.ao"]);
+    assert.ok(state.emails[0].attachments?.length, "a cleared debtor receives the actual bulletin rather than another payment notice");
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
   }
 });
 

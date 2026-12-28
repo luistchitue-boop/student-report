@@ -293,6 +293,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
       let completed = 0;
       let sent = 0;
       let noticesSent = 0;
+      let alreadySentBulletins = 0;
       let failed = 0;
       let blocked = 0;
       setBulkProgress({ completed, total: candidates.length, sent, noticesSent, failed, blocked });
@@ -317,6 +318,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
             if (!response.ok) throw new Error(data.error || "Não foi possível enviar este lote.");
             sent += Number(data.sent) || 0;
             noticesSent += Number(data.noticesSent) || 0;
+            alreadySentBulletins += Number(data.alreadySentBulletins) || 0;
             failed += Number(data.failed) || 0;
             const blockedStudentIds = new Set<string>((data.skippedStudents ?? []).map((student: { studentId: string }) => student.studentId));
             blocked += batch.filter((issue) => blockedStudentIds.has(issue.studentId)).length;
@@ -331,7 +333,7 @@ export function DeliveryIssuesClient({ academicYear }: { academicYear: string })
 
       await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL_BATCHES, batches.length) }, () => processNextBatch()));
       await refreshDeliveryStatus();
-      setBulkResult(`Envios concluídos: ${sent} ${reportType === "TRIMESTER_BULLETIN" ? "boletim(ns)" : "relatório(s)"} enviado(s)${reportType === "TRIMESTER_BULLETIN" ? `, ${noticesSent} aviso(s) de pagamento enviado(s)` : ""}, ${failed} falhou/falharam, ${blocked} bloqueado(s) por dados ou configuração em falta.`);
+      setBulkResult(`Envios concluídos: ${sent} ${reportType === "TRIMESTER_BULLETIN" ? "boletim(ns)" : "relatório(s)"} enviado(s)${reportType === "TRIMESTER_BULLETIN" ? `, ${noticesSent} aviso(s) de pagamento enviado(s), ${alreadySentBulletins} destinatário(s) ignorado(s) por já terem recebido o boletim` : ""}, ${failed} falhou/falharam, ${blocked} bloqueado(s) por dados ou configuração em falta.`);
     } finally {
       setBulkSending(false);
       setBulkProgress(null);
