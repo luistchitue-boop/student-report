@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
 import { getSubjectPerformance } from "@/lib/turma-subject-performance";
+import { getTeacherAssignedSubjectNames } from "@/lib/teacher-subject-access";
 
 const prisma = new PrismaClient();
 
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const role = schoolContext.role;
+    const assignedSubjects = role === "COORDENADOR" ? await getTeacherAssignedSubjectNames(prisma, session.user.id, turmaId) : null;
+    const assignedSubjectFilter = assignedSubjects === null ? {} : { subject: { in: assignedSubjects } };
     const accessFilter = role === "ADMIN"
       ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(role, schoolContext.academicYear, schoolContext.closedAcademicYears) }
       : role === "DIRECCAO"
@@ -58,6 +61,7 @@ export async function GET(request: NextRequest) {
             avatarUrl: true,
             grades: {
               where: {
+                ...assignedSubjectFilter,
                 OR: [
                   { assessmentType: null, OR: monthKeys.map((monthKey) => ({ term: { startsWith: `Semanal:${monthKey}` } })) },
                   { assessmentType: { in: ["AC2", "NPP", "NPT"] } },
@@ -66,7 +70,7 @@ export async function GET(request: NextRequest) {
               select: { subject: true, value: true, term: true, assessmentType: true },
             },
             absences: {
-              where: { OR: selectedMonths.map(({ start, end }) => ({ dia: { gte: start, lt: end } })) },
+              where: { ...assignedSubjectFilter, OR: selectedMonths.map(({ start, end }) => ({ dia: { gte: start, lt: end } })) },
               select: { justified: true },
             },
           },

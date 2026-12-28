@@ -11,18 +11,18 @@ datasource db {
 }
 
 model Account {
-  id                 String  @id @default(cuid())
-  userId             String
-  type               String
-  provider           String
-  providerAccountId  String
-  refresh_token      String?  @db.Text
-  access_token       String?  @db.Text
-  expires_at         Int?
-  token_type         String?
-  scope              String?
-  id_token           String?  @db.Text
-  session_state      String?
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -41,60 +41,60 @@ model Session {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  name          String?
-  email         String    @unique
-  emailVerified DateTime?
-  password      String?
-  image         String?
-  accounts      Account[]
-  sessions      Session[]
-  teacher       Teacher?
-  activityLogs  ActivityLog[]
-  weeklyReports WeeklyCoordinationReport[]
-  closedPeriods ClosedWeeklyPeriod[]
+  id                        String                     @id @default(cuid())
+  name                      String?
+  email                     String                     @unique
+  emailVerified             DateTime?
+  password                  String?
+  image                     String?
+  accounts                  Account[]
+  sessions                  Session[]
+  teacher                   Teacher?
+  activityLogs              ActivityLog[]
+  weeklyReports             WeeklyCoordinationReport[]
+  closedPeriods             ClosedWeeklyPeriod[]
   closedTurmaMonthlyPeriods ClosedTurmaMonthlyPeriod[]
-  gradePeriodClosures GradePeriodClosure[]
-  academicYearsClosed AcademicYearClosure[]
-  schoolMemberships SchoolMembership[]
-  lessonPlans LessonPlan[]
-  assessments Assessment[]
-  assessmentAssignments AssessmentAssignment[]
-  presentationResources PresentationResource[]
+  gradePeriodClosures       GradePeriodClosure[]
+  academicYearsClosed       AcademicYearClosure[]
+  schoolMemberships         SchoolMembership[]
+  lessonPlans               LessonPlan[]
+  assessments               Assessment[]
+  assessmentAssignments     AssessmentAssignment[]
+  presentationResources     PresentationResource[]
 }
 
 model School {
-  id        String   @id @default(cuid())
-  name      String
-  logoUrl   String?
-  address   String?
-  website   String?
-  reportEmailTemplate String? @db.Text
-  isActive Boolean @default(true)
-  reportsEnabled Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  name                String
+  logoUrl             String?
+  address             String?
+  website             String?
+  reportEmailTemplate String?  @db.Text
+  isActive            Boolean  @default(true)
+  reportsEnabled      Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  memberships         SchoolMembership[]
-  studentIdentities   StudentIdentity[]
-  turmas              Turma[]
-  activityLogs        ActivityLog[]
-  academicYearClosures AcademicYearClosure[]
-  closedWeeklyPeriods ClosedWeeklyPeriod[]
+  memberships            SchoolMembership[]
+  studentIdentities      StudentIdentity[]
+  turmas                 Turma[]
+  activityLogs           ActivityLog[]
+  academicYearClosures   AcademicYearClosure[]
+  closedWeeklyPeriods    ClosedWeeklyPeriod[]
   creationCodeRedemption SchoolCreationCodeRedemption?
-  lessonPlans LessonPlan[]
-  assessments Assessment[]
-  assessmentAssignments AssessmentAssignment[]
-  presentationResources PresentationResource[]
-  bulletinDebtorImports BulletinDebtorImport[]
+  lessonPlans            LessonPlan[]
+  assessments            Assessment[]
+  assessmentAssignments  AssessmentAssignment[]
+  presentationResources  PresentationResource[]
+  bulletinDebtorImports  BulletinDebtorImport[]
 }
 
 model RootActivityLog {
-  id String @id @default(cuid())
-  actorId String
-  action String
-  schoolId String
-  details Json
+  id        String   @id @default(cuid())
+  actorId   String
+  action    String
+  schoolId  String
+  details   Json
   createdAt DateTime @default(now())
 
   @@index([schoolId, createdAt])
@@ -108,8 +108,8 @@ model BulletinDebtorImport {
   importedAt   DateTime @default(now())
   importedById String
 
-  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  debtors BulletinDebtor[]
+  school     School                    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  debtors    BulletinDebtor[]
   clearances BulletinDebtorClearance[]
 
   @@unique([schoolId, academicYear, periodKey])
@@ -140,10 +140,10 @@ model BulletinDebtorClearance {
 }
 
 model SchoolCreationCodeRedemption {
-  codeHash        String   @id
-  schoolId        String   @unique
+  codeHash         String   @id
+  schoolId         String   @unique
   redeemedByUserId String
-  redeemedAt      DateTime @default(now())
+  redeemedAt       DateTime @default(now())
 
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
 
@@ -158,8 +158,8 @@ model SchoolMembership {
   role      String   @default("COORDENADOR")
   createdAt DateTime @default(now())
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school             School              @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   presentationAccess PresentationAccess?
 
   @@unique([schoolId, userId])
@@ -167,17 +167,17 @@ model SchoolMembership {
 }
 
 model StudentIdentity {
-  id                     String   @id @default(cuid())
-  schoolId               String
-  name                   String
-  username               String   @unique
-  passwordHash           String?
-  activationTokenHash    String?  @unique
-  activationExpiresAt    DateTime?
-  activatedAt            DateTime?
-  active                 Boolean  @default(true)
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  schoolId            String
+  name                String
+  username            String    @unique
+  passwordHash        String?
+  activationTokenHash String?   @unique
+  activationExpiresAt DateTime?
+  activatedAt         DateTime?
+  active              Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   school   School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   students Student[]
@@ -211,9 +211,9 @@ model LessonPlan {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  turma  Turma? @relation(fields: [turmaId], references: [id], onDelete: SetNull)
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turma  Turma?           @relation(fields: [turmaId], references: [id], onDelete: SetNull)
   files  LessonPlanFile[]
 
   @@index([schoolId, userId, updatedAt])
@@ -221,20 +221,20 @@ model LessonPlan {
 }
 
 model AssessmentAssignment {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   schoolId     String
   userId       String
   assessmentId String
   turmaId      String
   maxScore     Float
   dueAt        DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  school     School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  turma      Turma      @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  school     School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user       User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assessment Assessment               @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  turma      Turma                    @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   grades     StudentAssessmentGrade[]
 
   @@unique([assessmentId, turmaId])
@@ -242,15 +242,15 @@ model AssessmentAssignment {
 }
 
 model StudentAssessmentGrade {
-  id           String   @id @default(cuid())
-  assignmentId String
-  studentId    String
-  score        Float?
-  feedback     String   @default("") @db.Text
-  answers      Json     @default("[]")
-  questionScores Json   @default("[]")
-  submittedAt  DateTime?
-  updatedAt    DateTime @updatedAt
+  id             String    @id @default(cuid())
+  assignmentId   String
+  studentId      String
+  score          Float?
+  feedback       String    @default("") @db.Text
+  answers        Json      @default("[]")
+  questionScores Json      @default("[]")
+  submittedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
 
   assignment AssessmentAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
   student    Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -260,22 +260,22 @@ model StudentAssessmentGrade {
 }
 
 model Assessment {
-  id          String   @id @default(cuid())
-  schoolId    String
-  userId      String
-  turmaId     String?
-  title       String
-  subject     String
-  level       String
-  duration    Int?
-  instructions String  @default("") @db.Text
-  questions   Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(cuid())
+  schoolId     String
+  userId       String
+  turmaId      String?
+  title        String
+  subject      String
+  level        String
+  duration     Int?
+  instructions String   @default("") @db.Text
+  questions    Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  turma  Turma? @relation(fields: [turmaId], references: [id], onDelete: SetNull)
+  school      School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turma       Turma?                 @relation(fields: [turmaId], references: [id], onDelete: SetNull)
   assignments AssessmentAssignment[]
 
   @@index([schoolId, userId, updatedAt])
@@ -293,8 +293,8 @@ model PresentationResource {
   size        Int
   createdAt   DateTime @default(now())
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school      School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   lessonPlans LessonPlanFile[]
 
   @@index([schoolId, userId, createdAt])
@@ -305,7 +305,7 @@ model LessonPlanFile {
   resourceId   String
   createdAt    DateTime @default(now())
 
-  lessonPlan LessonPlan @relation(fields: [lessonPlanId], references: [id], onDelete: Cascade)
+  lessonPlan LessonPlan           @relation(fields: [lessonPlanId], references: [id], onDelete: Cascade)
   resource   PresentationResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
 
   @@id([lessonPlanId, resourceId])
@@ -402,44 +402,45 @@ model Teacher {
   role      String   @default("COORDENADOR")
   createdAt DateTime @default(now())
 
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  turmas  Turma[]
-  direccaoAssignments DireccaoTurma[]
-  turmaAssignments TeacherTurma[]
+  user                         User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turmas                       Turma[]
+  direccaoAssignments          DireccaoTurma[]
+  turmaAssignments             TeacherTurma[]
+  subjectAssignments           TeacherSubjectAssignment[]
   internshipStudentAssignments InternshipStudentAssignment[]
   internshipPerformanceReports InternshipPerformanceReport[]
 }
 
 model Turma {
-  id           String   @id @default(cuid())
-  schoolId     String
-  academicYear String   @default("2026/2027")
-  name         String
-  code         String?
-  schedule     String?
-  gradeScale   Int      @default(20)
+  id            String              @id @default(cuid())
+  schoolId      String
+  academicYear  String              @default("2026/2027")
+  name          String
+  code          String?
+  schedule      String?
+  gradeScale    Int                 @default(20)
   educationType TurmaEducationType?
-  isExamClass  Boolean  @default(false)
-  isInternship Boolean  @default(false)
+  isExamClass   Boolean             @default(false)
+  isInternship  Boolean             @default(false)
   coordinatorId String?
-  createdAt    DateTime @default(now())
+  createdAt     DateTime            @default(now())
 
-  school      School   @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  coordinator Teacher? @relation(fields: [coordinatorId], references: [id], onDelete: SetNull)
-  students    Student[]
-  reportDeliveries ReportDelivery[]
-  subjects    Subject[]
-  weeklyReports WeeklyCoordinationReport[]
-  direccaoAssignments DireccaoTurma[]
-  teacherAssignments TeacherTurma[]
-  closedMonthlyPeriods ClosedTurmaMonthlyPeriod[]
-  gradePeriodClosures GradePeriodClosure[]
-  lessonPlans LessonPlan[]
+  school                School                     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  coordinator           Teacher?                   @relation(fields: [coordinatorId], references: [id], onDelete: SetNull)
+  students              Student[]
+  reportDeliveries      ReportDelivery[]
+  subjects              Subject[]
+  weeklyReports         WeeklyCoordinationReport[]
+  direccaoAssignments   DireccaoTurma[]
+  teacherAssignments    TeacherTurma[]
+  closedMonthlyPeriods  ClosedTurmaMonthlyPeriod[]
+  gradePeriodClosures   GradePeriodClosure[]
+  lessonPlans           LessonPlan[]
   assessmentAssignments AssessmentAssignment[]
-  assessments Assessment[]
-  matrizCurricular MatrizCurricular?
-  notasConclusaoPauta NotaConclusaoPauta[]
-  conselhosNotas ConselhoNotas[]
+  assessments           Assessment[]
+  matrizCurricular      MatrizCurricular?
+  notasConclusaoPauta   NotaConclusaoPauta[]
+  conselhosNotas        ConselhoNotas[]
 
   @@unique([schoolId, academicYear, code])
   @@index([schoolId, academicYear])
@@ -459,7 +460,7 @@ model DireccaoTurma {
 model TeacherTurma {
   teacherId String
   turmaId   String
-  isMain    Boolean  @default(false)
+  isMain    Boolean @default(false)
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   turma   Turma   @relation(fields: [turmaId], references: [id], onDelete: Cascade)
@@ -474,48 +475,61 @@ model Subject {
   name      String
   createdAt DateTime @default(now())
 
-  turma Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  turma              Turma                      @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  teacherAssignments TeacherSubjectAssignment[]
 
   @@unique([turmaId, name])
   @@index([turmaId])
 }
 
-model Student {
-  id          String   @id @default(cuid())
-  turmaId     String
-  name        String
-  age         Int?
-  attendance  String?  @default("P")
-  active      Boolean  @default(true)
-  avatarUrl   String?
-  rosterOrder Int?
-  studentIdentityId String?
-  createdAt   DateTime @default(now())
+model TeacherSubjectAssignment {
+  teacherId String
+  subjectId String
+  createdAt DateTime @default(now())
 
-  turma       Turma         @relation(fields: [turmaId], references: [id], onDelete: Cascade)
-  studentIdentity StudentIdentity? @relation(fields: [studentIdentityId], references: [id], onDelete: SetNull)
-  grades      Grade[]
-  assessmentGrades StudentAssessmentGrade[]
-  absences    Absence[]
-  notes       StudentNote[]
-  parents     Parent[]
-  weeklyObservations StudentWeeklyObservation[]
-  reportDeliveries ReportDelivery[]
-  bulletinDebtorClearances BulletinDebtorClearance[]
-  internshipAssignments InternshipStudentAssignment[]
+  teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@id([teacherId, subjectId])
+  @@index([subjectId])
+}
+
+model Student {
+  id                String   @id @default(cuid())
+  turmaId           String
+  name              String
+  age               Int?
+  attendance        String?  @default("P")
+  active            Boolean  @default(true)
+  avatarUrl         String?
+  rosterOrder       Int?
+  studentIdentityId String?
+  createdAt         DateTime @default(now())
+
+  turma                        Turma                         @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  studentIdentity              StudentIdentity?              @relation(fields: [studentIdentityId], references: [id], onDelete: SetNull)
+  grades                       Grade[]
+  assessmentGrades             StudentAssessmentGrade[]
+  absences                     Absence[]
+  notes                        StudentNote[]
+  parents                      Parent[]
+  weeklyObservations           StudentWeeklyObservation[]
+  reportDeliveries             ReportDelivery[]
+  bulletinDebtorClearances     BulletinDebtorClearance[]
+  internshipAssignments        InternshipStudentAssignment[]
   internshipPerformanceReports InternshipPerformanceReport[]
-  examesPauta ExamePauta[]
-  avaliacoesPauta PautaAvaliacaoTrimestral[]
-  notasConclusaoPauta NotaConclusaoPauta[]
-  conselhosNotas ConselhoNotaAluno[]
+  examesPauta                  ExamePauta[]
+  avaliacoesPauta              PautaAvaliacaoTrimestral[]
+  notasConclusaoPauta          NotaConclusaoPauta[]
+  conselhosNotas               ConselhoNotaAluno[]
 
   @@index([turmaId, rosterOrder])
   @@index([studentIdentityId])
 }
 
 model InternshipStudentAssignment {
-  teacherId String
-  studentId String
+  teacherId  String
+  studentId  String
   assignedAt DateTime @default(now())
 
   teacher Teacher @relation(fields: [teacherId], references: [id], onDelete: Cascade)
@@ -526,22 +540,22 @@ model InternshipStudentAssignment {
 }
 
 model InternshipPerformanceReport {
-  id               String   @id @default(cuid())
-  studentId        String
-  teacherId        String?
-  periodStart      DateTime
-  periodEnd        DateTime
-  companyName      String?
-  position         String?
+  id                String   @id @default(cuid())
+  studentId         String
+  teacherId         String?
+  periodStart       DateTime
+  periodEnd         DateTime
+  companyName       String?
+  position          String?
   performanceRating Int
-  strengths        String   @db.Text
-  improvementAreas String   @db.Text
-  comments         String   @db.Text
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  strengths         String   @db.Text
+  improvementAreas  String   @db.Text
+  comments          String   @db.Text
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  teacher Teacher? @relation(fields: [teacherId], references: [id], onDelete: SetNull)
+  student    Student                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher    Teacher?                   @relation(fields: [teacherId], references: [id], onDelete: SetNull)
   deliveries InternshipReportDelivery[]
 
   @@unique([studentId, teacherId, periodStart])
@@ -549,58 +563,58 @@ model InternshipPerformanceReport {
 }
 
 model InternshipReportDelivery {
-  id                String               @id @default(cuid())
-  reportId          String
-  parentId          String?
-  recipientName     String
-  recipientContact  String
-  channel           ReportDeliveryChannel
-  providerEmailId   String?              @unique
-  providerMessageSid String?             @unique
-  status            ReportDeliveryStatus
-  error             String?              @db.Text
-  attemptedAt       DateTime             @default(now())
-  createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
+  id                 String                @id @default(cuid())
+  reportId           String
+  parentId           String?
+  recipientName      String
+  recipientContact   String
+  channel            ReportDeliveryChannel
+  providerEmailId    String?               @unique
+  providerMessageSid String?               @unique
+  status             ReportDeliveryStatus
+  error              String?               @db.Text
+  attemptedAt        DateTime              @default(now())
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
   report InternshipPerformanceReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
-  parent Parent? @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  parent Parent?                     @relation(fields: [parentId], references: [id], onDelete: SetNull)
 
   @@index([reportId, attemptedAt])
   @@index([parentId])
 }
 
 model Parent {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   studentId String
   name      String
   phone     String
   email     String
   createdAt DateTime @default(now())
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student                    Student                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
   internshipReportDeliveries InternshipReportDelivery[]
 
   @@index([studentId])
 }
 
 model ReportDelivery {
-  id             String               @id @default(cuid())
-  turmaId        String
-  studentId      String
-  periodStart    DateTime
-  periodEnd      DateTime
-  recipientName  String?
-  recipientEmail String
-  channel        ReportDeliveryChannel
-  reportType     ReportDeliveryType   @default(MONTHLY)
-  reportUrl      String?
-  providerEmailId String?            @unique
-  status         ReportDeliveryStatus
-  error          String?              @db.Text
-  attemptedAt    DateTime             @default(now())
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  id              String                @id @default(cuid())
+  turmaId         String
+  studentId       String
+  periodStart     DateTime
+  periodEnd       DateTime
+  recipientName   String?
+  recipientEmail  String
+  channel         ReportDeliveryChannel
+  reportType      ReportDeliveryType    @default(MONTHLY)
+  reportUrl       String?
+  providerEmailId String?               @unique
+  status          ReportDeliveryStatus
+  error           String?               @db.Text
+  attemptedAt     DateTime              @default(now())
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
   turma   Turma   @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -610,31 +624,31 @@ model ReportDelivery {
 }
 
 model Grade {
-  id             String              @id @default(cuid())
+  id             String               @id @default(cuid())
   studentId      String
   subject        String
   value          Float
   term           String
   assessmentType GradeAssessmentType?
   trimester      Trimester?
-  createdAt      DateTime            @default(now())
+  createdAt      DateTime             @default(now())
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 }
 
 model MatrizCurricular {
-  id                         String   @id @default(cuid())
-  turmaId                    String   @unique
-  curso                      String
-  classe                     Int
-  pesoCurricular             Float    @default(0.5)
-  pesoEstagio                Float    @default(0.2)
-  pesoPAP                    Float    @default(0.3)
-  exameRecursoDirecto        Boolean  @default(false)
-  limiteFaltasTotal          Int?
-  signatureStampUrl          String?
-  createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  turmaId             String   @unique
+  curso               String
+  classe              Int
+  pesoCurricular      Float    @default(0.5)
+  pesoEstagio         Float    @default(0.2)
+  pesoPAP             Float    @default(0.3)
+  exameRecursoDirecto Boolean  @default(false)
+  limiteFaltasTotal   Int?
+  signatureStampUrl   String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   turma       Turma              @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   disciplinas MatrizDisciplina[]
@@ -643,19 +657,19 @@ model MatrizCurricular {
 }
 
 model MatrizDisciplina {
-  id                  String           @id @default(cuid())
-  matrizId            String
-  disciplina          String
-  componente          PautaComponente  @default(SOCIOCULTURAL)
-  isNuclear           Boolean          @default(false)
-  temExameFinal       Boolean          @default(false)
-  tipoExame           PautaTipoExame   @default(NENHUM)
-  pesoExameEscrito    Float            @default(0.4)
-  pesoExamePratico    Float            @default(0.6)
-  limiteFaltas        Int?
+  id               String          @id @default(cuid())
+  matrizId         String
+  disciplina       String
+  componente       PautaComponente @default(SOCIOCULTURAL)
+  isNuclear        Boolean         @default(false)
+  temExameFinal    Boolean         @default(false)
+  tipoExame        PautaTipoExame  @default(NENHUM)
+  pesoExameEscrito Float           @default(0.4)
+  pesoExamePratico Float           @default(0.6)
+  limiteFaltas     Int?
 
-  matriz MatrizCurricular @relation(fields: [matrizId], references: [id], onDelete: Cascade)
-  exames ExamePauta[]
+  matriz                MatrizCurricular           @relation(fields: [matrizId], references: [id], onDelete: Cascade)
+  exames                ExamePauta[]
   avaliacoesTrimestrais PautaAvaliacaoTrimestral[]
 
   @@unique([matrizId, disciplina])
@@ -699,12 +713,12 @@ model ExamePauta {
 }
 
 model NotaConclusaoPauta {
-  id        String                 @id @default(cuid())
+  id        String                  @id @default(cuid())
   turmaId   String
   studentId String
   tipo      PautaAvaliacaoFinalTipo
   valor     Float
-  updatedAt DateTime               @updatedAt
+  updatedAt DateTime                @updatedAt
 
   turma   Turma   @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -714,19 +728,19 @@ model NotaConclusaoPauta {
 }
 
 model ConselhoNotas {
-  id           String       @id @default(cuid())
-  turmaId      String
-  periodKey    String
-  tipo         ConselhoTipo
-  trimester    Trimester?
-  fase         String?
-  meetingDate  DateTime
-  participantes String      @default("") @db.Text
-  ata          String       @default("") @db.Text
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id            String       @id @default(cuid())
+  turmaId       String
+  periodKey     String
+  tipo          ConselhoTipo
+  trimester     Trimester?
+  fase          String?
+  meetingDate   DateTime
+  participantes String       @default("") @db.Text
+  ata           String       @default("") @db.Text
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  turma       Turma                @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+  turma        Turma               @relation(fields: [turmaId], references: [id], onDelete: Cascade)
   deliberacoes ConselhoNotaAluno[]
 
   @@unique([turmaId, periodKey])
@@ -734,14 +748,14 @@ model ConselhoNotas {
 }
 
 model ConselhoNotaAluno {
-  id                 String   @id @default(cuid())
-  conselhoId         String
-  studentId          String
-  situacaoCalculada  String
-  decisao            String   @default("PENDENTE")
-  comportamento      String?
-  observacao         String   @default("") @db.Text
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(cuid())
+  conselhoId        String
+  studentId         String
+  situacaoCalculada String
+  decisao           String   @default("PENDENTE")
+  comportamento     String?
+  observacao        String   @default("") @db.Text
+  updatedAt         DateTime @updatedAt
 
   conselho ConselhoNotas @relation(fields: [conselhoId], references: [id], onDelete: Cascade)
   student  Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -751,22 +765,22 @@ model ConselhoNotaAluno {
 }
 
 model Absence {
-  id         String    @id @default(cuid())
-  studentId  String
-  subject    String
-  dia        DateTime
-  tempo      String
-  faultType  FaultType @default(FALTA_DE_MATERIAL)
-  notes      String?   @db.Text
-  justified  Boolean   @default(false)
-  justificationTitle String?
-  justificationNotes String? @db.Text
-  attachmentUrl String?
-  attachmentPathname String?
-  attachmentName String?
+  id                    String    @id @default(cuid())
+  studentId             String
+  subject               String
+  dia                   DateTime
+  tempo                 String
+  faultType             FaultType @default(FALTA_DE_MATERIAL)
+  notes                 String?   @db.Text
+  justified             Boolean   @default(false)
+  justificationTitle    String?
+  justificationNotes    String?   @db.Text
+  attachmentUrl         String?
+  attachmentPathname    String?
+  attachmentName        String?
   attachmentContentType String?
-  attachmentSize Int?
-  createdAt  DateTime  @default(now())
+  attachmentSize        Int?
+  createdAt             DateTime  @default(now())
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
@@ -784,14 +798,14 @@ model StudentNote {
 }
 
 model StudentWeeklyObservation {
-  id                String   @id @default(cuid())
-  studentId         String
-  weekStart         DateTime
-  weekEnd           DateTime
-  teacherObservation String  @db.Text
-  behavior          String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  studentId          String
+  weekStart          DateTime
+  weekEnd            DateTime
+  teacherObservation String   @db.Text
+  behavior           String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
@@ -829,7 +843,7 @@ model WeeklyCoordinationReport {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   turma Turma @relation(fields: [turmaId], references: [id], onDelete: Cascade)
 
   @@unique([userId, turmaId, weekStart])
@@ -871,12 +885,12 @@ model ClosedTurmaMonthlyPeriod {
 }
 
 model GradePeriodClosure {
-  id             String                      @id @default(cuid())
+  id             String                     @id @default(cuid())
   turmaId        String
   periodType     GradeClosurePeriodType
   periodKey      String
   assessmentType GradeClosureAssessmentType
-  closedAt       DateTime                    @default(now())
+  closedAt       DateTime                   @default(now())
   closedByUserId String
   reason         String?
 

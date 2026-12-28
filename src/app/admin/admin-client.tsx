@@ -17,8 +17,8 @@ type AdminClientProps = {
   allowAdminCreation?: boolean;
 };
 
-type ExistingTeacher = { id: string; name: string; phone: string | null; role: string; user: { email: string }; turmaAssignments: { turmaId: string; isMain: boolean }[] };
-type ExistingTurma = { id: string; name: string; coordinatorId: string | null };
+type ExistingTeacher = { id: string; name: string; phone: string | null; role: string; user: { email: string }; turmaAssignments: { turmaId: string; isMain: boolean }[]; subjectAssignments: { subjectId: string; subject: { id: string; name: string; turmaId: string } }[] };
+type ExistingTurma = { id: string; name: string; coordinatorId: string | null; subjects: Array<{ id: string; name: string }> };
 
 export function AdminClient({
   title = "Criar professor e atribuir turmas",
@@ -38,6 +38,7 @@ export function AdminClient({
   const [existingTeachers, setExistingTeachers] = useState<ExistingTeacher[]>([]);
   const [existingTurmas, setExistingTurmas] = useState<ExistingTurma[]>([]);
   const [assignmentState, setAssignmentState] = useState<Record<string, string[]>>({});
+  const [subjectAssignmentState, setSubjectAssignmentState] = useState<Record<string, string[]>>({});
   const [assignmentMessage, setAssignmentMessage] = useState("");
   const [resetPassword, setResetPassword] = useState("");
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
@@ -55,6 +56,7 @@ export function AdminClient({
     const schoolTurmaNames = new Set<string>(data.turmas.map((turma: ExistingTurma) => turma.name));
     setSelectedTurmas((current) => current.filter((turmaName) => schoolTurmaNames.has(turmaName)));
     setAssignmentState(Object.fromEntries(data.teachers.map((teacher: ExistingTeacher) => [teacher.id, teacher.turmaAssignments.map((assignment) => assignment.turmaId)])));
+    setSubjectAssignmentState(Object.fromEntries(data.teachers.map((teacher: ExistingTeacher) => [teacher.id, teacher.subjectAssignments.map((assignment) => assignment.subjectId)])));
     const nextTeacherId = data.teachers.some((teacher: ExistingTeacher) => teacher.id === selectedTeacherId) ? selectedTeacherId : data.teachers[0]?.id || "";
     setSelectedTeacherId(nextTeacherId);
     const currentTeacher = data.teachers.find((teacher: ExistingTeacher) => teacher.id === nextTeacherId) ?? data.teachers[0];
@@ -115,7 +117,7 @@ export function AdminClient({
     const response = await fetch("/api/admin/teachers", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teacherId, role: teacherId === selectedTeacherId ? selectedRole : existingTeachers.find((teacher) => teacher.id === teacherId)?.role, phone: teacherId === selectedTeacherId ? teacherPhone : undefined, turmaIds: assignmentState[teacherId] ?? [], mainTurmaIds: teacherId === selectedTeacherId ? mainTurmaIds : [] }),
+      body: JSON.stringify({ teacherId, role: teacherId === selectedTeacherId ? selectedRole : existingTeachers.find((teacher) => teacher.id === teacherId)?.role, phone: teacherId === selectedTeacherId ? teacherPhone : undefined, turmaIds: assignmentState[teacherId] ?? [], mainTurmaIds: teacherId === selectedTeacherId ? mainTurmaIds : [], subjectIds: teacherId === selectedTeacherId ? subjectAssignmentState[teacherId] ?? [] : existingTeachers.find((teacher) => teacher.id === teacherId)?.subjectAssignments.map((assignment) => assignment.subjectId) ?? [] }),
     });
     const data = await response.json();
     setAssignmentMessage(response.ok ? "Atribuições atualizadas." : data.error ?? "Não foi possível atualizar as atribuições.");
@@ -161,6 +163,15 @@ export function AdminClient({
 
   function removeAssignment(turmaId: string) {
     setAssignmentState((current) => ({ ...current, [selectedTeacherId]: selectedTeacherTurmas.filter((id) => id !== turmaId) }));
+    const subjectIdsForTurma = new Set((existingTurmas.find((turma) => turma.id === turmaId)?.subjects ?? []).map((subject) => subject.id));
+    setSubjectAssignmentState((current) => ({ ...current, [selectedTeacherId]: (current[selectedTeacherId] ?? []).filter((id) => !subjectIdsForTurma.has(id)) }));
+  }
+
+  function toggleSubject(subjectId: string) {
+    setSubjectAssignmentState((current) => {
+      const selected = current[selectedTeacherId] ?? [];
+      return { ...current, [selectedTeacherId]: selected.includes(subjectId) ? selected.filter((id) => id !== subjectId) : [...selected, subjectId] };
+    });
   }
 
   function addAssignment() {
@@ -319,6 +330,20 @@ export function AdminClient({
                   </Select>
                   <Button type="button" variant="outline" onClick={addAssignment} disabled={!turmaToAdd}><Plus /> Adicionar turma</Button>
                 </div>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border p-4">
+                <div className="space-y-1"><h3 className="font-semibold">Disciplinas atribuídas</h3><p className="text-sm text-muted-foreground">A conta só poderá abrir mini pautas, registar notas e faltas nas disciplinas marcadas. Os coordenadores também precisam de uma atribuição explícita.</p></div>
+                {selectedTeacherTurmas.length ? selectedTeacherTurmas.map((turmaId) => {
+                  const turma = existingTurmas.find((item) => item.id === turmaId);
+                  if (!turma) return null;
+                  return <fieldset key={turmaId} className="grid gap-2 rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{turma.name}</legend>
+                    {turma.subjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{turma.subjects.map((subject) => {
+                      const checkboxId = `teacher-${selectedTeacher.id}-subject-${subject.id}`;
+                      return <div key={subject.id} className="flex items-center gap-2 rounded-md bg-muted/30 px-3 py-2"><Checkbox id={checkboxId} checked={(subjectAssignmentState[selectedTeacher.id] ?? []).includes(subject.id)} onCheckedChange={() => toggleSubject(subject.id)} /><Label htmlFor={checkboxId} className="cursor-pointer text-sm">{subject.name}</Label></div>;
+                    })}</div> : <p className="text-sm text-muted-foreground">Esta turma ainda não tem disciplinas cadastradas.</p>}
+                  </fieldset>;
+                }) : <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Atribua primeiro uma turma para seleccionar disciplinas.</p>}
               </div>
 
               <Card className="border-border/70 bg-muted/20 shadow-none">

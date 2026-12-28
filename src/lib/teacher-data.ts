@@ -123,10 +123,23 @@ export async function getCoordinatorTurmas(userId: string) {
         where: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } },
         include: { turma: { select: turmaSelect } },
       },
+      subjectAssignments: {
+        where: { subject: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } } },
+        select: { subject: { select: { id: true, name: true, turmaId: true } } },
+      },
     },
   });
   if (!coordinator) return [];
-  const assignedTurmas = coordinator.turmaAssignments.map((assignment) => assignment.turma);
+  const assignedSubjectsByTurma = new Map<string, Set<string>>();
+  for (const assignment of coordinator.subjectAssignments) {
+    const subjects = assignedSubjectsByTurma.get(assignment.subject.turmaId) ?? new Set<string>();
+    subjects.add(assignment.subject.name);
+    assignedSubjectsByTurma.set(assignment.subject.turmaId, subjects);
+  }
+  const assignedTurmas = coordinator.turmaAssignments.map(({ turma }) => ({
+    ...turma,
+    subjects: turma.subjects.filter((subject) => assignedSubjectsByTurma.get(turma.id)?.has(subject.name)),
+  }));
   return assignedTurmas.map(mapTurmaForCoordinator);
 }
 

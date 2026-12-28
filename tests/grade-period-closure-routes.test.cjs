@@ -19,6 +19,7 @@ function loadTypeScript(relativePath, mocks = {}) {
 }
 
 const closureHelpers = loadTypeScript("src/lib/grade-period-closures.ts");
+const teacherSubjectHelpers = { hasTeacherSubjectAssignment: async () => false, getTeacherAssignedSubjectNames: async () => [] };
 const weeklyPeriod = {
   key: "2026-10-05",
   start: new Date("2026-10-05T12:00:00Z"),
@@ -53,6 +54,7 @@ function setupMiniPauta() {
     "@/lib/academic-year-closures": { ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado", isTurmaAcademicYearClosed: async () => false },
     "@/lib/academic-year-access": { academicYearAccessFilter: () => ({}) },
     "@/lib/grade-period-closures": closureHelpers,
+    "@/lib/teacher-subject-access": teacherSubjectHelpers,
   };
   const route = loadTypeScript("src/app/api/mini-pauta/route.ts", mocks);
   const post = (body) => route.POST(new Request("http://localhost/api/mini-pauta", { method: "POST", body: JSON.stringify(body) }));
@@ -88,6 +90,7 @@ function setupStudentRecord() {
     "@/lib/academic-year-closures": { ACADEMIC_YEAR_CLOSED_MESSAGE: "Ano fechado", isStudentAcademicYearClosed: async () => false },
     "@/lib/academic-year-access": { academicYearAccessFilter: () => ({}) },
     "@/lib/grade-period-closures": closureHelpers,
+    "@/lib/teacher-subject-access": teacherSubjectHelpers,
   };
   const route = loadTypeScript("src/app/api/student-record/route.ts", mocks);
   const post = (body) => route.POST(new Request("http://localhost/api/student-record", { method: "POST", body: JSON.stringify(body) }));

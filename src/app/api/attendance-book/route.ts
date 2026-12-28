@@ -6,6 +6,7 @@ import { isTurmaDateClosed } from "@/lib/closed-periods";
 import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
+import { hasTeacherSubjectAssignment } from "@/lib/teacher-subject-access";
 
 const prisma = new PrismaClient();
 
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext) return NextResponse.json({ error: "Selecione uma escola autorizada." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar o livro de ponto." }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
   const turmaId = searchParams.get("turmaId");
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest) {
 
   const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
+  if (schoolContext.role !== "ADMIN" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
 
   const dia = normalizeDay(date);
   const absences = await prisma.absence.findMany({
@@ -78,9 +80,9 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     students: turma.students,
-    subjects: turma.subjects.map((entry) => entry.name),
+    subjects: schoolContext.role === "ADMIN" ? turma.subjects.map((entry) => entry.name) : [subject],
     absences,
-    otherSubjectAbsences,
+    otherSubjectAbsences: schoolContext.role === "ADMIN" ? otherSubjectAbsences : otherSubjectAbsences.map(({ studentId }) => ({ studentId, subject: "Outra disciplina" })),
   });
 }
 
@@ -111,6 +113,7 @@ export async function POST(request: NextRequest) {
     if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
     if (await isTurmaAcademicYearClosed(prisma, schoolContext.schoolId, turmaId)) return NextResponse.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
+    if (schoolContext.role !== "ADMIN" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
 
     const dia = normalizeDay(date);
     if (await isTurmaDateClosed(turmaId, dia, prisma)) {

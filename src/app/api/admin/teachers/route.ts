@@ -40,9 +40,10 @@ export async function GET() {
         phone: true,
         user: { select: { email: true, schoolMemberships: { where: { schoolId: schoolContext.schoolId }, select: { role: true } } } },
         turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { turmaId: true, isMain: true } },
+        subjectAssignments: { where: { subject: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } }, select: { subjectId: true, subject: { select: { id: true, name: true, turmaId: true } } } },
       },
     }),
-    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true, coordinatorId: true } }),
+    prisma.turma.findMany({ where: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, orderBy: { name: "asc" }, select: { id: true, name: true, coordinatorId: true, subjects: { orderBy: { name: "asc" }, select: { id: true, name: true } } } }),
   ]);
 
   return NextResponse.json(
@@ -82,6 +83,11 @@ export async function PATCH(request: Request) {
     const requestedMainTurmaIds: string[] | null = Array.isArray(body.mainTurmaIds)
       ? Array.from(new Set<string>(body.mainTurmaIds.filter((id: unknown): id is string => typeof id === "string")))
       : null;
+    const hasSubjectAssignments = Object.prototype.hasOwnProperty.call(body, "subjectIds");
+    const requestedSubjectIds: string[] = Array.isArray(body.subjectIds)
+      ? Array.from(new Set<string>(body.subjectIds.filter((id: unknown): id is string => typeof id === "string" && Boolean(id.trim())).map((id: string) => id.trim())))
+      : [];
+    if (hasSubjectAssignments && (!Array.isArray(body.subjectIds) || body.subjectIds.some((id: unknown) => typeof id !== "string"))) return NextResponse.json({ error: "A lista de disciplinas atribuídas é inválida." }, { status: 400 });
     const teacher = await prisma.teacher.findFirst({
       where: { id: teacherId, user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { not: "ADMIN" } } } } },
       include: { turmaAssignments: { where: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { turmaId: true, isMain: true } } },
@@ -91,6 +97,8 @@ export async function PATCH(request: Request) {
 
     const validTurmas = await prisma.turma.findMany({ where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
     if (validTurmas.length !== turmaIds.length) return NextResponse.json({ error: "Uma ou mais turmas não foram encontradas" }, { status: 400 });
+    const validSubjects = hasSubjectAssignments ? await prisma.subject.findMany({ where: { id: { in: requestedSubjectIds }, turmaId: { in: turmaIds }, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } }) : [];
+    if (hasSubjectAssignments && validSubjects.length !== requestedSubjectIds.length) return NextResponse.json({ error: "Uma ou mais disciplinas não pertencem às turmas atribuídas nesta escola e ano lectivo." }, { status: 400 });
     if (requestedMainTurmaIds?.some((turmaId) => !turmaIds.includes(turmaId)) || (requestedMainTurmaIds?.length && requestedRole !== "COORDENADOR")) return NextResponse.json({ error: "Os coordenadores principais devem estar atribuídos às turmas" }, { status: 400 });
 
     const existingMainTurmaIds = teacher.turmaAssignments.filter((assignment) => assignment.isMain).map((assignment) => assignment.turmaId);
@@ -113,6 +121,10 @@ export async function PATCH(request: Request) {
       if (requestedRole === "COORDENADOR" && mainTurmaIds.length) {
         await transaction.teacherTurma.updateMany({ where: { teacherId: teacher.id, turmaId: { in: mainTurmaIds } }, data: { isMain: true } });
       }
+      if (hasSubjectAssignments) {
+        await transaction.teacherSubjectAssignment.deleteMany({ where: { teacherId: teacher.id, subject: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } } } });
+        if (requestedSubjectIds.length) await transaction.teacherSubjectAssignment.createMany({ data: requestedSubjectIds.map((subjectId) => ({ teacherId: teacher.id, subjectId })) });
+      }
     });
 
     await createActivityLog({
@@ -121,10 +133,10 @@ export async function PATCH(request: Request) {
       action: "Atualizou o perfil e as atribuições",
       entity: "Teacher",
       entityId: teacher.id,
-      details: { role: requestedRole, mainTurmaIds, previousRole: teacher.role, turmaIds, previousTurmaIds: teacher.turmaAssignments.map((assignment) => assignment.turmaId) },
+      details: { role: requestedRole, mainTurmaIds, previousRole: teacher.role, turmaIds, previousTurmaIds: teacher.turmaAssignments.map((assignment) => assignment.turmaId), subjectIds: hasSubjectAssignments ? requestedSubjectIds : undefined },
     });
 
-    return NextResponse.json({ success: true, role: requestedRole, turmaIds });
+    return NextResponse.json({ success: true, role: requestedRole, turmaIds, ...(hasSubjectAssignments ? { subjectIds: requestedSubjectIds } : {}) });
   } catch (error) {
     console.error("Admin teacher assignment error:", error);
     return NextResponse.json({ error: "Não foi possível atualizar as atribuições" }, { status: 500 });

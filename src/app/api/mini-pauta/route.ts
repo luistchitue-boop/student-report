@@ -8,6 +8,7 @@ import { getSchoolContext } from "@/lib/school-context";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
 import { getGradeAssessmentClosureError } from "@/lib/grade-period-closures";
+import { hasTeacherSubjectAssignment } from "@/lib/teacher-subject-access";
 
 const prisma = new PrismaClient();
 
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext) return NextResponse.json({ error: "Selecione uma escola autorizada." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar mini pautas." }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
   const turmaId = searchParams.get("turmaId") ?? "";
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
   const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
+  if (schoolContext.role !== "ADMIN" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
   const classification = parseGradeClassification(assessmentType, trimester, turma.educationType);
   if (!classification) return NextResponse.json({ error: "O tipo de nota não corresponde ao ensino da turma ou falta selecionar o trimestre." }, { status: 400 });
 
@@ -87,7 +89,7 @@ export async function GET(request: NextRequest) {
     orderBy: { createdAt: "asc" },
   });
 
-  return NextResponse.json({ students: turma.students, subjects: turma.subjects.map((entry) => entry.name), gradeScale: turma.gradeScale, grades, alreadyRecorded: grades.length > 0 });
+  return NextResponse.json({ students: turma.students, subjects: schoolContext.role === "ADMIN" ? turma.subjects.map((entry) => entry.name) : [subject], gradeScale: turma.gradeScale, grades, alreadyRecorded: grades.length > 0 });
 }
 
 export async function POST(request: NextRequest) {
@@ -137,6 +139,7 @@ export async function POST(request: NextRequest) {
     if (gradeClosureError) return NextResponse.json({ error: gradeClosureError }, { status: 403 });
 
     if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
+    if (schoolContext.role !== "ADMIN" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
 
     const turmaStudentIds = new Set(turma.students.map((student) => student.id));
     const validGrades: Array<{ studentId: string; value: number }> = grades.flatMap((entry: { studentId?: unknown; value?: unknown }) => {
