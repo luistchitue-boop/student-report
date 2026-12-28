@@ -16,10 +16,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatPeriodDate, getPeriodLabel, getReportPeriods, isDateInPeriod } from "@/lib/weekly-coordination";
 import { getBulletinTrimesterForReportMonth } from "@/lib/trimester-periods";
 import { DeliveryOverview } from "./delivery-overview";
+import { MissingMtDialog } from "./missing-mt-dialog";
 
 type Turma = {
   id: string;
   name: string;
+  educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
+  gradeScale: number;
   students: number;
   subjects: string[];
   roster: Array<{ id: string; name: string; active: boolean; parents: Array<{ id: string; name: string; email: string; phone: string }> }>;
@@ -40,6 +43,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const [debtorLoading, setDebtorLoading] = useState(false);
   const [debtorError, setDebtorError] = useState("");
   const [debtorTurmaId, setDebtorTurmaId] = useState<string | null>(null);
+  const [missingMtTurmaId, setMissingMtTurmaId] = useState<string | null>(null);
   const [debtorUpdatingId, setDebtorUpdatingId] = useState<string | null>(null);
   const debtorInput = useRef<HTMLInputElement>(null);
   const debtorRequestSequence = useRef(0);
@@ -79,6 +83,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
   const importedDebtorNames = new Set(debtorListReady ? debtorList.names.map(normalizeStudentName) : []);
   const clearedDebtorIds = new Set(debtorListReady ? debtorList.clearedStudentIds : []);
   const debtorTurma = turmas.find((turma) => turma.id === debtorTurmaId);
+  const missingMtTurma = turmas.find((turma) => turma.id === missingMtTurmaId);
   const turmaDebtors = debtorTurma?.roster.filter((student) => student.active && importedDebtorNames.has(normalizeStudentName(student.name))) ?? [];
 
   useEffect(() => {
@@ -524,6 +529,7 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
                             <span className="text-xs font-normal text-muted-foreground">{turma.students} alunos</span>
                           </Label>
                           {canSend && reportType === "TRIMESTER_BULLETIN" && debtorListReady && isSelected && <Button type="button" variant="outline" size="sm" disabled={debtorLoading || Boolean(debtorUpdatingId) || status === "sending"} onClick={() => { setDebtorError(""); setDebtorTurmaId(turma.id); }}>Ver devedores ({turma.roster.filter((student) => student.active && importedDebtorNames.has(normalizeStudentName(student.name)) && !clearedDebtorIds.has(student.id)).length})</Button>}
+                          {canSend && reportType === "TRIMESTER_BULLETIN" && <Button type="button" variant="outline" size="sm" disabled={status === "sending"} onClick={() => { setMessage(""); setMissingMtTurmaId(turma.id); }}>Corrigir MT em falta</Button>}
                           {selectedReportIsMonthly && (
                             <div className="grid gap-2">
                               <div className="flex items-center justify-between gap-2 text-xs">
@@ -617,6 +623,8 @@ export function RelatoriosClient({ turmas, canSend, academicYear }: { turmas: Tu
           </div> : <p className="text-sm text-muted-foreground">Não há alunos desta turma na lista importada.</p>}
         </DialogContent>
       </Dialog>
+
+      <MissingMtDialog open={Boolean(missingMtTurma && reportType === "TRIMESTER_BULLETIN")} onOpenChange={(open) => { if (!open) setMissingMtTurmaId(null); }} turma={missingMtTurma ?? null} trimester={bulletinTrimester} academicYear={academicYear} />
 
       <Card className="shadow-sm">
         <CardHeader>
