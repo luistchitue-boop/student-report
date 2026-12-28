@@ -284,7 +284,7 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
   const effectiveGradeClosureAssessmentTypes = gradeClosureAssessmentTypes.filter((value) => availableGradeClosureTypes.includes(value));
   const selectedGradeClosureRecords = gradeClosures.filter((closure) => closure.periodType === gradeClosurePeriodType && gradeClosurePeriodKeys.includes(closure.periodKey));
 
-  function toggleSelection(current: string[], value: string) {
+  function toggleSelection<T extends string>(current: T[], value: T): T[] {
     return current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
   }
 
@@ -512,7 +512,7 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
         <CardContent className="grid gap-5 pt-5 pb-5">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="radio" name="grade-closure-period-type" checked={gradeClosurePeriodType === "MONTHLY"} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => { setGradeClosurePeriodType("MONTHLY"); setGradeClosurePeriodKeys(monthlyPeriods[0] ? [formatPeriodDate(monthlyPeriods[0].start).slice(0, 7)] : []); setGradeClosureAssessmentTypes(["AC1"]); }} />Fecho mensal · notas AC1 semanais</label>
-            <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="radio" name="grade-closure-period-type" checked={gradeClosurePeriodType === "TRIMESTER"} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => { setGradeClosurePeriodType("TRIMESTER"); setGradeClosurePeriodKeys(["I"]); setGradeClosureAssessmentTypes([]); }} />Fecho trimestral · AC2, NPP ou NPT</label>
+            <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="radio" name="grade-closure-period-type" checked={gradeClosurePeriodType === "TRIMESTER"} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => { setGradeClosurePeriodType("TRIMESTER"); setGradeClosurePeriodKeys(["I"]); setGradeClosureAssessmentTypes(["AC2", "NPP", "NPT"]); }} />Fecho trimestral · AC2, NPP ou NPT</label>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -537,11 +537,12 @@ export function ClosedPeriodsManager({ academicYear }: { academicYear: string })
 
             <fieldset className="grid content-start gap-2 rounded-xl border p-3">
               <legend className="px-1 text-sm font-semibold">Tipos de notas</legend>
+              {gradeClosurePeriodType === "MONTHLY" ? <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={effectiveGradeClosureAssessmentTypes.includes("AC1")} disabled /><span><strong>AC1</strong><span className="block text-xs text-muted-foreground">Avaliações semanais dentro dos meses seleccionados</span></span></label> : availableGradeClosureTypes.length ? availableGradeClosureTypes.map((assessment) => <label key={assessment} className="flex items-start gap-2 text-sm"><input type="checkbox" checked={effectiveGradeClosureAssessmentTypes.includes(assessment)} disabled={action === "saving" || Boolean(academicYearClosure)} onChange={() => setGradeClosureAssessmentTypes((current) => toggleSelection(current, assessment))} /><span><strong>{assessment}</strong>{assessment === "AC2" && <span className="block text-xs text-muted-foreground">Ensino Geral</span>}{assessment === "NPP" && <span className="block text-xs text-muted-foreground">Ensino Técnico</span>}{assessment === "NPT" && <span className="block text-xs text-muted-foreground">Ensino Geral e Técnico</span>}</span></label>) : <p className="text-sm text-muted-foreground">Seleccione uma ou mais turmas para ver os tipos de nota compatíveis. AC2 aplica-se ao Ensino Geral, NPP ao Ensino Técnico e NPT a ambos.</p>}
             </fieldset>
           </div>
 
           <div className="grid gap-2"><Label htmlFor="grade-closure-reason">Motivo do fecho <span className="font-normal text-muted-foreground">(opcional)</span></Label><Textarea id="grade-closure-reason" value={gradeClosureReason} disabled={Boolean(academicYearClosure)} onChange={(event) => setGradeClosureReason(event.target.value)} placeholder="Ex.: Classificações confirmadas pelo conselho" rows={2} /></div>
-          <Button type="button" variant="destructive" className="w-fit" disabled={action === "saving" || Boolean(academicYearClosure) || !gradeClosureTurmaIds.length || !gradeClosurePeriodKeys.length || !effectiveGradeClosureAssessmentTypes.length} onClick={() => void changeGradeClosures("closeGradePeriods")}><LockKeyhole /> Fechar avaliações seleccionadas</Button>
+          <Button type="button" variant="destructive" className="w-fit" disabled={action === "saving" || Boolean(academicYearClosure) || !gradeClosureTurmaIds.length || !gradeClosurePeriodKeys.length || !effectiveGradeClosureAssessmentTypes.length} onClick={() => void changeGradeClosures("closeGradePeriods")}><LockKeyhole /> Fechar avaliações seleccionadas ({gradeClosureTurmaIds.length * gradeClosurePeriodKeys.length * effectiveGradeClosureAssessmentTypes.length})</Button>
 
           <div className="grid gap-3 border-t pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Fechos de avaliações seleccionados</h3><Badge variant="secondary">{selectedGradeClosureRecords.length} fecho(s)</Badge></div>
