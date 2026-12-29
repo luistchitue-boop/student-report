@@ -54,8 +54,8 @@ test("merit certificate PDF creates one branded page per qualified student", asy
   mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
   const { generateMeritBoardPdf } = mod.exports;
   const result = generateMeritBoardPdf({ schoolName: "Complexo Escolar", schoolAddress: "Huambo", schoolWebsite: "https://escola.example", academicYear: "2025/2026", trimester: "III", logo: { data: "data:image/png;base64,logo", format: "PNG" }, qrCode: { data: "data:image/png;base64,qr", format: "PNG" }, certificates: [
-    { id: "ana", name: "Ana Manuel", turmaName: "8 A", subjects: [{ disciplina: "Matemática", mt: 16 }], avatar: { data: "data:image/png;base64,avatar", format: "PNG" } },
-    { id: "bruno", name: "Bruno Paulo", turmaName: "8 B", subjects: [{ disciplina: "Português", mt: 17 }], avatar: null },
+    { id: "ana", name: "Ana Manuel", turmaName: "8 A", educationType: "ENSINO_GERAL", subjects: [{ disciplina: "Matemática", mt: 16 }], avatar: { data: "data:image/png;base64,avatar-a", format: "PNG" } },
+    { id: "bruno", name: "Bruno Paulo", turmaName: "8 B", educationType: "ENSINO_TECNICO", subjects: [{ disciplina: "Português", mt: 17 }], avatar: { data: "data:image/png;base64,avatar-b", format: "PNG" } },
   ] });
   assert.equal(result.byteLength, 16);
   assert.equal(created[0].options.format, "a4");
@@ -63,9 +63,14 @@ test("merit certificate PDF creates one branded page per qualified student", asy
   assert.equal(created[0].pages, 2);
   assert.ok(created[0].images.some(([data]) => data.includes("logo")));
   assert.ok(created[0].images.some(([data]) => data.includes("qr")));
-  assert.ok(created[0].images.some(([data]) => data.includes("avatar")));
+  const avatarImages = created[0].images.filter(([data]) => data.includes("avatar-"));
+  assert.equal(avatarImages.length, 2);
+  assert.notEqual(avatarImages[0][6], avatarImages[1][6], "different students need different image aliases");
   assert.ok(created[0].texts.some((text) => text.includes("QUADRO DE MÉRITO / III TRIMESTRE")));
-  assert.ok(created[0].texts.includes("A DIRECÇÃO DA ESCOLA"));
+  assert.ok(created[0].texts.includes("Margarido António"));
+  assert.ok(created[0].texts.includes("Isaías Chitue"));
+  assert.ok(created[0].texts.includes("Complexo Escolar Privado do Huambo"));
+  assert.ok(created[0].texts.includes("Instituto Médio Privado Politécnico do Huambo"));
   assert.ok(created[0].circles > 0);
 });
 

@@ -67,6 +67,7 @@ export async function GET(request: Request) {
       name: student.name,
       avatarUrl: student.avatarUrl,
       turmaName: turma.name,
+      educationType: turma.educationType,
       subjects: calculateStudentBulletinGrades({
         grades: student.grades.map((grade) => ({ subject: grade.subject, value: Number(grade.value), term: grade.term, assessmentType: grade.assessmentType, trimester: grade.trimester, createdAt: grade.createdAt })),
         academicYear: turma.academicYear,

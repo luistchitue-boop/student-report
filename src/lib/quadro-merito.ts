@@ -3,6 +3,7 @@ export type MeritStudentInput = {
   name: string;
   avatarUrl?: string | null;
   turmaName: string;
+  educationType: "ENSINO_GERAL" | "ENSINO_TECNICO" | null;
   subjects: Array<{ disciplina: string; mt: number | null }>;
 };
 
