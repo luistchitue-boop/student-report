@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Award, BarChart3, BookOpenCheck, CircleAlert, LoaderCircle, TrendingDown, Users } from "lucide-react";
+import { Award, BarChart3, BookOpenCheck, CircleAlert, Download, LoaderCircle, TrendingDown, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { generateTrimestralStatisticsPdf, type StatisticsPaperSize } from "@/lib/trimestral-statistics-pdf";
 
 type Turma = { id: string; name: string };
 type SubjectStat = { subject: string; positiveCount: number; negativeCount: number; assessedCount: number; average: number | null; passRate: number | null };
@@ -30,11 +32,13 @@ function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
 }
 
-export function TrimesterStatisticsClient({ turmas, initialTurmaId }: { turmas: Turma[]; initialTurmaId: string }) {
+export function TrimesterStatisticsClient({ turmas, initialTurmaId, school }: { turmas: Turma[]; initialTurmaId: string; school: { name: string; logoDataUrl: string | null; qrTarget: string | null } }) {
   const [turmaId, setTurmaId] = useState(initialTurmaId);
   const [trimester, setTrimester] = useState<"I" | "II" | "III">("I");
   const [data, setData] = useState<ResponseData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [paperSize, setPaperSize] = useState<StatisticsPaperSize>("a4");
   const [error, setError] = useState("");
   const selectedTurma = turmas.find((turma) => turma.id === turmaId);
   const subjectsForChart = useMemo(() => data?.statistics.subjects ?? [], [data]);
@@ -55,6 +59,29 @@ export function TrimesterStatisticsClient({ turmas, initialTurmaId }: { turmas: 
   }, [turmaId, trimester]);
 
   const stats = data?.statistics;
+
+  async function exportPdf() {
+    if (!data || exporting) return;
+    setExporting(true);
+    try {
+      const pdf = await generateTrimestralStatisticsPdf({
+        schoolName: school.name,
+        logoDataUrl: school.logoDataUrl,
+        qrTarget: school.qrTarget,
+        turmaName: data.turma.name,
+        academicYear: data.turma.academicYear,
+        trimester: data.turma.trimester,
+        classe: data.turma.classe,
+        gradeScale: data.turma.gradeScale,
+        ...data.statistics,
+        paperSize,
+      });
+      const safeTurma = data.turma.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "turma";
+      pdf.save(`estatisticas-${data.turma.trimester.toLowerCase()}-${safeTurma}-${paperSize}.pdf`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o PDF.");
+    } finally { setExporting(false); }
+  }
   return <section className="grid gap-5" aria-label="Estatísticas de desempenho trimestral">
     <Card className="overflow-hidden border-border/70 shadow-sm">
       <div className="grid gap-5 bg-gradient-to-br from-primary/[0.08] via-card to-card p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,.8fr)] lg:items-end">
@@ -70,7 +97,7 @@ export function TrimesterStatisticsClient({ turmas, initialTurmaId }: { turmas: 
     {loading && <Card><CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> A calcular as médias do trimestre…</CardContent></Card>}
     {!loading && !error && !turmas.length && <Card className="border-dashed"><CardContent className="py-16 text-center text-sm text-muted-foreground">Não existem turmas disponíveis para análise nesta escola e ano letivo.</CardContent></Card>}
     {!loading && !error && selectedTurma && data && <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-semibold">{data.turma.name}</h3><p className="text-sm text-muted-foreground">{trimesterLabels[trimester]} · {data.turma.classe}.ª classe · Ano letivo {data.turma.academicYear}</p></div><Badge variant="outline">Escala {data.turma.gradeScale}</Badge></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-semibold">{data.turma.name}</h3><p className="text-sm text-muted-foreground">{trimesterLabels[trimester]} · {data.turma.classe}.ª classe · Ano letivo {data.turma.academicYear}</p></div><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">Escala {data.turma.gradeScale}</Badge><Select value={paperSize} onValueChange={(value) => { if (value === "a2" || value === "a3" || value === "a4") setPaperSize(value); }}><SelectTrigger className="h-9 w-28 bg-background" aria-label="Formato do PDF"><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false}><SelectItem value="a4">A4</SelectItem><SelectItem value="a3">A3</SelectItem><SelectItem value="a2">A2</SelectItem></SelectContent></Select><Button type="button" size="sm" onClick={() => void exportPdf()} disabled={exporting || loading}><Download />{exporting ? "A gerar PDF…" : "Exportar PDF"}</Button></div></div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric icon={BarChart3} label="Média da turma" value={numberLabel(stats?.classAverage)} detail="Média de todas as MT disponíveis" />
         <Metric icon={Users} label="Alunos avaliados" value={`${stats?.assessedStudentCount ?? 0} / ${stats?.activeStudentCount ?? 0}`} detail="Com pelo menos uma MT" />

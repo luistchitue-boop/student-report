@@ -470,6 +470,17 @@ nav .nav-active, .sidebar-nav .nav-active { background:#cde5cb; border-radius:4p
 .student-column-track { display:flex; align-items:flex-end; width:100%; height:100%; max-width:3rem; overflow:hidden; border-radius:8px 8px 0 0; background:#edf4ee; }
 .student-column-track span { display:block; width:100%; min-height:0.25rem; border-radius:8px 8px 0 0; background:linear-gradient(180deg,#76aa83,#39755d); }
 .student-column strong { color:#68756d; font-size:0.72rem; }
+.student-chart-panel { border-color:#ead6c8; background:linear-gradient(145deg,#fffdfb,#fff8f1 72%,#f6fbff); box-shadow:0 12px 30px rgba(114,77,52,.055); }
+.student-bar-row:nth-child(5n + 1) .student-bar-track:not(.warm) span,
+.student-column:nth-child(5n + 1) .student-column-track span { background:linear-gradient(90deg,#2563eb,#38bdf8); }
+.student-bar-row:nth-child(5n + 2) .student-bar-track:not(.warm) span,
+.student-column:nth-child(5n + 2) .student-column-track span { background:linear-gradient(90deg,#0f9f8f,#34d399); }
+.student-bar-row:nth-child(5n + 3) .student-bar-track:not(.warm) span,
+.student-column:nth-child(5n + 3) .student-column-track span { background:linear-gradient(90deg,#7c3aed,#c084fc); }
+.student-bar-row:nth-child(5n + 4) .student-bar-track:not(.warm) span,
+.student-column:nth-child(5n + 4) .student-column-track span { background:linear-gradient(90deg,#ea580c,#fbbf24); }
+.student-bar-row:nth-child(5n) .student-bar-track:not(.warm) span,
+.student-column:nth-child(5n) .student-column-track span { background:linear-gradient(90deg,#e11d48,#fb7185); }
 .student-tabs { gap:0.45rem !important; padding:0.3rem !important; margin-bottom:1.35rem !important; border:1px solid #e5ece5 !important; border-radius:16px; background:#f7faf6; }
 .student-tab { border-radius:11px; transition:background .18s ease, color .18s ease, box-shadow .18s ease; }
 .student-tab:hover { background:#edf5ee !important; }
@@ -768,6 +779,15 @@ button { font-weight:500; }
 
 @layer base {
   body { min-height:100vh; background:var(--background); color:var(--foreground); font-family:var(--font-sans); }
+}
+
+/* A brighter light-mode chart palette keeps data visualizations distinct from neutral surfaces. */
+:root:not(.dark) {
+  --chart-1: oklch(0.58 0.19 255);
+  --chart-2: oklch(0.58 0.17 155);
+  --chart-3: oklch(0.68 0.16 78);
+  --chart-4: oklch(0.58 0.19 305);
+  --chart-5: oklch(0.59 0.2 28);
 }
 
 @layer components {
