@@ -69,8 +69,9 @@ export async function GET() {
       ],
     },
     orderBy: { updatedAt: "desc" },
+    include: { lessonPlan: { select: { id: true, title: true, subject: true, level: true, objectives: true, lessonDetails: true, resourceUrls: true, turmaId: true, files: { select: { resource: { select: { id: true, name: true, contentType: true, size: true, url: true } } } } } } },
   });
-  return Response.json({ assessments }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
+  return Response.json({ assessments: assessments.map(({ lessonPlan, ...assessment }) => ({ ...assessment, lessonPlan: lessonPlan ? { ...lessonPlan, files: lessonPlan.files.map(({ resource }) => resource) } : null })) }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
 
 export async function POST(request: Request) {
@@ -81,17 +82,26 @@ export async function POST(request: Request) {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
     const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 120) : "";
+    const lessonPlanId = typeof body.lessonPlanId === "string" ? body.lessonPlanId.trim() : "";
     const instructions = typeof body.instructions === "string" ? body.instructions.trim().slice(0, 8000) : "";
     const turmaId = typeof body.turmaId === "string" && body.turmaId ? body.turmaId : null;
     const duration = body.duration === null || body.duration === "" ? null : Number(body.duration);
     const questions = parseQuestions(body.questions);
     const id = typeof body.id === "string" ? body.id : "";
-    if (!title || !subject || !turmaId) return Response.json({ error: "O título, a turma e a disciplina são obrigatórios." }, { status: 400 });
+    if (!title || !subject || !turmaId || !lessonPlanId) return Response.json({ error: "O título, o plano de aula, a turma e a disciplina são obrigatórios." }, { status: 400 });
     if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 300)) return Response.json({ error: "A duração deve estar entre 1 e 300 minutos." }, { status: 400 });
     if (await isTurmaAcademicYearClosed(prisma, access.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
     const turma = await validateTurma(access.userId, access.schoolId, access.role, access.closedAcademicYears, turmaId, subject);
+    const lessonPlan = await prisma.lessonPlan.findFirst({
+      where: { id: lessonPlanId, schoolId: access.schoolId, userId: access.userId },
+      select: { id: true, subject: true, turmaId: true, title: true },
+    });
+    if (!lessonPlan) return Response.json({ error: "O plano de aula não foi encontrado nesta escola ou não lhe pertence." }, { status: 400 });
+    if (lessonPlan.turmaId !== turma.id) return Response.json({ error: "O plano de aula deve pertencer à mesma turma da avaliação." }, { status: 400 });
+    if (lessonPlan.subject.trim().toLocaleLowerCase() !== subject.toLocaleLowerCase()) return Response.json({ error: "A disciplina do plano de aula deve corresponder à disciplina da avaliação." }, { status: 400 });
+    if (await isTurmaAcademicYearClosed(prisma, access.schoolId, lessonPlan.turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
 
-    const data = { title, subject, level: turma.level, instructions, turmaId: turma.id, duration, questions: questions as Prisma.InputJsonValue };
+    const data = { title, subject, level: turma.level, instructions, turmaId: turma.id, lessonPlanId: lessonPlan.id, duration, questions: questions as Prisma.InputJsonValue };
     const assessment = id
       ? await prisma.$transaction(async (transaction) => {
           const owned = await transaction.assessment.findFirst({ where: { id, schoolId: access.schoolId, userId: access.userId }, select: { id: true, turmaId: true } });
