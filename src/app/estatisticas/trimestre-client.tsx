@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Award, BarChart3, BookOpenCheck, CircleAlert, Download, LoaderCircle, TrendingDown, Users } from "lucide-react";
+import { Award, BarChart3, BookOpenCheck, CircleAlert, Download, LoaderCircle, Medal, TrendingDown, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,6 +38,7 @@ export function TrimesterStatisticsClient({ turmas, initialTurmaId, school }: { 
   const [data, setData] = useState<ResponseData | null>(null);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportingMerit, setExportingMerit] = useState(false);
   const [paperSize, setPaperSize] = useState<StatisticsPaperSize>("a4");
   const [error, setError] = useState("");
   const selectedTurma = turmas.find((turma) => turma.id === turmaId);
@@ -82,6 +83,29 @@ export function TrimesterStatisticsClient({ turmas, initialTurmaId, school }: { 
       setError(cause instanceof Error ? cause.message : "Não foi possível gerar o PDF.");
     } finally { setExporting(false); }
   }
+
+  async function exportMeritBoards() {
+    if (exportingMerit) return;
+    setExportingMerit(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/estatisticas/merit?trimester=${trimester}`, { cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(result.error ?? "Não foi possível gerar o quadro de mérito.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = `quadro-de-merito-${trimester.toLowerCase()}.pdf`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível gerar o quadro de mérito.");
+    } finally { setExportingMerit(false); }
+  }
+
   return <section className="grid gap-5" aria-label="Estatísticas de desempenho trimestral">
     <Card className="overflow-hidden border-border/70 shadow-sm">
       <div className="grid gap-5 bg-gradient-to-br from-primary/[0.08] via-card to-card p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,.8fr)] lg:items-end">
@@ -90,6 +114,7 @@ export function TrimesterStatisticsClient({ turmas, initialTurmaId, school }: { 
           <label className="grid gap-2 text-sm font-medium">Turma<Select value={turmaId || null} onValueChange={(value) => { setData(null); setLoading(true); setError(""); setTurmaId(value ?? ""); }}><SelectTrigger className="h-10 w-full bg-background"><SelectValue placeholder="Selecione uma turma" /></SelectTrigger><SelectContent alignItemWithTrigger={false}>{turmas.map((turma) => <SelectItem key={turma.id} value={turma.id}>{turma.name}</SelectItem>)}</SelectContent></Select></label>
           <label className="grid gap-2 text-sm font-medium">Trimestre<Select value={trimester} onValueChange={(value) => { if (value === "I" || value === "II" || value === "III") { setData(null); setLoading(true); setError(""); setTrimester(value); } }}><SelectTrigger className="h-10 w-full bg-background"><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false}>{Object.entries(trimesterLabels).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent></Select></label>
         </div>
+        <div className="flex flex-wrap justify-end gap-2 lg:col-span-2"><Button type="button" variant="outline" onClick={() => void exportMeritBoards()} disabled={exportingMerit || !turmas.length}><Medal />{exportingMerit ? "A gerar quadro…" : "Quadro de mérito"}</Button><span className="self-center text-xs text-muted-foreground">Inclui as turmas autorizadas na escala 0–20.</span></div>
       </div>
     </Card>
 
