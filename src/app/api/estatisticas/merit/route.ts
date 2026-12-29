@@ -11,6 +11,7 @@ import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
 import QRCode from "qrcode";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 declare global { var meritBoardPrisma: PrismaClient | undefined; }
 const prisma = globalThis.meritBoardPrisma ?? new PrismaClient();
@@ -87,7 +88,11 @@ export async function GET(request: Request) {
   const logo = await loadTurmaDocumentLogo(context.school);
   const qrTarget = makeSchoolWebsiteQrTarget(context.school.website);
   const qrCode = qrTarget ? await QRCode.toDataURL(qrTarget, { errorCorrectionLevel: "M", margin: 1, width: 256, type: "image/png" }).catch(() => null) : null;
-  const certificates: MeritCertificate[] = await Promise.all(candidates.map(async (student) => ({ ...student, avatar: await loadCircularAvatarDataUrl(student.avatarUrl) })));
+  const certificates: MeritCertificate[] = [];
+  for (const student of candidates) {
+    const avatar = await loadCircularAvatarDataUrl(student.avatarUrl);
+    certificates.push({ ...student, avatar });
+  }
   const bytes = generateMeritBoardPdf({
     schoolName: context.school.name,
     schoolAddress: context.school.address,
