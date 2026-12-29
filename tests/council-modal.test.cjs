@@ -53,4 +53,5 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(text, /councilStudent\?\.subjects \?\? \[\]/);
   assert.match(text, /matrixDisciplineNames\.has\(subject\.disciplina\)/);
   const pautaSource = fs.readFileSync(path.resolve(__dirname, "../src/app/api/pautas/route.ts"), "utf8");
+  assert.match(pautaSource, /const subjects = activeDisciplines\.map/);
 });
