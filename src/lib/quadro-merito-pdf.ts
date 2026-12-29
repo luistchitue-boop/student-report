@@ -89,17 +89,18 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, headerTopMargin + 19);
     }
 
+    pdf.setFont("Rubik", "bold");
     pdf.setTextColor(...darkBlue);
     pdf.setFontSize(19);
     pdf.text(`QUADRO DE MÉRITO / ${trimester} TRIMESTRE`, width / 2, 43, { align: "center" });
-    pdf.setFont("Rubik", "normal");
+    pdf.setFont("Rubik", "bold");
     pdf.setFontSize(12);
-    pdf.setFillColor(...orange);
+    pdf.setTextColor(...darkBlue);
     pdf.text(`Ano Lectivo ${input.academicYear}`, width / 2, 52, { align: "center" });
 
     pdf.setFillColor(210, 205, 194);
-    pdf.circle(width / 2 + 1.2, 76.2, 19.3, "F");
-    pdf.setFillColor(...warmPaper);
+    pdf.circle(width / 2 + 0.6, 75.7, 19.2, "F");
+    pdf.setFillColor(249, 232, 178);
     pdf.circle(width / 2, 75, 18.8, "F");
     if (certificate.avatar) pdf.addImage(certificate.avatar.data, certificate.avatar.format, width / 2 - 17, 58, 34, 34, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
     else {
@@ -146,7 +147,7 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       const cardY = y - cardHeight / 2;
       const contentBaseline = cardY + cardHeight / 2;
 
-      pdf.setFillColor(row % 2 ? 250 : 247, row % 2 ? 237 : 246, row % 2 ? 220 : 238);
+      pdf.setFillColor(row % 2 ? 250 : 237, row % 2 ? 237 : 246, row % 2 ? 220 : 238);
       pdf.roundedRect(x, cardY, columnWidth, cardHeight, 1.4, 1.4, "F");
 
       pdf.setTextColor(...darkBlue);
