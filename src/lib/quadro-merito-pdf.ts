@@ -45,54 +45,41 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const margin = 8;
+  const footerY = height - 24;
+  const headerTopMargin = 6.5;
+  const footerBottomMargin = 6.5;
   const trimester = trimesterLabels[input.trimester];
 
   input.certificates.forEach((certificate, certificateIndex) => {
     if (certificateIndex) pdf.addPage("a4", "landscape");
     pdf.setFillColor(...ivory);
     pdf.rect(0, 0, width, height, "F");
-    pdf.setFillColor(...yellow);
-    for (let row = 0; row < 3; row += 1) {
-      for (let column = 0; column < 10; column += 1) {
-        pdf.circle(width - 49 + column * 2.2, 5.5 + row * 2.2, 0.22, "F");
-      }
-    }
-    for (let row = 0; row < 9; row += 1) {
-      for (let column = 0; column < 3; column += 1) {
-        pdf.setFillColor(row % 2 ? 246 : 239, row % 2 ? 166 : 143, row % 2 ? 106 : 82);
-        pdf.circle(5 + column * 2.1, 38 + row * 4.2, 0.24, "F");
-        pdf.circle(width - 5 - column * 2.1, 38 + row * 4.2, 0.24, "F");
-      }
-    }
-    pdf.setFillColor(...orange);
-    pdf.roundedRect(18, 30, width - 36, 1, 0.5, 0.5, "F");
-    pdf.setFillColor(...yellow);
-    pdf.roundedRect(18, height - 15, width - 36, 0.7, 0.3, 0.3, "F");
+    drawScaledDots(pdf, width, height);
 
-    if (input.logo) pdf.addImage(input.logo.data, input.logo.format, 16, 7, 21, 21, "school-logo", "FAST");
-    if (input.qrCode) pdf.addImage(input.qrCode.data, input.qrCode.format, width - 25, height - 24, 18, 18, "school-website-qr", "FAST");
+    if (input.logo) pdf.addImage(input.logo.data, input.logo.format, margin, headerTopMargin, 20, 20, "school-logo", "FAST");
+    if (input.qrCode) pdf.addImage(input.qrCode.data, input.qrCode.format, width - 25, footerY, 18, 18, "school-website-qr", "FAST");
 
-    const nameX = input.logo ? 42 : margin + 6;
+    const nameX = input.logo ? margin + 26 : margin;
     pdf.setTextColor(...ink);
     pdf.setFont("Rubik", "bold");
     pdf.setFontSize(10.5);
-    pdf.text(fitText(pdf, input.schoolName.toLocaleUpperCase(), width - nameX - 36, 10.5, 7), nameX, 12);
+    pdf.text(fitText(pdf, input.schoolName.toLocaleUpperCase(), width - nameX - 36, 10.5, 7), nameX, headerTopMargin + 6);
     pdf.setFont("Rubik", "normal");
     pdf.setFontSize(7);
     pdf.setTextColor(93, 109, 133);
-    if (input.schoolAddress) pdf.text(fitText(pdf, input.schoolAddress, width - nameX - 35, 7, 5.5), nameX, 17);
+    if (input.schoolAddress) pdf.text(fitText(pdf, input.schoolAddress, width - nameX - 35, 7, 5.5), nameX, headerTopMargin + 11);
     const institution = certificate.educationType ? institutionLabels[certificate.educationType] : "";
     if (institution) {
       pdf.setFont("Rubik", "bold");
       pdf.setTextColor(...orange);
       pdf.setFontSize(6.7);
-      pdf.text(fitText(pdf, institution, width - nameX - 35, 6.7, 5), nameX, 21);
+      pdf.text(fitText(pdf, institution, width - nameX - 35, 6.7, 5), nameX, headerTopMargin + 15);
     }
     if (input.schoolWebsite) {
       pdf.setFont("Rubik", "normal");
       pdf.setTextColor(93, 109, 133);
       pdf.setFontSize(6.7);
-      pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, 25);
+      pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, headerTopMargin + 19);
     }
 
     pdf.setFont("Rubik", "bold");
@@ -121,55 +108,78 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     const studentName = fitText(pdf, certificate.name.toLocaleUpperCase("pt-AO"), width - 44, 23, 13);
     pdf.text(studentName, width / 2, 105, { align: "center" });
     pdf.setFont("Rubik", "normal");
-    pdf.setFontSize(8.5);
+    pdf.setFontSize(9.5);
     pdf.setTextColor(100, 111, 130);
     pdf.text(`Pelo seu excelente desempenho académico e sentido de responsabilidade demonstrados ao longo do ${trimester} trimestre,`, width / 2, 112, { align: "center", maxWidth: width - 48 });
     pdf.text(`enquanto aluno(a) da turma ${certificate.turmaName}, é-lhe atribuído o presente Certificado de Mérito.`, width / 2, 117, { align: "center", maxWidth: width - 48 });
 
-    const tableX = margin;
-    const tableY = 124;
-    const tableWidth = width - margin * 2;
-    const subjectWidth = tableWidth / certificate.subjects.length;
-    const subjectColumns = certificate.subjects.map(({ disciplina }) => disciplina);
-    pdf.setFont("Rubik", "bold");
-    pdf.setFontSize(8.5);
-    subjectColumns.forEach((subject, index) => {
-      const x = tableX + index * subjectWidth;
-      pdf.setFillColor(...darkInk);
-      pdf.setDrawColor(...ivory);
-      pdf.rect(x, tableY, subjectWidth, 10, "FD");
-      pdf.setTextColor(255, 255, 255);
-      pdf.text(fitText(pdf, subject.toLocaleUpperCase(), subjectWidth - 2, 8.5, 6), x + subjectWidth / 2, tableY + 6.5, { align: "center", maxWidth: subjectWidth - 2 });
-    });
-    const studentColumns = certificate.subjects.map(({ mt }) => new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(mt)));
-    studentColumns.forEach((value, index) => {
-      const x = tableX + index * subjectWidth;
-      pdf.setFillColor(...warmPaper);
-      pdf.setDrawColor(...ivory);
-      pdf.rect(x, tableY + 10, subjectWidth, 13, "FD");
-      pdf.setTextColor(35, 48, 69);
-      pdf.setFont("Rubik", "bold");
-      pdf.setFontSize(11);
-      pdf.text(value, x + subjectWidth / 2, tableY + 18.5, { align: "center", maxWidth: subjectWidth - 2 });
-    });
+    const barsX = margin;
+    const barsY = 124;
+    const barsWidth = width - margin * 2;
+    const columns = certificate.subjects.length <= 4 ? 1 : certificate.subjects.length <= 8 ? 2 : 3;
+    const columnGap = 7;
+    const columnWidth = (barsWidth - columnGap * (columns - 1)) / columns;
+    const rows = Math.ceil(certificate.subjects.length / columns);
+    const rowHeight = rows <= 3 ? 9 : 6.5;
 
-    pdf.setFont("Rubik", "normal");
-    pdf.setFontSize(6.5);
-    pdf.setTextColor(100, 111, 130);
-    pdf.text(`Reconhecimento referente às ${certificate.subjects.length} disciplinas da matriz curricular.`, width / 2, 160, { align: "center" });
+    pdf.setFont("Rubik", "bold");
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(...darkBlue);
+    pdf.text("DESEMPENHO POR DISCIPLINA", barsX, barsY + 4);
+
+    certificate.subjects.forEach((subject, index) => {
+      const column = columns === 1 ? 0 : index % columns;
+      const row = columns === 1 ? index : Math.floor(index / columns);
+      const x = barsX + column * (columnWidth + columnGap);
+      const y = barsY + 10 + row * rowHeight;
+      const labelWidth = columns === 1 ? 58 : 43;
+      const valueWidth = 18;
+      const barStartX = x + labelWidth;
+      const barWidth = columnWidth - labelWidth - valueWidth - 3;
+      const cardHeight = rowHeight - 0.8;
+      const cardY = y - cardHeight / 2;
+      const contentBaseline = cardY + cardHeight / 2;
+
+      pdf.setFillColor(row % 2 ? 250 : 247, row % 2 ? 237 : 246, row % 2 ? 220 : 238);
+      pdf.roundedRect(x, cardY, columnWidth, cardHeight, 1.4, 1.4, "F");
+
+      pdf.setTextColor(...darkBlue);
+      pdf.setFont("Rubik", "bold");
+      pdf.setFontSize(columns === 1 ? 7.2 : 6.3);
+      pdf.text(fitText(pdf, subject.disciplina, labelWidth - 4, columns === 1 ? 7.2 : 6.3, 5), x + 2, contentBaseline, { baseline: "middle" });
+
+      pdf.setFillColor(225, 214, 205);
+      pdf.roundedRect(barStartX, contentBaseline - 1.8, barWidth, 3.6, 1.2, 1.2, "F");
+      const filledWidth = barWidth * Math.max(0, Math.min(20, Number(subject.mt) || 0)) / 20;
+      if (filledWidth > 0) {
+        pdf.setFillColor(...orange);
+        pdf.roundedRect(barStartX, contentBaseline - 1.8, filledWidth, 3.6, 1.2, 1.2, "F");
+      }
+
+      const grade = new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(subject.mt));
+      pdf.setTextColor(...darkBlue);
+      pdf.setFont("Rubik", "bold");
+      pdf.setFontSize(columns === 1 ? 8.5 : 7.2);
+      pdf.text(grade, x + columnWidth - 1, contentBaseline, { align: "right", baseline: "middle" });
+    });
 
     const directorName = certificate.educationType ? directorNames[certificate.educationType] : "________________________";
+    const signatureX = barsX;
+    const signatureWidth = 58;
+    const roleBaseline = height - footerBottomMargin;
+    const nameBaseline = roleBaseline - 6;
+    const lineY = nameBaseline - 6;
     pdf.setDrawColor(...orange);
     pdf.setLineWidth(0.4);
-    pdf.line(width / 2 - 35, 177, width / 2 + 35, 177);
+    pdf.line(signatureX, lineY, signatureX + signatureWidth, lineY);
     pdf.setFont("Rubik", "bold");
     pdf.setFontSize(8.5);
     pdf.setTextColor(...darkBlue);
-    pdf.text(directorName, width / 2, 183, { align: "center" });
+    pdf.text(directorName, signatureX, nameBaseline, { align: "left" });
     pdf.setFont("Rubik", "normal");
     pdf.setFontSize(5.8);
     pdf.setTextColor(115, 127, 144);
-    pdf.text("DIRECTOR(A) DA ESCOLA", width / 2, 188, { align: "center" });
+    pdf.text("DIRECTOR(A) DA ESCOLA", signatureX, roleBaseline, { align: "left" });
   });
 
   return pdf.output("arraybuffer");
@@ -187,5 +197,25 @@ function registerRubik(pdf: jsPDF) {
     pdf.addFont("Rubik-Bold.ttf", "Rubik", "bold");
   } catch {
     // Fall back to jsPDF's built-in fonts if the assets are unavailable.
+  }
+}
+
+function drawScaledDots(pdf: jsPDF, width: number, height: number) {
+  const spacing = 2.35;
+  pdf.setFillColor(250, 236, 218);
+  for (let row = 0; row * spacing <= height; row += 1) {
+    for (let column = 0; column * spacing <= width; column += 1) {
+      const dotX = column * spacing;
+      const dotY = row * spacing;
+      const diagonal = (dotX / width) * 0.72 + (dotY / height) * 0.28;
+      const centreX = 0.72;
+      const centreY = 0.72;
+      const radial = 1 - Math.min(1, Math.hypot((dotX / width - centreX) / 0.68, (dotY / height - centreY) / 0.78));
+      let density = Math.max(0, Math.min(1, diagonal * 0.72 + radial * 0.28));
+      density = density * density * (3 - 2 * density);
+      if (density < 0.035) continue;
+      const radius = 0.10 + density * 0.55;
+      pdf.circle(dotX, dotY, radius, "F");
+    }
   }
 }
