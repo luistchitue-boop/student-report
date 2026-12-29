@@ -98,10 +98,6 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     pdf.setTextColor(...darkBlue);
     pdf.text(`Ano Lectivo ${input.academicYear}`, width / 2, 52, { align: "center" });
 
-    pdf.setFillColor(210, 205, 194);
-    pdf.circle(width / 2 + 0.6, 75.7, 19.2, "F");
-    pdf.setFillColor(249, 232, 178);
-    pdf.circle(width / 2, 75, 18.8, "F");
     if (certificate.avatar) pdf.addImage(certificate.avatar.data, certificate.avatar.format, width / 2 - 17, 58, 34, 34, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
     else {
       pdf.setFont("Rubik", "bold");
