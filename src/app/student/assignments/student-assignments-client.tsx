@@ -10,6 +10,7 @@ import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHead
 import { Textarea } from "@/components/ui/textarea";
 
 type Question = { prompt: string; type: "OPEN" | "CHOICE"; points: number; options: string[] };
+type LessonPlanContext = { id: string; title: string; objectives: string; lessonDetails: string; resourceUrls: string[]; files: Array<{ name: string; url: string; contentType: string; size: number }> };
 type StudentAssignment = {
   id: string;
   title: string;
@@ -17,6 +18,7 @@ type StudentAssignment = {
   level: string;
   duration: number | null;
   instructions: string;
+  lessonPlan: LessonPlanContext | null;
   questions: Question[];
   turmaName: string;
   dueAt: string | null;
@@ -108,6 +110,7 @@ export function StudentAssignmentsClient() {
         {selected && <>
           <DialogHeader className="pr-8"><DialogTitle>{selected.title}</DialogTitle><DialogDescription>{selected.subject} · {selected.turmaName} · Entrega até {dueLabel(selected.dueAt)}</DialogDescription></DialogHeader>
           <div className="rounded-lg border bg-muted/30 p-3 text-sm"><p className="font-medium">Instruções</p><p className="mt-1 whitespace-pre-wrap text-muted-foreground">{selected.instructions || "Leia cada pergunta com atenção e responda com clareza."}</p></div>
+          {selected.lessonPlan && <section className="grid gap-3 rounded-xl border border-primary/20 bg-primary/[0.035] p-4" aria-label="Contexto do plano de aula"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Plano de aula associado</p><h3 className="mt-1 font-semibold">{selected.lessonPlan.title}</h3></div>{selected.lessonPlan.objectives && <div><p className="text-sm font-medium">Objetivos</p><p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{selected.lessonPlan.objectives}</p></div>}{selected.lessonPlan.lessonDetails && <div><p className="text-sm font-medium">Detalhes da aula</p><p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{selected.lessonPlan.lessonDetails}</p></div>}{(selected.lessonPlan.files.length > 0 || selected.lessonPlan.resourceUrls.length > 0) && <div className="grid gap-2 border-t pt-3"><p className="text-sm font-medium">Recursos de apoio</p>{selected.lessonPlan.files.map((file, index) => <a key={`${file.url}-${index}`} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2 text-sm text-primary hover:underline"><span className="min-w-0 truncate">{file.name}</span><span className="shrink-0 text-xs text-muted-foreground">{Math.max(1, Math.round(file.size / 1024))} KB · Abrir</span></a>)}{selected.lessonPlan.resourceUrls.map((url) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="block truncate rounded-lg border bg-background px-3 py-2 text-sm text-primary hover:underline">{url}</a>)}</div>}</section>}
           <div className="grid gap-4">{selected.questions.map((question, index) => <section key={index} className="grid gap-3 rounded-xl border p-3 sm:p-4">
             <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Pergunta {index + 1}</p><p className="mt-1 whitespace-pre-wrap text-sm font-medium">{question.prompt}</p></div><Badge variant="outline" className="shrink-0">{question.points} val.</Badge></div>
             {question.type === "CHOICE" ? <fieldset className="grid gap-2"><legend className="text-sm font-medium">Escolha uma resposta</legend>{question.options.map((option, optionIndex) => <label key={optionIndex} className="flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 text-sm has-checked:border-primary/50 has-checked:bg-primary/5"><input className="mt-0.5 accent-primary" type="radio" name={`student-answer-${selected.id}-${index}`} value={option} checked={answers[index] === option} disabled={Boolean(selected.submittedAt) || expired} onChange={() => setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? option : answer))} /><span>{String.fromCharCode(65 + optionIndex)}. {option}</span></label>)}</fieldset> : <label className="grid gap-2"><span className="text-sm font-medium">A sua resposta</span><Textarea rows={4} maxLength={10000} placeholder="Escreva a sua resposta…" disabled={Boolean(selected.submittedAt) || expired} value={answers[index] ?? ""} onChange={(event) => setAnswers((current) => current.map((answer, answerIndex) => answerIndex === index ? event.target.value : answer))} /></label>}

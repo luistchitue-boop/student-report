@@ -57,7 +57,7 @@ export async function GET() {
     },
     orderBy: [{ dueAt: "asc" }, { createdAt: "desc" }],
     include: {
-      assessment: { select: { id: true, title: true, subject: true, level: true, duration: true, instructions: true, questions: true } },
+      assessment: { select: { id: true, title: true, subject: true, level: true, duration: true, instructions: true, questions: true, turmaId: true, lessonPlan: { select: { id: true, title: true, subject: true, objectives: true, lessonDetails: true, resourceUrls: true, turmaId: true, files: { select: { resource: { select: { name: true, url: true, contentType: true, size: true } } } } } } } },
       turma: { select: { id: true, name: true } },
       grades: { where: { studentId: { in: students.map(({ id }) => id) } }, select: { id: true, studentId: true, answers: true, submittedAt: true, score: true, feedback: true } },
     },
@@ -74,6 +74,20 @@ export async function GET() {
         select: { id: true, studentId: true, answers: true, submittedAt: true, score: true, feedback: true },
       });
     }
+    const linkedPlan = assignment.assessment.lessonPlan;
+    const lessonPlan = linkedPlan
+      && linkedPlan.turmaId === assignment.turmaId
+      && assignment.assessment.turmaId === assignment.turmaId
+      && linkedPlan.subject.trim().toLocaleLowerCase() === assignment.assessment.subject.trim().toLocaleLowerCase()
+      ? {
+          id: linkedPlan.id,
+          title: linkedPlan.title,
+          objectives: linkedPlan.objectives,
+          lessonDetails: linkedPlan.lessonDetails,
+          resourceUrls: linkedPlan.resourceUrls.filter((url) => /^https?:\/\//i.test(url)),
+          files: linkedPlan.files.map(({ resource }) => ({ name: resource.name, url: resource.url, contentType: resource.contentType, size: resource.size })),
+        }
+      : null;
     return {
       id: assignment.id,
       title: assignment.assessment.title,
@@ -81,6 +95,7 @@ export async function GET() {
       level: assignment.assessment.level,
       duration: assignment.assessment.duration,
       instructions: assignment.assessment.instructions,
+      lessonPlan,
       questions: shapeQuestions(assignment.assessment.questions),
       turmaName: assignment.turma.name,
       dueAt: assignment.dueAt,
