@@ -36,10 +36,10 @@ test("merit eligibility requires a 0–20 scale and every MT strictly above 14",
 test("merit certificate PDF creates one branded page per qualified student", async () => {
   const created = [];
   class MockPdf {
-    constructor(options) { this.options = options; this.pages = 1; this.texts = []; this.images = []; this.circles = 0; this.internal = { pageSize: { getWidth: () => 297, getHeight: () => 210 } }; created.push(this); }
+    constructor(options) { this.options = options; this.pages = 1; this.texts = []; this.images = []; this.circles = 0; this.fills = []; this.rectangles = []; this.roundedRectangles = []; this.internal = { pageSize: { getWidth: () => 297, getHeight: () => 210 } }; created.push(this); }
     addPage() { this.pages++; }
-    setFillColor() {} setTextColor() {} setFont() {} setFontSize() {} setDrawColor() {} setLineWidth() {}
-    rect() {} roundedRect() {} line() {} circle() { this.circles++; }
+    setFillColor(...color) { this.fills.push(color); } setTextColor() {} setFont() {} setFontSize() {} setDrawColor() {} setLineWidth() {}
+    rect(...args) { this.rectangles.push(args); } roundedRect(...args) { this.roundedRectangles.push(args); } line() {} circle() { this.circles++; }
     text(value) { this.texts.push(String(value)); }
     getTextWidth(value) { return String(value).length * 2; }
     splitTextToSize(value) { return [String(value)]; }
@@ -72,6 +72,9 @@ test("merit certificate PDF creates one branded page per qualified student", asy
   assert.ok(created[0].texts.includes("Complexo Escolar Privado do Huambo"));
   assert.ok(created[0].texts.includes("Instituto Médio Privado Politécnico do Huambo"));
   assert.ok(created[0].circles > 0);
+  assert.ok(created[0].fills.some(([r, g, b]) => r === 255 && g === 250 && b === 241), "page uses a warm ivory background");
+  assert.equal(created[0].fills.some(([r, g, b]) => r === 255 && g === 255 && b === 255), false, "certificate no longer paints the page or inset pure white");
+  assert.equal(created[0].roundedRectangles.some(([x, y, w, h]) => x === 4 && y === 4 && w > 280 && h > 190), false, "no enclosing blue outline is drawn around the page");
 });
 
 test("merit endpoint exports only eligible students across assigned 0–20 turmas", async () => {

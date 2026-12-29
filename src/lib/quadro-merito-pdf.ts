@@ -14,12 +14,12 @@ export type MeritBoardPdfInput = {
 };
 
 const ink = [44, 71, 107] as const;
-const blue = [76, 131, 197] as const;
 const darkBlue = [33, 67, 112] as const;
-const paleBlue = [225, 235, 248] as const;
 const yellow = [255, 220, 100] as const;
 const orange = [233, 124, 54] as const;
-const softGray = [250, 247, 241] as const;
+const ivory = [255, 250, 241] as const;
+const warmPaper = [250, 237, 220] as const;
+const darkInk = [77, 54, 43] as const;
 const trimesterLabels = { I: "I", II: "II", III: "III" } as const;
 const institutionLabels = {
   ENSINO_GERAL: "Complexo Escolar Privado do Huambo",
@@ -46,12 +46,8 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
 
   input.certificates.forEach((certificate, certificateIndex) => {
     if (certificateIndex) pdf.addPage("a4", "landscape");
-    pdf.setFillColor(255, 255, 255);
+    pdf.setFillColor(...ivory);
     pdf.rect(0, 0, width, height, "F");
-    pdf.setFillColor(...softGray);
-    pdf.roundedRect(7, 7, width - 14, height - 14, 4, 4, "F");
-    pdf.setFillColor(255, 255, 255);
-    pdf.roundedRect(10, 10, width - 20, height - 20, 3, 3, "F");
     pdf.setFillColor(...yellow);
     for (let row = 0; row < 3; row += 1) {
       for (let column = 0; column < 10; column += 1) {
@@ -65,6 +61,10 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
         pdf.circle(width - 5 - column * 2.1, 38 + row * 4.2, 0.24, "F");
       }
     }
+    pdf.setFillColor(...orange);
+    pdf.roundedRect(18, 30, width - 36, 1, 0.5, 0.5, "F");
+    pdf.setFillColor(...yellow);
+    pdf.roundedRect(18, height - 15, width - 36, 0.7, 0.3, 0.3, "F");
 
     if (input.logo) pdf.addImage(input.logo.data, input.logo.format, 16, 7, 21, 21, "school-logo", "FAST");
     if (input.qrCode) pdf.addImage(input.qrCode.data, input.qrCode.format, width - 25, height - 24, 18, 18, "school-website-qr", "FAST");
@@ -92,9 +92,6 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, 25);
     }
 
-    pdf.setFillColor(...orange);
-    pdf.roundedRect(19, 30, width - 38, 1.1, 0.5, 0.5, "F");
-
     pdf.setFont("times", "bold");
     pdf.setTextColor(...darkBlue);
     pdf.setFontSize(18);
@@ -104,13 +101,13 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
 
     pdf.setFillColor(...yellow);
     pdf.circle(width / 2, 75, 20, "F");
-    pdf.setFillColor(...paleBlue);
+    pdf.setFillColor(...warmPaper);
     pdf.circle(width / 2, 75, 18, "F");
     if (certificate.avatar) pdf.addImage(certificate.avatar.data, certificate.avatar.format, width / 2 - 17, 58, 34, 34, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
     else {
       pdf.setFont("times", "bold");
       pdf.setFontSize(20);
-      pdf.setTextColor(...blue);
+      pdf.setTextColor(...orange);
       pdf.text(certificate.name.trim().charAt(0).toLocaleUpperCase(), width / 2, 82, { align: "center" });
     }
     pdf.setFont("times", "bold");
@@ -135,8 +132,8 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     subjectColumns.forEach((subject, index) => {
       const x = index === 0 ? tableX : tableX + ordinalWidth + (index - 1) * subjectWidth;
       const cellWidth = index === 0 ? ordinalWidth : subjectWidth;
-      pdf.setFillColor(...darkBlue);
-      pdf.setDrawColor(255, 255, 255);
+      pdf.setFillColor(...darkInk);
+      pdf.setDrawColor(...ivory);
       pdf.rect(x, tableY, cellWidth, 10, "FD");
       pdf.setTextColor(255, 255, 255);
       const label = index === 0 ? "N.º" : subject;
@@ -146,8 +143,8 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     studentColumns.forEach((value, index) => {
       const x = index === 0 ? tableX : tableX + ordinalWidth + (index - 1) * subjectWidth;
       const cellWidth = index === 0 ? ordinalWidth : subjectWidth;
-      pdf.setFillColor(...paleBlue);
-      pdf.setDrawColor(255, 255, 255);
+      pdf.setFillColor(...warmPaper);
+      pdf.setDrawColor(...ivory);
       pdf.rect(x, tableY + 10, cellWidth, 13, "FD");
       pdf.setTextColor(35, 48, 69);
       pdf.setFont("helvetica", "normal");
@@ -161,23 +158,17 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     pdf.text(`Reconhecimento referente às ${certificate.subjects.length} disciplinas da matriz curricular.`, width / 2, 160, { align: "center" });
 
     const directorName = certificate.educationType ? directorNames[certificate.educationType] : "________________________";
-    pdf.setFillColor(...softGray);
-    pdf.roundedRect(width / 2 - 42, 168, 84, 25, 2, 2, "F");
     pdf.setDrawColor(...orange);
-    pdf.setLineWidth(0.35);
-    pdf.line(width / 2 - 31, 179, width / 2 + 31, 179);
+    pdf.setLineWidth(0.4);
+    pdf.line(width / 2 - 35, 177, width / 2 + 35, 177);
     pdf.setFont("times", "bold");
-    pdf.setFontSize(8);
+    pdf.setFontSize(8.5);
     pdf.setTextColor(...darkBlue);
-    pdf.text(directorName, width / 2, 184, { align: "center" });
+    pdf.text(directorName, width / 2, 183, { align: "center" });
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(5.8);
     pdf.setTextColor(115, 127, 144);
-    pdf.text("DIRECTOR(A) DA ESCOLA", width / 2, 189, { align: "center" });
-
-    pdf.setDrawColor(...blue);
-    pdf.setLineWidth(0.6);
-    pdf.roundedRect(4, 4, width - 8, height - 8, 2.5, 2.5, "S");
+    pdf.text("DIRECTOR(A) DA ESCOLA", width / 2, 188, { align: "center" });
   });
 
   return pdf.output("arraybuffer");
