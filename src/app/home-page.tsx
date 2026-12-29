@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, ArrowRight, BadgeCheck, BookOpenCheck, Building2, ClipboardCheck, FileBarChart2, GraduationCap, Presentation, ShieldCheck, Users } from "lucide-react";
+import { Activity, ArrowRight, BadgeCheck, BarChart3, BookOpenCheck, Building2, ClipboardCheck, FileBarChart2, GraduationCap, Presentation, ShieldCheck, Users } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { PageHeaderCard } from "@/components/page-header-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 
 const actions = [
   { title: "Turmas", description: "Consultar turmas, alunos e registos.", href: "/turmas", icon: Users, roles: ["ADMIN", "DIRECCAO", "COORDENADOR", "PROFESSOR"] },
+  { title: "Estatísticas", description: "Analisar as médias trimestrais por disciplina e turma.", href: "/estatisticas", icon: BarChart3, roles: ["ADMIN", "DIRECCAO", "COORDENADOR"] },
   { title: "Relatórios", description: "Preparar e acompanhar relatórios.", href: "/admin/relatorios", icon: FileBarChart2, roles: ["ADMIN", "DIRECCAO"] },
   { title: "Coordenação", description: "Rever a atividade semanal.", href: "/controlo", icon: ClipboardCheck, roles: ["ADMIN", "DIRECCAO"] },
   { title: "Biométrico", description: "Registar a coordenação semanal.", href: "/biometrico", icon: ClipboardCheck, roles: ["COORDENADOR"] },

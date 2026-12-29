@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type ComponentProps } from "react";
 import {
   BadgeCheck,
+  BarChart3,
   BookOpenCheck,
   Building2,
   ClipboardCheck,
@@ -97,6 +98,10 @@ export function AppSidebar({
   ];
   const coordinationItems: NavItem[] = [];
   const managementItems: NavItem[] = [];
+
+  if (["ADMIN", "DIRECCAO", "COORDENADOR"].includes(appRole ?? "")) {
+    mainItems.push({ label: "Estatísticas", href: "/estatisticas", icon: BarChart3 });
+  }
 
   if (appRole === "COORDENADOR") {
     coordinationItems.push(

@@ -19,6 +19,7 @@ const sectionTitles = {
   controlo: "Controlo",
   relatorios: "Relatórios escolares",
   pautas: "Pautas escolares",
+  estatisticas: "Estatísticas trimestrais",
   logs: "Registo de atividade",
   internships: "Relatórios de estágio",
   presentations: "Apresentações",
