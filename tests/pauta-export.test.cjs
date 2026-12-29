@@ -147,11 +147,25 @@ test("general-education exports label and use AC2 instead of NPP", async () => {
   await document.cleanup();
 });
 
-test("technical trimester pauta keeps ten subjects in one A3 subject band", async () => {
-  const manySubjects = Array.from({ length: 10 }, (_, index) => ({ disciplina: `Disciplina ${index + 1}`, componente: index < 3 ? "SOCIOCULTURAL" : index < 6 ? "CIENTIFICA" : "TECNICA_PRATICA", mac: 12, npp: 13, npt: 14, mt: 13, mfd: 13 }));
+test("technical A3 trimester pauta paginates wide numeric columns clearly and includes logo and school QR", async () => {
+  const manySubjects = Array.from({ length: 10 }, (_, index) => ({ disciplina: `Disciplina ${index + 1}`, componente: index < 3 ? "SOCIOCULTURAL" : index < 6 ? "CIENTIFICA" : "TECNICA_PRATICA", mac: index === 0 ? 19.99 : 12, npp: 13, npt: 14, mt: 13, mfd: 13 }));
   const disciplines = manySubjects.map(({ disciplina, componente }) => ({ disciplina, componente }));
-  const bytes = generatePautaPdf({ ...pauta, disciplinas: disciplines, students: [{ ...pauta.students[0], subjects: manySubjects }] });
-  assert.equal((await PDFDocument.load(bytes)).getPageCount(), 1);
+  const logo = `data:image/png;base64,${(await require("sharp")({ create: { width: 3, height: 3, channels: 3, background: { r: 210, g: 120, b: 80 } } }).png().toBuffer()).toString("base64")}`;
+  const qr = await require("qrcode").toDataURL("https://school.example");
+  const bytes = generatePautaPdf({ ...pauta, schoolLogo: logo, schoolQrCode: qr, disciplinas: disciplines, students: [{ ...pauta.students[0], subjects: manySubjects }] });
+  const document = await PDFDocument.load(bytes);
+  assert.equal(document.getPageCount(), 2, "split into two readable subject bands instead of squeezing all marks into one A3 sheet");
+  const rawPdf = Buffer.from(bytes).toString("latin1");
+  assert.ok(rawPdf.includes("/Subtype /Image"), "PDF embeds the school logo and QR images");
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const parsed = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true }).promise;
+  const textPages = await Promise.all([1, 2].map(async (pageNumber) => {
+    const page = await parsed.getPage(pageNumber);
+    return (await page.getTextContent()).items.filter((item) => "str" in item).map((item) => item.str).join(" ");
+  }));
+  assert.ok(textPages.some((text) => text.includes("19,99")), "a high-precision mark remains readable in its cell");
+  assert.ok(textPages.every((text) => text.includes("PAUTA")), "each subject band repeats the pauta header");
+  await parsed.cleanup();
 });
 
 test("final pauta XLSX contains final grade, situation, and 13th-class CFC columns", () => {

@@ -128,6 +128,9 @@ function setupPautas() {
     "@/lib/report-observations": {},
     "@/lib/report-avatar": {},
     "@/lib/pauta-signature-stamp": {},
+    "@/lib/turma-documents-pdf": { loadTurmaDocumentLogo: async () => null },
+    "@/lib/school-report-email": { makeSchoolWebsiteQrTarget: () => null },
+    "qrcode": { toDataURL: async () => null },
     "@/lib/grade-period-closures": closureHelpers,
   };
   const route = loadTypeScript("src/app/api/pautas/route.ts", mocks);

@@ -14,6 +14,9 @@ import { lastTrimesterMonthBehavior } from "@/lib/report-observations";
 import { loadCircularAvatarDataUrl } from "@/lib/report-avatar";
 import { loadPautaSignatureStamp } from "@/lib/pauta-signature-stamp";
 import { getGradePeriodClosureError, getGradeTrimesterMonths } from "@/lib/grade-period-closures";
+import { loadTurmaDocumentLogo } from "@/lib/turma-documents-pdf";
+import { makeSchoolWebsiteQrTarget } from "@/lib/school-report-email";
+import QRCode from "qrcode";
 
 const prisma = new PrismaClient();
 const roles = ["ADMIN", "DIRECCAO"];
@@ -186,6 +189,13 @@ export async function GET(request: NextRequest) {
     let signatureStamp;
     try { signatureStamp = await loadPautaSignatureStamp(turma.matrizCurricular.signatureStampUrl, access.school.schoolId, turma.id); }
     catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível carregar a assinatura." }, { status: 502 }); }
+    const [schoolLogo, schoolQrCode] = await Promise.all([
+      loadTurmaDocumentLogo(access.school.school),
+      (() => {
+        const target = makeSchoolWebsiteQrTarget(access.school.school.website);
+        return target ? QRCode.toDataURL(target, { errorCorrectionLevel: "M", margin: 1, width: 256, type: "image/png" }).catch(() => null) : null;
+      })(),
+    ]);
     const merged = await PDFDocument.create();
     for (const student of activeStudents) {
       const sourceGrades = turma.students.find((entry) => entry.id === student.id)?.grades ?? [];
@@ -208,6 +218,8 @@ export async function GET(request: NextRequest) {
         behavior: lastTrimesterMonthBehavior(observationsByStudent.get(student.id) ?? [], bounds.endExclusive),
         avatar: await loadCircularAvatarDataUrl(student.avatarUrl),
         signatureStamp,
+        logo: schoolLogo ? { data: schoolLogo, format: "PNG" as const } : null,
+        qrCode: schoolQrCode ? { data: schoolQrCode, format: "PNG" as const } : null,
       });
       const pdf = await PDFDocument.load(bytes);
       for (const page of await merged.copyPages(pdf, pdf.getPageIndices())) merged.addPage(page);
@@ -254,7 +266,16 @@ export async function GET(request: NextRequest) {
         })),
       })),
     };
-    const bytes = format === "pdf" ? generatePautaPdf(exportData) : generatePautaXlsx(exportData);
+    const pdfBranding = format === "pdf" ? await Promise.all([
+      loadTurmaDocumentLogo(access.school.school),
+      (() => {
+        const target = makeSchoolWebsiteQrTarget(access.school.school.website);
+        return target ? QRCode.toDataURL(target, { errorCorrectionLevel: "M", margin: 1, width: 256, type: "image/png" }).catch(() => null) : null;
+      })(),
+    ]) : [null, null];
+    const bytes = format === "pdf"
+      ? generatePautaPdf({ ...exportData, schoolLogo: pdfBranding[0], schoolQrCode: pdfBranding[1] })
+      : generatePautaXlsx(exportData);
     const filename = `pauta-${reportType.toLocaleLowerCase()}-${turma.name.toLocaleLowerCase().replace(/[^\p{L}\p{N}-]+/gu, "-")}${reportType === "TRIMESTRAL" ? `-${trimester.toLowerCase()}` : ""}.${format}`;
     return new Response(new Uint8Array(bytes), { headers: { "Content-Type": format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
   }

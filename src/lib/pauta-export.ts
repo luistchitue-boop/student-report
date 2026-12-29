@@ -11,6 +11,8 @@ export type PautaDisciplinaExport = { disciplina: string; componente: PautaCompo
 export type PautaExportData = {
   schoolName: string;
   schoolAddress?: string | null;
+  schoolLogo?: string | null;
+  schoolQrCode?: string | null;
   turmaName: string;
   academicYear: string;
   curso: string;
@@ -190,7 +192,9 @@ export function generatePautaPdf(data: PautaExportData) {
   const isTrimester = data.reportType === "TRIMESTRAL";
   const behaviorWidth = data.paperSize === "a4" ? 15 : 19;
   const trailingWidth = isTrimester ? behaviorWidth + 18 : (data.classe === 13 ? 54 : 62);
-  const subjectWidth = isTrimester ? 31 : 24;
+  // Four marks must remain individually legible on A4/A3. Split subjects into
+  // additional bands rather than compressing each grade into a tiny column.
+  const subjectWidth = isTrimester ? 37 : 24;
   const availableForSubjects = pageWidth - margin * 2 - nameWidth - trailingWidth;
   const subjectsPerBand = Math.max(1, Math.floor(availableForSubjects / subjectWidth));
   const subjectBands = Math.max(1, Math.ceil(subjects.length / subjectsPerBand));
@@ -209,13 +213,17 @@ export function generatePautaPdf(data: PautaExportData) {
     for (let row = 0; row < 3; row += 1) {
       for (let col = 0; col < 14; col += 1) pdf.circle(pageWidth - 37 + col * 2.2, 22 + row * 2.2, 0.18 + ((row * 3 + col * 5) % 4) * 0.05, "F");
     }
+    if (data.schoolLogo) pdf.addImage(data.schoolLogo, data.schoolLogo.startsWith("data:image/jpeg") ? "JPEG" : "PNG", margin, 7, 17, 17, "school-logo", "FAST");
+    if (data.schoolQrCode) pdf.addImage(data.schoolQrCode, "PNG", pageWidth - margin - 17, 7, 17, 17, "school-website-qr", "FAST");
     pdf.setTextColor(...ink);
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(13);
-    pdf.text(data.schoolName, margin, 13, { maxWidth: pageWidth - 80 });
+    const schoolNameX = data.schoolLogo ? margin + 21 : margin;
+    const schoolNameWidth = pageWidth - schoolNameX - margin - (data.schoolQrCode ? 22 : 0);
+    pdf.text(data.schoolName, schoolNameX, 13, { maxWidth: schoolNameWidth });
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(7.5);
-    pdf.text(data.schoolAddress?.trim() || "PAUTAS ESCOLARES", margin, 19, { maxWidth: pageWidth - 80 });
+    pdf.text(data.schoolAddress?.trim() || "PAUTAS ESCOLARES", schoolNameX, 19, { maxWidth: schoolNameWidth });
     pdf.setFillColor(...red);
     pdf.rect(margin, 24, pageWidth - margin * 2, 0.8, "F");
     pdf.setTextColor(...ink);
@@ -251,8 +259,11 @@ export function generatePautaPdf(data: PautaExportData) {
   function cellText(text: string, x: number, y: number, width: number, height: number, bold = false, size = 6.5, color: readonly [number, number, number] = ink) {
     pdf.setTextColor(...color);
     pdf.setFont("helvetica", bold ? "bold" : "normal");
-    pdf.setFontSize(size);
-    pdf.text(text, x + width / 2, y + height / 2 + size * 0.11, { align: "center", maxWidth: width - 1.5 });
+    const availableWidth = Math.max(1, width - 1.2);
+    let fittedSize = size;
+    pdf.setFontSize(fittedSize);
+    while (fittedSize > 4.5 && pdf.getTextWidth(text) > availableWidth) pdf.setFontSize(fittedSize = Math.max(4.5, fittedSize - 0.5));
+    pdf.text(text, x + width / 2, y + height / 2 + fittedSize * 0.11, { align: "center", maxWidth: availableWidth });
   }
 
   let pageNumber = 0;
