@@ -14,7 +14,7 @@ async function getAccess() {
   const session = await auth();
   if (!session?.user?.id) return { error: Response.json({ error: "Inicie sessão para gerir planos de aula." }, { status: 401 }) };
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || schoolContext.role !== "COORDENADOR" || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
+  if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role) || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
     return { error: Response.json({ error: "Não tem acesso aos planos de aula desta escola." }, { status: 403 }) };
   }
   return { userId: session.user.id, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear, closedAcademicYears: schoolContext.closedAcademicYears };

@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || !["ADMIN", "COORDENADOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar mini pautas." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar mini pautas." }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
   const turmaId = searchParams.get("turmaId") ?? "";
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
   const turma = await getAuthorizedTurma(session.user.id, turmaId, schoolContext.schoolId, schoolContext.academicYear, schoolContext.role, schoolContext.closedAcademicYears);
   if (!turma) return NextResponse.json({ error: "Turma not found" }, { status: 404 });
   if (!turma.subjects.some((entry) => entry.name === subject)) return NextResponse.json({ error: "Subject does not belong to this turma" }, { status: 400 });
-  if (schoolContext.role !== "ADMIN" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
+  if (schoolContext.role === "PROFESSOR" && !await hasTeacherSubjectAssignment(prisma, session.user.id, turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a esta disciplina nesta turma." }, { status: 403 });
   const classification = parseGradeClassification(assessmentType, trimester, turma.educationType);
   if (!classification) return NextResponse.json({ error: "O tipo de nota não corresponde ao ensino da turma ou falta selecionar o trimestre." }, { status: 400 });
 
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "COORDENADOR")) return NextResponse.json({ error: "Sem permissão para usar a mini pauta." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Apenas administradores e professores podem registar notas na mini pauta." }, { status: 403 });
 
   try {
     const body = await request.json();

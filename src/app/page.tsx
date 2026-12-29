@@ -34,7 +34,7 @@ export default async function Home() {
     );
   }
   const turmaIds = turmas.map((turma) => turma.id);
-  const canUsePresentations = schoolContext.role === "COORDENADOR"
+  const canUsePresentations = schoolContext.role === "PROFESSOR" || schoolContext.role === "COORDENADOR"
     ? await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)
     : false;
   const activeStudents = turmas.reduce((total, turma) => total + (turma.students ?? 0), 0);

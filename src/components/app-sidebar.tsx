@@ -71,6 +71,7 @@ function roleLabel(role?: string) {
   if (role === "ADMIN") return "Administrador";
   if (role === "DIRECCAO") return "Direção";
   if (role === "COORDENADOR") return "Coordenador";
+  if (role === "PROFESSOR") return "Professor";
   return "Utilizador";
 }
 
@@ -104,6 +105,7 @@ export function AppSidebar({
     );
     if (canUsePresentations) coordinationItems.push({ label: "Área Pedagógica", href: "/presentations", icon: Presentation });
   }
+  if (appRole === "PROFESSOR" && canUsePresentations) coordinationItems.push({ label: "Área Pedagógica", href: "/presentations", icon: Presentation });
   if (appRole === "ADMIN") {
     coordinationItems.push({ label: "Controlo", href: "/controlo", icon: ClipboardCheck });
     managementItems.push(

@@ -71,7 +71,7 @@ export function PresentationAccessClient() {
       <CardHeader className="border-b bg-muted/20">
         <Badge variant="secondary" className="w-fit">RECURSOS DA ESCOLA</Badge>
         <CardTitle className="flex items-center gap-2 text-xl"><Presentation className="size-5 text-primary" /> Acesso a apresentações</CardTitle>
-        <CardDescription>Ative a ferramenta apenas para os coordenadores selecionados. As alterações aplicam-se à escola ativa.</CardDescription>
+        <CardDescription>Os professores têm acesso automático. Aqui pode ativar a ferramenta adicionalmente para coordenadores selecionados; as alterações aplicam-se à escola ativa.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 p-5 sm:p-6">
         {loading ? <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" /> A carregar coordenadores…</div> : coordinators.length ? <>
@@ -96,7 +96,7 @@ export function PresentationAccessClient() {
             })}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-destructive" : "text-muted-foreground"}`}>{message || "Os coordenadores não selecionados não verão nem poderão abrir a ferramenta."}</p>
+            <p role={error ? "alert" : "status"} className={`text-sm ${error ? "text-destructive" : "text-muted-foreground"}`}>{message || "Os coordenadores não selecionados não verão nem poderão abrir a ferramenta. Os professores mantêm o acesso automático."}</p>
             <Button type="button" onClick={save} disabled={saving}><Save /> {saving ? "A guardar…" : "Guardar acessos"}</Button>
           </div>
         </> : <div className="grid gap-3 rounded-lg border border-dashed p-5 text-center">

@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 type AdminClientProps = {
   title?: string;
   eyebrow?: string;
-  defaultRole?: "COORDENADOR" | "DIRECCAO" | "ADMIN";
+  defaultRole?: "PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN";
   allowAdminCreation?: boolean;
 };
 
@@ -22,11 +22,11 @@ type ExistingTurma = { id: string; name: string; coordinatorId: string | null; s
 
 export function AdminClient({
   title = "Criar professor e atribuir turmas",
-  eyebrow = "NOVO COORDENADOR",
-  defaultRole = "COORDENADOR",
+  eyebrow = "NOVO PROFESSOR",
+  defaultRole = "PROFESSOR",
   allowAdminCreation = false,
 }: AdminClientProps) {
-  const [newAccountRole, setNewAccountRole] = useState<"COORDENADOR" | "DIRECCAO" | "ADMIN">(defaultRole);
+  const [newAccountRole, setNewAccountRole] = useState<"PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN">(defaultRole);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -42,7 +42,7 @@ export function AdminClient({
   const [assignmentMessage, setAssignmentMessage] = useState("");
   const [resetPassword, setResetPassword] = useState("");
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
-  const [selectedRole, setSelectedRole] = useState<"COORDENADOR" | "DIRECCAO" | "ADMIN">("COORDENADOR");
+  const [selectedRole, setSelectedRole] = useState<"PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN">("PROFESSOR");
   const [turmaToAdd, setTurmaToAdd] = useState("");
   const [mainTurmaIds, setMainTurmaIds] = useState<string[]>([]);
   const [teacherPhone, setTeacherPhone] = useState("");
@@ -60,7 +60,7 @@ export function AdminClient({
     const nextTeacherId = data.teachers.some((teacher: ExistingTeacher) => teacher.id === selectedTeacherId) ? selectedTeacherId : data.teachers[0]?.id || "";
     setSelectedTeacherId(nextTeacherId);
     const currentTeacher = data.teachers.find((teacher: ExistingTeacher) => teacher.id === nextTeacherId) ?? data.teachers[0];
-    if (currentTeacher) setSelectedRole(currentTeacher.role as "COORDENADOR" | "DIRECCAO" | "ADMIN");
+    if (currentTeacher) setSelectedRole(currentTeacher.role as "PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN");
     if (currentTeacher) setTeacherPhone(currentTeacher.phone ?? "");
     if (currentTeacher) setMainTurmaIds(currentTeacher.turmaAssignments.filter((assignment: { turmaId: string; isMain: boolean }) => assignment.isMain).map((assignment: { turmaId: string }) => assignment.turmaId));
   }
@@ -93,7 +93,7 @@ export function AdminClient({
       }
 
       setStatus("success");
-      const roleLabel = newAccountRole === "ADMIN" ? "Administrador" : newAccountRole === "DIRECCAO" ? "Direção" : "Professor";
+        const roleLabel = newAccountRole === "ADMIN" ? "Administrador" : newAccountRole === "DIRECCAO" ? "Direção" : newAccountRole === "COORDENADOR" ? "Coordenador" : "Professor";
       setMessage(`${roleLabel} criado com sucesso: ${data.teacher.name}`);
       setForm({ name: "", email: "", password: "" });
       setSelectedTurmas([]);
@@ -117,7 +117,7 @@ export function AdminClient({
     const response = await fetch("/api/admin/teachers", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teacherId, role: teacherId === selectedTeacherId ? selectedRole : existingTeachers.find((teacher) => teacher.id === teacherId)?.role, phone: teacherId === selectedTeacherId ? teacherPhone : undefined, turmaIds: assignmentState[teacherId] ?? [], mainTurmaIds: teacherId === selectedTeacherId ? mainTurmaIds : [], subjectIds: teacherId === selectedTeacherId ? subjectAssignmentState[teacherId] ?? [] : existingTeachers.find((teacher) => teacher.id === teacherId)?.subjectAssignments.map((assignment) => assignment.subjectId) ?? [] }),
+      body: JSON.stringify({ teacherId, role: teacherId === selectedTeacherId ? selectedRole : existingTeachers.find((teacher) => teacher.id === teacherId)?.role, phone: teacherId === selectedTeacherId ? teacherPhone : undefined, turmaIds: assignmentState[teacherId] ?? [], mainTurmaIds: teacherId === selectedTeacherId && selectedRole === "COORDENADOR" ? mainTurmaIds : [], subjectIds: teacherId === selectedTeacherId ? subjectAssignmentState[teacherId] ?? [] : existingTeachers.find((teacher) => teacher.id === teacherId)?.subjectAssignments.map((assignment) => assignment.subjectId) ?? [] }),
     });
     const data = await response.json();
     setAssignmentMessage(response.ok ? "Atribuições atualizadas." : data.error ?? "Não foi possível atualizar as atribuições.");
@@ -186,7 +186,7 @@ export function AdminClient({
         <CardHeader className="border-b bg-muted/20">
           <Badge variant="secondary" className="w-fit">{eyebrow}</Badge>
           <CardTitle className="text-xl">{title}</CardTitle>
-          <CardDescription>{newAccountRole === "ADMIN" ? "Crie um administrador com acesso a todas as turmas desta escola." : newAccountRole === "DIRECCAO" ? "Crie uma conta de direção e defina as turmas que poderá acompanhar." : "Crie uma conta de coordenação e atribua as turmas correspondentes."}</CardDescription>
+          <CardDescription>{newAccountRole === "ADMIN" ? "Crie um administrador com acesso a todas as turmas desta escola." : newAccountRole === "DIRECCAO" ? "Crie uma conta de direção e defina as turmas que poderá acompanhar." : newAccountRole === "COORDENADOR" ? "Crie uma conta de coordenação e atribua as turmas correspondentes." : "Crie uma conta de professor; a Área Pedagógica fica disponível automaticamente."}</CardDescription>
         </CardHeader>
         <CardContent className="p-5 sm:p-6">
           <form onSubmit={handleSubmit} className="grid gap-6">
@@ -194,13 +194,14 @@ export function AdminClient({
               <div className="grid max-w-md gap-2">
                 <Label htmlFor="admin-new-role">Perfil da conta</Label>
                 <Select value={newAccountRole} onValueChange={(value) => {
-                  if (value === "COORDENADOR" || value === "ADMIN") {
+                  if (value === "PROFESSOR" || value === "COORDENADOR" || value === "ADMIN") {
                     setNewAccountRole(value);
                     setSelectedTurmas([]);
                   }
                 }}>
                   <SelectTrigger id="admin-new-role" className="h-10 w-full"><SelectValue /></SelectTrigger>
                   <SelectContent alignItemWithTrigger={false}>
+                    <SelectItem value="PROFESSOR">Professor</SelectItem>
                     <SelectItem value="COORDENADOR">Coordenador</SelectItem>
                     <SelectItem value="ADMIN">Administrador da escola</SelectItem>
                   </SelectContent>
@@ -246,7 +247,7 @@ export function AdminClient({
                 <p role={status === "error" ? "alert" : "status"} className={`text-sm ${status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
               ) : <span />}
                 <Button type="submit" disabled={status === "saving"}>
-                <UserRound /> {status === "saving" ? "A guardar..." : newAccountRole === "ADMIN" ? "Criar administrador" : newAccountRole === "DIRECCAO" ? "Criar conta de direção" : "Criar professor"}
+                <UserRound /> {status === "saving" ? "A guardar..." : newAccountRole === "ADMIN" ? "Criar administrador" : newAccountRole === "DIRECCAO" ? "Criar conta de direção" : newAccountRole === "COORDENADOR" ? "Criar coordenador" : "Criar professor"}
               </Button>
             </div>
           </form>
@@ -269,7 +270,7 @@ export function AdminClient({
                     if (!teacherId) return;
                     const teacher = existingTeachers.find((item) => item.id === teacherId);
                     setSelectedTeacherId(teacherId);
-                    setSelectedRole((teacher?.role as "COORDENADOR" | "DIRECCAO" | "ADMIN") ?? "COORDENADOR");
+                    setSelectedRole((teacher?.role as "PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN") ?? "PROFESSOR");
                     setTeacherPhone(teacher?.phone ?? "");
                     setMainTurmaIds(teacher?.turmaAssignments.filter((assignment) => assignment.isMain).map((assignment) => assignment.turmaId) ?? []);
                     setTurmaToAdd("");
@@ -287,9 +288,9 @@ export function AdminClient({
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="admin-account-role">Perfil</Label>
-                  <Select value={selectedRole} onValueChange={(value) => setSelectedRole(value as "COORDENADOR" | "DIRECCAO" | "ADMIN")}>
+                  <Select value={selectedRole} onValueChange={(value) => setSelectedRole(value as "PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN")}>
                     <SelectTrigger id="admin-account-role" className="h-10 w-full data-[size=default]:h-10"><SelectValue /></SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false}><SelectItem value="COORDENADOR">Coordenador</SelectItem><SelectItem value="DIRECCAO">Direção</SelectItem><SelectItem value="ADMIN">Administrador</SelectItem></SelectContent>
+                    <SelectContent alignItemWithTrigger={false}><SelectItem value="PROFESSOR">Professor</SelectItem><SelectItem value="COORDENADOR">Coordenador</SelectItem><SelectItem value="DIRECCAO">Direção</SelectItem><SelectItem value="ADMIN">Administrador</SelectItem></SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">

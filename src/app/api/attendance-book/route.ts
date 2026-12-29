@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || !["ADMIN", "COORDENADOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar o livro de ponto." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar o livro de ponto." }, { status: 403 });
 
   const { searchParams } = new URL(request.url);
   const turmaId = searchParams.get("turmaId");
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "COORDENADOR")) return NextResponse.json({ error: "Sem permissão para usar o livro de ponto." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para usar o livro de ponto." }, { status: 403 });
 
   try {
     const body = await request.json();

@@ -14,7 +14,7 @@ async function getAccess() {
   const session = await auth();
   if (!session?.user?.id) return { error: Response.json({ error: "Inicie sessão para gerir avaliações." }, { status: 401 }) };
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || schoolContext.role !== "COORDENADOR" || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
+  if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role) || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
     return { error: Response.json({ error: "Não tem acesso às avaliações desta escola." }, { status: 403 }) };
   }
   return { userId: session.user.id, schoolId: schoolContext.schoolId, closedAcademicYears: schoolContext.closedAcademicYears };

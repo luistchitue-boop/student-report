@@ -76,7 +76,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "A palavra-passe pertence à conta global do utilizador e não pode ser redefinida por uma escola." }, { status: 403 });
     }
 
-    const requestedRole = body.role === "ADMIN" || body.role === "DIRECCAO" || body.role === "COORDENADOR" ? body.role : "";
+    const requestedRole = ["ADMIN", "DIRECCAO", "COORDENADOR", "PROFESSOR"].includes(body.role) ? body.role as "ADMIN" | "DIRECCAO" | "COORDENADOR" | "PROFESSOR" : "";
     const phone = typeof body.phone === "string" ? body.phone.trim().slice(0, 30) || null : undefined;
     const requestedTurmaIds: unknown[] = Array.isArray(body.turmaIds) ? body.turmaIds : [];
     const turmaIds = [...new Set(requestedTurmaIds.filter((id): id is string => typeof id === "string"))];
@@ -112,7 +112,7 @@ export async function PATCH(request: Request) {
       if (requestedRole !== "COORDENADOR") {
         await transaction.presentationAccess.deleteMany({ where: { schoolId: schoolContext.schoolId, userId: teacher.userId } });
       }
-      await transaction.teacher.update({ where: { id: teacher.id }, data: { ...(phone !== undefined ? { phone } : {}) } });
+      await transaction.teacher.update({ where: { id: teacher.id }, data: { role: requestedRole, ...(phone !== undefined ? { phone } : {}) } });
       await transaction.teacherTurma.deleteMany({ where: { teacherId: teacher.id, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, turmaId: { notIn: turmaIds } } });
       await transaction.teacherTurma.updateMany({ where: { teacherId: teacher.id, turmaId: { in: turmaIds } }, data: { isMain: false } });
       const existingTurmaIds = new Set(teacher.turmaAssignments.map((assignment) => assignment.turmaId));
@@ -208,11 +208,12 @@ export async function POST(request: Request) {
         .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
         .map((value) => value.trim()),
     )];
-    const requestedRole = body.role === "ADMIN" ? "ADMIN" : body.role === "DIRECCAO" ? "DIRECCAO" : "COORDENADOR";
+    const requestedRole = body.role === undefined || body.role === null || body.role === "" ? "PROFESSOR" : ["ADMIN", "DIRECCAO", "COORDENADOR", "PROFESSOR"].includes(body.role) ? body.role as "ADMIN" | "DIRECCAO" | "COORDENADOR" | "PROFESSOR" : "";
 
     if (!name || !email || !password) {
       return NextResponse.json({ error: "Nome, email e senha são obrigatórios" }, { status: 400 });
     }
+    if (!requestedRole) return NextResponse.json({ error: "Perfil inválido" }, { status: 400 });
 
     if (requestedRole !== "ADMIN" && turmaNames.length === 0) {
       return NextResponse.json({ error: "Selecione pelo menos uma turma" }, { status: 400 });
@@ -265,7 +266,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      message: requestedRole === "ADMIN" ? "Administrador criado com sucesso" : "Professor criado com sucesso",
+      message: requestedRole === "ADMIN" ? "Administrador criado com sucesso" : requestedRole === "COORDENADOR" ? "Coordenador criado com sucesso" : requestedRole === "DIRECCAO" ? "Conta de direção criada com sucesso" : "Professor criado com sucesso",
       teacher: {
         id: teacher.id,
         name: teacher.name,

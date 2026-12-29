@@ -11,7 +11,7 @@ export default async function PresentationsPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/auth/signin");
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || schoolContext.role !== "COORDENADOR") redirect("/");
+  if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) redirect("/");
   if (!await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) redirect("/");
 
   const availableTurmas = await getCoordinatorPresentationTurmas(session.user.id);

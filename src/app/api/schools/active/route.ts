@@ -28,12 +28,11 @@ export async function GET() {
   const activeMembership = activeSchoolId
     ? memberships.find((membership) => membership.schoolId === activeSchoolId) ?? null
     : memberships.length === 1 ? memberships[0] : null;
-  const presentationGrant = activeMembership?.role === "COORDENADOR"
-    ? await prisma.presentationAccess.findUnique({
+  const canUsePresentations = activeMembership?.role === "PROFESSOR"
+    || (activeMembership?.role === "COORDENADOR" && Boolean(await prisma.presentationAccess.findUnique({
         where: { schoolId_userId: { schoolId: activeMembership.schoolId, userId } },
         select: { schoolId: true },
-      })
-    : null;
+      })));
 
   return NextResponse.json({
     memberships,
@@ -41,7 +40,7 @@ export async function GET() {
     role: activeMembership?.role ?? null,
     academicYear: (activeMembership?.role === "ADMIN" || activeMembership?.role === "DIRECCAO") && isAcademicYear(selectedAcademicYear) ? selectedAcademicYear : DEFAULT_ACADEMIC_YEAR,
     academicYears: activeMembership?.role === "ADMIN" || activeMembership?.role === "DIRECCAO" ? ACADEMIC_YEARS : [],
-    canUsePresentations: Boolean(presentationGrant),
+    canUsePresentations,
     isRoot: Boolean(root),
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
@@ -81,12 +80,11 @@ export async function POST(request: Request) {
   });
   cookieStore.delete(ACTIVE_ACADEMIC_YEAR_COOKIE);
 
-  const presentationGrant = membership.role === "COORDENADOR"
-    ? await prisma.presentationAccess.findUnique({
+  const canUsePresentations = membership.role === "PROFESSOR"
+    || (membership.role === "COORDENADOR" && Boolean(await prisma.presentationAccess.findUnique({
         where: { schoolId_userId: { schoolId: membership.schoolId, userId } },
         select: { schoolId: true },
-      })
-    : null;
+      })));
 
-  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, academicYear: DEFAULT_ACADEMIC_YEAR, academicYears: membership.role === "ADMIN" || membership.role === "DIRECCAO" ? ACADEMIC_YEARS : [], canUsePresentations: Boolean(presentationGrant) });
+  return NextResponse.json({ activeSchoolId: membership.schoolId, role: membership.role, academicYear: DEFAULT_ACADEMIC_YEAR, academicYears: membership.role === "ADMIN" || membership.role === "DIRECCAO" ? ACADEMIC_YEARS : [], canUsePresentations });
 }

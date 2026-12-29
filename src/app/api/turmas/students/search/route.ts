@@ -29,7 +29,7 @@ export async function GET(request: Request) {
             { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } },
           ],
         }
-      : schoolContext.role === "COORDENADOR"
+      : schoolContext.role === "COORDENADOR" || schoolContext.role === "PROFESSOR"
         ? { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), teacherAssignments: { some: { teacher: { userId: session.user.id } } } }
         : null;
 

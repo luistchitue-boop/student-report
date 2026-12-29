@@ -46,7 +46,7 @@ function displayName(name: string) {
   return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1]}` : parts[0] ?? name;
 }
 
-export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academicYear: string }) {
+export function MiniPautaClient({ turma, academicYear, role, editableSubjects }: { turma: Turma; academicYear: string; role: string; editableSubjects: string[] }) {
   const weeklyPeriods = getWeeklyCoordinationPeriods(Number(academicYear.slice(0, 4)));
   const assessmentOptions: Array<{ value: GradeAssessmentType; label: string }> = [
     { value: "", label: "Nota normal · AC1" },
@@ -119,8 +119,10 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   }
 
   const isTrimesterAssessment = assessmentType !== "";
+  const canEditSubject = role === "ADMIN" || (role === "PROFESSOR" && editableSubjects.includes(subject));
   const gradePeriodSelected = isTrimesterAssessment ? Boolean(trimester) : Boolean(weekStart && weekEnd);
   const canImport = Boolean(subject && gradePeriodSelected)
+    && canEditSubject
     && (isTrimesterAssessment || !isFuturePeriod(weekStart))
     && !isLoading && !isImporting;
 
@@ -201,6 +203,10 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   }, [assessmentType, subject, trimester, turma.id]);
 
   async function saveGrades() {
+    if (!canEditSubject) {
+      setStatus("Esta mini pauta está disponível apenas para consulta. Os coordenadores não registam notas por outros professores.");
+      return;
+    }
     if (!subject || (isTrimesterAssessment ? !trimester : !weekStart || !weekEnd)) {
       setStatus(isTrimesterAssessment ? "Escolha a disciplina e o trimestre da avaliação antes de guardar." : "Escolha a disciplina e o intervalo semanal antes de guardar.");
       return;
@@ -246,6 +252,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   }
 
   function applyImportedGrades(result: MiniPautaImportResult) {
+    if (!canEditSubject) return;
     if (!result.grades.length) {
       setStatus(`Nenhuma nota foi importada da coluna ${result.source}. Verifique os nomes, valores e limites da escala.`);
       return;
@@ -264,6 +271,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
   }
 
   async function importGrades(file: File) {
+    if (!canEditSubject) return;
     setIsImporting(true);
     setStatus("");
     setImportValidationError(null);
@@ -454,7 +462,7 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
               <label key={student.id} className="flex min-w-0 items-center gap-3 rounded-xl border bg-muted/20 p-4 transition-colors focus-within:border-primary/40 focus-within:bg-primary/5">
                 <Avatar className="size-12 shrink-0">{student.avatarUrl && <AvatarImage src={student.avatarUrl} alt={`Fotografia de ${displayName(student.name)}`} />}<AvatarFallback className="bg-primary/10 font-semibold text-primary">{displayName(student.name).charAt(0).toUpperCase()}</AvatarFallback></Avatar>
                 <span className="min-w-0 flex-1"><span className="block break-words text-sm font-semibold">{displayName(student.name)}</span><span className="text-xs text-muted-foreground">Nota / {turma.gradeScale}</span></span>
-                <Input aria-label={`Nota de ${student.name}`} className="h-10 w-20 shrink-0 bg-background text-center" type="number" min="0" max={turma.gradeScale} step="0.1" value={grades[student.id] ?? ""} onChange={(event) => { dirtyGradeIds.current.add(student.id); setGrades((current) => ({ ...current, [student.id]: event.target.value })); }} placeholder="—" disabled={!gradePeriodSelected || isLoading || isSaving || isImporting} />
+                <Input aria-label={`Nota de ${student.name}`} className="h-10 w-20 shrink-0 bg-background text-center" type="number" min="0" max={turma.gradeScale} step="0.1" value={grades[student.id] ?? ""} onChange={(event) => { dirtyGradeIds.current.add(student.id); setGrades((current) => ({ ...current, [student.id]: event.target.value })); }} placeholder="—" disabled={!canEditSubject || !gradePeriodSelected || isLoading || isSaving || isImporting} />
               </label>
             ))}
           </div> : <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">Não há alunos ativos nesta turma.</div>}
@@ -464,9 +472,10 @@ export function MiniPautaClient({ turma, academicYear }: { turma: Turma; academi
               <Button type="button" variant="outline" className="h-10" onClick={() => { setExportSubject(subject); setExportAssessmentType(assessmentType); setExportTrimester(trimester); setExportStatus(""); setShowExportModal(true); }}><Download /> Exportar PDF</Button>
               <input ref={importInputRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void importGrades(file); }} />
               <Button type="button" variant="outline" className="h-10" onClick={() => importInputRef.current?.click()} disabled={!canImport || isSaving}><Upload /> {isImporting ? "A importar..." : "Importar XLSX"}</Button>
-              <Button type="button" className="h-10" onClick={saveGrades} disabled={isSaving || isLoading || isImporting || !gradePeriodSelected || (!isTrimesterAssessment && isFuturePeriod(weekStart))}><Save /> {isSaving ? "A guardar..." : "Guardar notas"}</Button>
+              <Button type="button" className="h-10" onClick={saveGrades} disabled={!canEditSubject || isSaving || isLoading || isImporting || !gradePeriodSelected || (!isTrimesterAssessment && isFuturePeriod(weekStart))}><Save /> {isSaving ? "A guardar..." : "Guardar notas"}</Button>
             </div>
           </div>
+          {!canEditSubject && <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">Consulta apenas: a equipa de coordenação pode rever as notas de todas as disciplinas, mas não as pode alterar.</p>}
           {status && <p role="status" className="rounded-lg border bg-muted/50 px-4 py-3 text-sm text-foreground">{status}</p>}
         </CardContent>
       </Card>

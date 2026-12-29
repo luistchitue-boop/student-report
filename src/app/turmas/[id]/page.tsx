@@ -87,7 +87,7 @@ export default async function TurmaDetailPage({
             <Badge variant="secondary" className="w-fit gap-1.5"><Users className="size-3.5" /> {turma.students} {turma.students === 1 ? "aluno" : "alunos"}</Badge>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2 pt-4">
-            {(role === "ADMIN" || role === "COORDENADOR") && (
+            {(role === "ADMIN" || role === "COORDENADOR" || role === "PROFESSOR") && (
               <>
                 <Button variant="outline" render={<Link href={`/turmas/${turma.id}/livro_de_ponto`} />}><BookOpenCheck /> Livro de ponto</Button>
                 <Button variant="outline" render={<Link href={`/turmas/${turma.id}/mini_pauta`} />}><BookOpenCheck /> Mini pauta</Button>

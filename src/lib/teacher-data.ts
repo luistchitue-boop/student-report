@@ -145,7 +145,7 @@ export async function getCoordinatorTurmas(userId: string) {
 
 export async function getCoordinatorPresentationTurmas(userId: string) {
   const schoolContext = await getSchoolContext(userId);
-  if (!schoolContext || schoolContext.role !== "COORDENADOR") return [];
+  if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return [];
 
   const coordinator = await prisma.teacher.findUnique({
     where: { userId },
@@ -176,7 +176,7 @@ export async function hasCoordinatorPresentationAccess(userId: string, schoolId:
     where: { schoolId_userId: { schoolId, userId } },
     select: { role: true, presentationAccess: { select: { schoolId: true } } },
   });
-  return membership?.role === "COORDENADOR" && Boolean(membership.presentationAccess);
+  return membership?.role === "PROFESSOR" || (membership?.role === "COORDENADOR" && Boolean(membership.presentationAccess));
 }
 
 export async function getCoordinatorTurmaById(userId: string, turmaId: string) {

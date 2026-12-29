@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   }
   const schoolContext = await getSchoolContext(session.user.id);
   if (!schoolContext) return NextResponse.json({ error: "Selecione uma escola autorizada." }, { status: 403 });
-  if (!["ADMIN", "COORDENADOR", "DIRECCAO"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar registos." }, { status: 403 });
+  if (!["ADMIN", "COORDENADOR", "DIRECCAO", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para consultar registos." }, { status: 403 });
   try {
     const { searchParams } = new URL(request.url);
     const studentId = searchParams.get("studentId");
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 });
     }
 
-    const assignedSubjects = schoolContext.role === "COORDENADOR" ? await getTeacherAssignedSubjectNames(prisma, session.user.id, student.turma.id) : null;
+    const assignedSubjects = schoolContext.role === "COORDENADOR" || schoolContext.role === "PROFESSOR" ? await getTeacherAssignedSubjectNames(prisma, session.user.id, student.turma.id) : null;
     const subjectFilter = assignedSubjects === null ? {} : { subject: { in: assignedSubjects } };
     const [grades, absences] = await Promise.all([
       prisma.grade.findMany({
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "COORDENADOR")) {
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) {
     return NextResponse.json({ error: "Sem permissão para alterar registos." }, { status: 403 });
   }
 
@@ -169,12 +169,13 @@ export async function POST(request: NextRequest) {
     const subjectNames = new Set(student.turma.subjects.map((subject) => subject.name));
 
     if (body.grades) {
+      if (schoolContext.role === "COORDENADOR") return NextResponse.json({ error: "Os coordenadores podem consultar as pautas, mas não registar notas em nome dos professores." }, { status: 403 });
       const grades = (Array.isArray(body.grades) ? body.grades : []) as Array<{ subject: string; value: unknown; term?: string; assessmentType?: string | null; trimester?: string | null }>;
       const validEntries = grades.filter((entry) => {
         const numericValue = Number(entry.value);
         return subjectNames.has(entry.subject) && entry.value !== undefined && entry.value !== null && entry.value !== "" && Number.isFinite(numericValue) && numericValue >= 0 && numericValue <= student.turma.gradeScale;
       });
-      if (!isAdmin) {
+      if (schoolContext.role === "PROFESSOR") {
         for (const subject of new Set(validEntries.map((entry) => entry.subject))) {
           if (!await hasTeacherSubjectAssignment(prisma, session.user.id, student.turma.id, subject)) return NextResponse.json({ error: "Não está atribuído a uma ou mais disciplinas deste aluno." }, { status: 403 });
         }
@@ -231,7 +232,7 @@ export async function POST(request: NextRequest) {
     if (body.absences) {
       const absences = Array.isArray(body.absences) ? body.absences : [];
 
-      if (!isAdmin) {
+      if (schoolContext.role !== "ADMIN") {
         const requestedSubjects = new Set<string>();
         for (const entry of absences) {
           if (entry && entry.studentId === studentId && typeof entry.subject === "string" && subjectNames.has(entry.subject)) requestedSubjects.add(entry.subject);
@@ -317,7 +318,7 @@ export async function PATCH(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "COORDENADOR")) return NextResponse.json({ error: "Sem permissão para alterar registos." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para alterar registos." }, { status: 403 });
 
   try {
     const body = await request.json();
@@ -328,6 +329,7 @@ export async function PATCH(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
 
     if (type === "grade") {
+      if (schoolContext.role === "COORDENADOR") return NextResponse.json({ error: "Os coordenadores podem consultar as pautas, mas não alterar notas em nome dos professores." }, { status: 403 });
       const value = Number(body.value);
       if (!Number.isFinite(value) || value < 0) return NextResponse.json({ error: "Grade must be valid" }, { status: 400 });
       const grade = await prisma.grade.findFirst({
@@ -419,7 +421,7 @@ export async function DELETE(request: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || (schoolContext.role !== "ADMIN" && schoolContext.role !== "COORDENADOR")) return NextResponse.json({ error: "Sem permissão para alterar registos." }, { status: 403 });
+  if (!schoolContext || !["ADMIN", "COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return NextResponse.json({ error: "Sem permissão para alterar registos." }, { status: 403 });
 
   try {
     const { searchParams } = new URL(request.url);
@@ -430,6 +432,7 @@ export async function DELETE(request: NextRequest) {
     const isAdmin = schoolContext.role === "ADMIN";
 
     if (type === "grade") {
+      if (schoolContext.role === "COORDENADOR") return NextResponse.json({ error: "Os coordenadores podem consultar as pautas, mas não eliminar notas em nome dos professores." }, { status: 403 });
       const grade = await prisma.grade.findFirst({
         where: isAdmin
           ? { id, student: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } } }

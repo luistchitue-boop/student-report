@@ -9,12 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 const actions = [
-  { title: "Turmas", description: "Consultar turmas, alunos e registos.", href: "/turmas", icon: Users, roles: ["ADMIN", "DIRECCAO", "COORDENADOR"] },
+  { title: "Turmas", description: "Consultar turmas, alunos e registos.", href: "/turmas", icon: Users, roles: ["ADMIN", "DIRECCAO", "COORDENADOR", "PROFESSOR"] },
   { title: "Relatórios", description: "Preparar e acompanhar relatórios.", href: "/admin/relatorios", icon: FileBarChart2, roles: ["ADMIN", "DIRECCAO"] },
   { title: "Coordenação", description: "Rever a atividade semanal.", href: "/controlo", icon: ClipboardCheck, roles: ["ADMIN", "DIRECCAO"] },
   { title: "Biométrico", description: "Registar a coordenação semanal.", href: "/biometrico", icon: ClipboardCheck, roles: ["COORDENADOR"] },
   { title: "Estágios", description: "Acompanhar o percurso de estágio.", href: "/internship-reports", icon: GraduationCap, roles: ["COORDENADOR"] },
-  { title: "Apresentações", description: "Criar materiais de aula em PowerPoint.", href: "/presentations", icon: Presentation, roles: ["COORDENADOR"] },
+  { title: "Apresentações", description: "Criar materiais de aula em PowerPoint.", href: "/presentations", icon: Presentation, roles: ["COORDENADOR", "PROFESSOR"] },
   { title: "Administração", description: "Gerir contas e turmas da escola.", href: "/admin", icon: ShieldCheck, roles: ["ADMIN"] },
   { title: "Estágios", description: "Configurar turmas e relatórios.", href: "/admin/internships", icon: GraduationCap, roles: ["ADMIN"] },
 ];

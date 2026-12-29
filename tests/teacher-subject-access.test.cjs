@@ -38,7 +38,7 @@ function routeMocks({ assigned = false, role = "COORDENADOR", student = null } =
     grade: {
       findMany: async () => { state.gradeReads++; return []; },
       findFirst: async () => null,
-      create: async () => { state.gradeWrites++; },
+      create: async () => { state.gradeWrites++; return { id: "grade-new" }; },
     },
     student: { findFirst: async () => student ?? { turma: { id: "turma-a", gradeScale: 20, educationType: "ENSINO_GERAL", subjects: turma.subjects } } },
     absence: { findMany: async () => [], createMany: async () => { state.absenceWrites++; } },
@@ -71,15 +71,37 @@ test("subject access helper scopes assignments to teacher, turma, and subject", 
   assert.deepEqual(queries[0].where, { teacher: { userId: "teacher-user" }, subject: { turmaId: "turma-a", name: "Matemática" } });
 });
 
-test("mini-pauta refuses reads and writes in an unassigned discipline", async () => {
+test("Area Pedagógica is automatic for Professors and opt-in for Coordinators", async () => {
+  let membership = { role: "PROFESSOR", presentationAccess: null };
+  const { hasCoordinatorPresentationAccess } = loadTypeScript("src/lib/teacher-data.ts", {
+    "@prisma/client": { PrismaClient: class { constructor() { return { schoolMembership: { findUnique: async () => membership } }; } } },
+    "@/lib/school-context": { getSchoolContext: async () => null },
+    "@/lib/academic-year-access": { academicYearAccessFilter: () => ({}) },
+  });
+  assert.equal(await hasCoordinatorPresentationAccess("teacher-user", "school-a"), true);
+  membership = { role: "COORDENADOR", presentationAccess: null };
+  assert.equal(await hasCoordinatorPresentationAccess("teacher-user", "school-a"), false);
+  membership = { role: "COORDENADOR", presentationAccess: { schoolId: "school-a" } };
+  assert.equal(await hasCoordinatorPresentationAccess("teacher-user", "school-a"), true);
+});
+
+test("coordinators can inspect an unassigned discipline but cannot write grades", async () => {
   const { state, mocks } = routeMocks();
   const { GET, POST } = loadTypeScript("src/app/api/mini-pauta/route.ts", mocks);
   const read = await GET(new Request("http://localhost/api/mini-pauta?turmaId=turma-a&subject=Matemática&assessmentType=NPT&trimester=I"));
-  assert.equal(read.status, 403);
-  assert.equal(state.gradeReads, 0);
+  assert.equal(read.status, 200);
+  assert.equal(state.gradeReads, 1);
   const write = await POST(new Request("http://localhost/api/mini-pauta", { method: "POST", body: JSON.stringify({ turmaId: "turma-a", subject: "Matemática", assessmentType: "NPT", trimester: "I", grades: [{ studentId: "student-a", value: 15 }] }) }));
   assert.equal(write.status, 403);
   assert.equal(state.gradeWrites, 0);
+});
+
+test("a Professor cannot read a discipline outside their assignment", async () => {
+  const { state, mocks } = routeMocks({ role: "PROFESSOR" });
+  const { GET } = loadTypeScript("src/app/api/mini-pauta/route.ts", mocks);
+  const response = await GET(new Request("http://localhost/api/mini-pauta?turmaId=turma-a&subject=Matemática&assessmentType=NPT&trimester=I"));
+  assert.equal(response.status, 403);
+  assert.equal(state.gradeReads, 0);
 });
 
 test("attendance book refuses to record absences in an unassigned discipline", async () => {
@@ -91,7 +113,7 @@ test("attendance book refuses to record absences in an unassigned discipline", a
 });
 
 test("an explicitly assigned teacher can record attendance for their discipline", async () => {
-  const { state, mocks } = routeMocks({ assigned: true });
+  const { state, mocks } = routeMocks({ assigned: true, role: "PROFESSOR" });
   const { POST } = loadTypeScript("src/app/api/attendance-book/route.ts", mocks);
   const response = await POST(new Request("http://localhost/api/attendance-book", { method: "POST", body: JSON.stringify({ turmaId: "turma-a", date: "2026-12-28", subject: "Matemática", studentIds: ["student-a"] }) }));
   assert.equal(response.status, 200);
@@ -100,6 +122,22 @@ test("an explicitly assigned teacher can record attendance for their discipline"
 
 test("student-record refuses direct grade registration in an unassigned discipline", async () => {
   const { state, mocks } = routeMocks();
+  const { POST } = loadTypeScript("src/app/api/student-record/route.ts", mocks);
+  const response = await POST(new Request("http://localhost/api/student-record", { method: "POST", body: JSON.stringify({ studentId: "student-a", grades: [{ subject: "Matemática", value: 15, term: "Semanal:2026-12-28:2027-01-01" }] }) }));
+  assert.equal(response.status, 403, "coordinators cannot register grades through the alternate endpoint");
+  assert.equal(state.gradeWrites, 0);
+});
+
+test("an assigned Professor can register grades through student records", async () => {
+  const { state, mocks } = routeMocks({ assigned: true, role: "PROFESSOR" });
+  const { POST } = loadTypeScript("src/app/api/student-record/route.ts", mocks);
+  const response = await POST(new Request("http://localhost/api/student-record", { method: "POST", body: JSON.stringify({ studentId: "student-a", grades: [{ subject: "Matemática", value: 15, term: "Semanal:2026-12-28:2027-01-01" }] }) }));
+  assert.equal(response.status, 200);
+  assert.equal(state.gradeWrites, 1);
+});
+
+test("a Professor without assignment cannot register grades through student records", async () => {
+  const { state, mocks } = routeMocks({ role: "PROFESSOR" });
   const { POST } = loadTypeScript("src/app/api/student-record/route.ts", mocks);
   const response = await POST(new Request("http://localhost/api/student-record", { method: "POST", body: JSON.stringify({ studentId: "student-a", grades: [{ subject: "Matemática", value: 15, term: "Semanal:2026-12-28:2027-01-01" }] }) }));
   assert.equal(response.status, 403);
@@ -115,7 +153,7 @@ test("admin remains able to use mini-pauta without a subject assignment", async 
 });
 
 test("an explicitly assigned teacher can read and save grades for their subject", async () => {
-  const { state, mocks } = routeMocks({ assigned: true });
+  const { state, mocks } = routeMocks({ assigned: true, role: "PROFESSOR" });
   const { GET, POST } = loadTypeScript("src/app/api/mini-pauta/route.ts", mocks);
   const read = await GET(new Request("http://localhost/api/mini-pauta?turmaId=turma-a&subject=Matemática&assessmentType=NPT&trimester=I"));
   assert.equal(read.status, 200);
@@ -123,4 +161,13 @@ test("an explicitly assigned teacher can read and save grades for their subject"
   const write = await POST(new Request("http://localhost/api/mini-pauta", { method: "POST", body: JSON.stringify({ turmaId: "turma-a", subject: "Matemática", assessmentType: "NPT", trimester: "I", grades: [{ studentId: "student-a", value: 15 }] }) }));
   assert.equal(write.status, 200);
   assert.equal(state.gradeWrites, 1);
+});
+
+test("coordinator mini-pauta screen exposes all subjects but has read-only grade controls", () => {
+  const page = fs.readFileSync(path.resolve(root, "src/app/turmas/[id]/mini_pauta/page.tsx"), "utf8");
+  const client = fs.readFileSync(path.resolve(root, "src/app/turmas/[id]/mini_pauta/mini-pauta-client.tsx"), "utf8");
+  assert.match(page, /schoolContext\.role === "COORDENADOR"[\s\S]*?prisma\.subject\.findMany/);
+  assert.match(page, /editableSubjects=/);
+  assert.match(client, /role === "ADMIN" \|\| \(role === "PROFESSOR"/);
+  assert.match(client, /disabled=\{!canEditSubject \|\| isSaving/);
 });

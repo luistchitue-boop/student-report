@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { getSchoolContext } from "@/lib/school-context";
 import { academicYearAccessFilter } from "@/lib/academic-year-access";
+import { getTeacherAssignedSubjectNames } from "@/lib/teacher-subject-access";
 
 const prisma = new PrismaClient();
 
@@ -35,18 +36,22 @@ export async function GET(request: NextRequest) {
       where: isAdmin
         ? { id: studentId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } }
         : { id: studentId, turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears), ...turmaAccess } },
-      select: { id: true, turma: { select: { gradeScale: true } } },
+      select: { id: true, turma: { select: { id: true, gradeScale: true } } },
     });
     if (!student) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
+    const assignedSubjects = ["COORDENADOR", "PROFESSOR"].includes(schoolContext.role)
+      ? await getTeacherAssignedSubjectNames(prisma, session.user.id, student.turma.id)
+      : null;
+    const subjectFilter = assignedSubjects === null ? {} : { subject: { in: assignedSubjects } };
 
     const [weeklyGrades, absences] = await Promise.all([
       prisma.grade.findMany({
-        where: { studentId: student.id, assessmentType: null, term: { startsWith: "Semanal:" } },
+        where: { studentId: student.id, ...subjectFilter, assessmentType: null, term: { startsWith: "Semanal:" } },
         select: { subject: true, value: true, term: true },
         orderBy: [{ subject: "asc" }, { term: "asc" }],
       }),
       prisma.absence.findMany({
-        where: { studentId: student.id, dia: { gte: monthStart, lt: monthEnd } },
+        where: { studentId: student.id, ...subjectFilter, dia: { gte: monthStart, lt: monthEnd } },
         select: { subject: true, justified: true },
       }),
     ]);

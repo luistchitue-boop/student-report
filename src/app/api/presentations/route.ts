@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (!session?.user?.id) return Response.json({ error: "Inicie sessão para gerar apresentações." }, { status: 401 });
   if (Number(request.headers.get("content-length") ?? 0) > 16_000) return Response.json({ error: "O pedido excede o tamanho permitido." }, { status: 413 });
   const schoolContext = await getSchoolContext(session.user.id);
-  if (!schoolContext || schoolContext.role !== "COORDENADOR") return Response.json({ error: "Esta ferramenta está disponível para coordenadores." }, { status: 403 });
+  if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role)) return Response.json({ error: "Esta ferramenta está disponível para professores e coordenadores autorizados." }, { status: 403 });
   if (!await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) return Response.json({ error: "O administrador da escola ainda não ativou este recurso para a sua conta." }, { status: 403 });
   if (!schoolContext.school.isActive) return Response.json({ error: "A escola está desativada." }, { status: 403 });
 

@@ -21,7 +21,7 @@ async function getAuthorizedStudent(studentId: string, userId: string, schoolId:
   const isAdmin = role === "ADMIN";
   const assignmentFilter = role === "DIRECCAO"
     ? { OR: [{ teacherAssignments: { some: { teacher: { userId } } } }, { direccaoAssignments: { some: { teacher: { userId } } } }] }
-    : role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId } } } } : {};
+    : role === "COORDENADOR" || role === "PROFESSOR" ? { teacherAssignments: { some: { teacher: { userId } } } } : {};
   return prisma.student.findFirst({
     where: isAdmin
       ? { id: studentId, turma: { schoolId, ...academicYearAccessFilter(role, academicYear, closedAcademicYears) } }
