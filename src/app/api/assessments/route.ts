@@ -2,7 +2,9 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { auth } from "@/auth";
 import { ACADEMIC_YEAR_CLOSED_MESSAGE, isTurmaAcademicYearClosed } from "@/lib/academic-year-closures";
 import { getSchoolContext } from "@/lib/school-context";
-import { getCoordinatorPresentationTurmas, hasCoordinatorPresentationAccess } from "@/lib/teacher-data";
+import { hasCoordinatorPresentationAccess } from "@/lib/teacher-data";
+import { hasTeacherSubjectAssignment } from "@/lib/teacher-subject-access";
+import { academicYearAccessFilter } from "@/lib/academic-year-access";
 
 export const runtime = "nodejs";
 
@@ -17,7 +19,7 @@ async function getAccess() {
   if (!schoolContext || !["COORDENADOR", "PROFESSOR"].includes(schoolContext.role) || !await hasCoordinatorPresentationAccess(session.user.id, schoolContext.schoolId)) {
     return { error: Response.json({ error: "Não tem acesso às avaliações desta escola." }, { status: 403 }) };
   }
-  return { userId: session.user.id, schoolId: schoolContext.schoolId, closedAcademicYears: schoolContext.closedAcademicYears };
+  return { userId: session.user.id, schoolId: schoolContext.schoolId, role: schoolContext.role, closedAcademicYears: schoolContext.closedAcademicYears };
 }
 
 function parseQuestions(value: unknown) {
@@ -37,10 +39,21 @@ function parseQuestions(value: unknown) {
   });
 }
 
-async function validateTurma(userId: string, turmaId: string | null) {
-  if (!turmaId) return;
-  const turmas = await getCoordinatorPresentationTurmas(userId);
-  if (!turmas.some((turma) => turma.id === turmaId)) throw new Error("Não tem acesso à turma escolhida.");
+async function validateTurma(userId: string, schoolId: string, role: string, closedAcademicYears: string[], turmaId: string, subject: string) {
+  const turma = await prisma.turma.findFirst({
+    where: {
+      id: turmaId,
+      schoolId,
+      ...academicYearAccessFilter(role, undefined, closedAcademicYears),
+      teacherAssignments: { some: { teacher: { userId } } },
+    },
+    select: { id: true, subjects: { select: { name: true } }, matrizCurricular: { select: { classe: true } } },
+  });
+  if (!turma) throw new Error("Não tem acesso à turma escolhida.");
+  if (!turma.subjects.some((entry) => entry.name === subject)) throw new Error("A disciplina não pertence à turma escolhida.");
+  if (!await hasTeacherSubjectAssignment(prisma, userId, turma.id, subject)) throw new Error("Não está atribuído a esta disciplina nesta turma.");
+  if (!turma.matrizCurricular) throw new Error("Configure a matriz curricular da turma antes de criar avaliações.");
+  return { id: turma.id, level: `${turma.matrizCurricular.classe}.ª classe` };
 }
 
 export async function GET() {
@@ -68,18 +81,17 @@ export async function POST(request: Request) {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
     const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 120) : "";
-    const level = typeof body.level === "string" ? body.level.trim().slice(0, 120) : "";
     const instructions = typeof body.instructions === "string" ? body.instructions.trim().slice(0, 8000) : "";
     const turmaId = typeof body.turmaId === "string" && body.turmaId ? body.turmaId : null;
     const duration = body.duration === null || body.duration === "" ? null : Number(body.duration);
     const questions = parseQuestions(body.questions);
     const id = typeof body.id === "string" ? body.id : "";
-    if (!title || !subject || !level) return Response.json({ error: "O título, a disciplina e a classe/nível são obrigatórios." }, { status: 400 });
+    if (!title || !subject || !turmaId) return Response.json({ error: "O título, a turma e a disciplina são obrigatórios." }, { status: 400 });
     if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 300)) return Response.json({ error: "A duração deve estar entre 1 e 300 minutos." }, { status: 400 });
-    if (turmaId && await isTurmaAcademicYearClosed(prisma, access.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
-    await validateTurma(access.userId, turmaId);
+    if (await isTurmaAcademicYearClosed(prisma, access.schoolId, turmaId)) return Response.json({ error: ACADEMIC_YEAR_CLOSED_MESSAGE }, { status: 423 });
+    const turma = await validateTurma(access.userId, access.schoolId, access.role, access.closedAcademicYears, turmaId, subject);
 
-    const data = { title, subject, level, instructions, turmaId, duration, questions: questions as Prisma.InputJsonValue };
+    const data = { title, subject, level: turma.level, instructions, turmaId: turma.id, duration, questions: questions as Prisma.InputJsonValue };
     const assessment = id
       ? await prisma.$transaction(async (transaction) => {
           const owned = await transaction.assessment.findFirst({ where: { id, schoolId: access.schoolId, userId: access.userId }, select: { id: true, turmaId: true } });

@@ -159,15 +159,26 @@ export async function getCoordinatorPresentationTurmas(userId: string) {
               name: true,
               academicYear: true,
               subjects: { orderBy: { name: "asc" }, select: { name: true } },
+              matrizCurricular: { select: { classe: true } },
             },
           },
         },
       },
+      subjectAssignments: {
+        where: { subject: { turma: { schoolId: schoolContext.schoolId, ...academicYearAccessFilter(schoolContext.role, schoolContext.academicYear, schoolContext.closedAcademicYears) } } },
+        select: { subjectId: true, subject: { select: { turmaId: true, name: true } } },
+      },
     },
   });
 
+  const assignedSubjectsByTurma = new Map<string, Set<string>>();
+  for (const assignment of coordinator?.subjectAssignments ?? []) {
+    const subjects = assignedSubjectsByTurma.get(assignment.subject.turmaId) ?? new Set<string>();
+    subjects.add(assignment.subject.name);
+    assignedSubjectsByTurma.set(assignment.subject.turmaId, subjects);
+  }
   return (coordinator?.turmaAssignments ?? [])
-    .map(({ turma }) => ({ id: turma.id, name: turma.name, subjects: turma.subjects.map(({ name }) => name) }))
+    .map(({ turma }) => ({ id: turma.id, name: turma.name, classe: turma.matrizCurricular?.classe ?? null, subjects: turma.subjects.filter(({ name }) => assignedSubjectsByTurma.get(turma.id)?.has(name)).map(({ name }) => name) }))
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 

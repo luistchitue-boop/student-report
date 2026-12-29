@@ -171,3 +171,10 @@ test("coordinator mini-pauta screen exposes all subjects but has read-only grade
   assert.match(client, /role === "ADMIN" \|\| \(role === "PROFESSOR"/);
   assert.match(client, /disabled=\{!canEditSubject \|\| isSaving/);
 });
+
+test("presentation turma query includes matrix class and Professor subject assignments", () => {
+  const helper = fs.readFileSync(path.resolve(root, "src/lib/teacher-data.ts"), "utf8");
+  assert.match(helper, /matrizCurricular: \{ select: \{ classe: true \} \}/);
+  assert.match(helper, /subjectAssignments: \{/);
+  assert.match(helper, /subjects: turma\.subjects\.filter/);
+});
