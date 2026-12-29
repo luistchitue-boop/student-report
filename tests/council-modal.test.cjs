@@ -50,4 +50,7 @@ test("council modal shows the student avatar and name with the grade table and n
   assert.match(text, /serializeCouncilParticipants\(/);
   assert.match(text, /function studentCouncilDisplayName\(name: string\)/);
   for (const removed of ["Resumo AI", "Comportamento", "Deliberação", "Observação individual", "Situação calculada"]) assert.ok(!jsx.includes(removed), removed);
+  assert.match(text, /councilStudent\?\.subjects \?\? \[\]/);
+  assert.match(text, /matrixDisciplineNames\.has\(subject\.disciplina\)/);
+  const pautaSource = fs.readFileSync(path.resolve(__dirname, "../src/app/api/pautas/route.ts"), "utf8");
 });

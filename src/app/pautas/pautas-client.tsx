@@ -92,7 +92,8 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
   const councilNoteDirty = Boolean(councilStudent && (councilNotes[councilStudent.id] ?? "") !== (savedCouncilNotes[councilStudent.id] ?? ""));
   const councilTrimester = councilPeriodTrimester(conselhoPeriodKey);
   const councilTrimesterNumber = councilTrimester === "I" ? "1" : councilTrimester === "II" ? "2" : "3";
-  const councilSubjectGrades = councilStudent?.subjects ?? [];
+  const matrixDisciplineNames = useMemo(() => new Set(availableSubjects), [availableSubjects]);
+  const councilSubjectGrades = (councilStudent?.subjects ?? []).filter((subject) => matrixDisciplineNames.has(subject.disciplina));
   const councilSummary = classifyCouncilMinutesStudents(activeStudents, gradeScale, councilTrimester);
   const lowestSubjects = lowestCouncilSubjectAverages(activeStudents, councilTrimester);
   const serializedCouncilParticipants = serializeCouncilParticipants({ professores: professorParticipants.split(/[\n,;]+/), direccao: directionParticipants.split(/[\n,;]+/) });
@@ -101,7 +102,6 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
     try { const [jobTurma, , , jobTrimester] = JSON.parse(key) as string[]; return jobTurma === turmaId && jobTrimester === councilTrimester; }
     catch { return false; }
   });
-  const matrixDisciplineNames = useMemo(() => new Set(availableSubjects), [availableSubjects]);
   const currentPautaQuery = useRef({ turmaId, fase, trimester: reportType === "TRIMESTRAL" ? trimester || "III" : "III" });
 
   useEffect(() => {
@@ -510,7 +510,7 @@ export function PautasClient({ turmas, canEdit, schoolName, schoolAddress, schoo
         </div>}
         {recordKind === "AVALIACOES" && data.matrix.classe !== 13 && <div className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-3">{gradeFields.map((field) => <div key={field} className="grid gap-2"><Label htmlFor={`pauta-${field}`}>{data.matrix && turma?.educationType === "ENSINO_GERAL" && field.startsWith("mac") ? field.replace("mac", "ac1").toUpperCase() : field.toUpperCase()}</Label><Input id={`pauta-${field}`} type="number" min="0" max="20" step="0.01" value={quarterValues[field] ?? (selectedStudentSubject?.[field] == null ? "" : String(selectedStudentSubject[field]))} disabled={turma?.educationType === "ENSINO_TECNICO" && data.matrix?.classe === 12 && selectedConfig?.temExameFinal && field === "npt3"} onChange={(event) => setQuarterValues((values) => ({ ...values, [field]: event.target.value }))} /></div>)}</div>
-          <Button className="w-fit" onClick={() => void saveTrimester()} disabled={busy}><Save /> Guardar avaliações trimestrais</Button>
+          <Button className="w-fit" onClick={() => void saveTrimester()} disabled={busy}><Save /> Guardar avaliações trimesais</Button>
         </div>}
         {data.matrix.classe === 13 && recordKind !== "EXAME" && <div className="grid gap-4 sm:grid-cols-[1fr_auto]"><div className="grid gap-2"><Label>{recordKind === "NEC" ? "Nota do estágio supervisionado" : recordKind === "NPAP" ? "Nota da PAP" : "Média global 10.ª–12.ª"}</Label><Input type="number" min="0" max="20" step="0.01" value={finalValue} onChange={(event) => setFinalValue(event.target.value)} /></div><Button className="w-fit self-end" onClick={() => void saveFinal()} disabled={busy}><Save /> Guardar classificação</Button></div>}
       </CardContent>

@@ -105,7 +105,7 @@ function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "
   const activeDisciplines = matrix.disciplinas.filter((discipline) => activeSubjectNames.has(discipline.disciplina.trim().toLocaleLowerCase("pt-AO")));
   const config = mapMatriz({ ...matrix, disciplinas: activeDisciplines });
   const students = turma.students.map((student) => {
-    const subjects = matrix.disciplinas.map((subjectConfig) => {
+    const subjects = activeDisciplines.map((subjectConfig) => {
       const grades = student.grades.filter((grade) => grade.subject === subjectConfig.disciplina);
       const savedAssessment = student.avaliacoesPauta.find((item) => item.matrizDisciplinaId === subjectConfig.id);
       const { avaliacoes: assessment, npp, ac1, ac2 } = calcularNotasTrimestrais(grades, academicYear, trimester, turma.educationType, savedAssessment);

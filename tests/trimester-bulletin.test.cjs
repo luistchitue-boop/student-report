@@ -156,3 +156,16 @@ test("student bulletin excludes disciplines removed from turma subjects", () => 
   });
   assert.deepEqual(result.map((item) => item.disciplina), ["Matemática", "Português"]);
 });
+
+test("student bulletin excludes stale Desenho Técnico after it is removed from turma subjects", () => {
+  const result = calculateStudentBulletinGrades({
+    grades: [], academicYear: "2026/2027", trimester: "I", classe: 12, educationType: "ENSINO_TECNICO",
+    subjectNames: ["Matemática", "Português", "Informática"],
+    disciplines: [
+      { disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false },
+      { disciplina: "Desenho Técnico", componente: "TECNICA_PRATICA", temExameFinal: false },
+      { disciplina: "Informática", componente: "TECNICA_PRATICA", temExameFinal: false },
+    ],
+  });
+  assert.deepEqual(result.map((item) => item.disciplina), ["Matemática", "Informática"]);
+});

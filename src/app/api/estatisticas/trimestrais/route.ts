@@ -43,6 +43,7 @@ export async function GET(request: Request) {
       gradeScale: true,
       academicYear: true,
       matrizCurricular: { select: { classe: true, disciplinas: { orderBy: { disciplina: "asc" }, select: { id: true, disciplina: true, componente: true, temExameFinal: true } } } },
+      subjects: { select: { name: true } },
       students: {
         where: { active: true },
         select: {
