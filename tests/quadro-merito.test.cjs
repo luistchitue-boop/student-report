@@ -54,7 +54,7 @@ test("merit certificate PDF creates one branded page per qualified student", asy
   mod._compile(ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, filename);
   const { generateMeritBoardPdf } = mod.exports;
   const result = generateMeritBoardPdf({ schoolName: "Complexo Escolar", schoolAddress: "Huambo", schoolWebsite: "https://escola.example", academicYear: "2025/2026", trimester: "III", logo: { data: "data:image/png;base64,logo", format: "PNG" }, qrCode: { data: "data:image/png;base64,qr", format: "PNG" }, certificates: [
-    { id: "ana", name: "Ana Manuel", turmaName: "8 A", educationType: "ENSINO_GERAL", subjects: [{ disciplina: "Matemática", mt: 16 }], avatar: { data: "data:image/png;base64,avatar-a", format: "PNG" } },
+    { id: "ana", name: "Ana Manuel", turmaName: "10CEJ", educationType: "ENSINO_GERAL", subjects: [{ disciplina: "Matemática", mt: 16 }], avatar: { data: "data:image/png;base64,avatar-a", format: "PNG" } },
     { id: "bruno", name: "Bruno Paulo", turmaName: "8 B", educationType: "ENSINO_TECNICO", subjects: [{ disciplina: "Português", mt: 17 }], avatar: { data: "data:image/png;base64,avatar-b", format: "PNG" } },
   ] });
   assert.equal(result.byteLength, 16);
@@ -75,6 +75,8 @@ test("merit certificate PDF creates one branded page per qualified student", asy
   assert.ok(created[0].fills.some(([r, g, b]) => r === 255 && g === 250 && b === 241), "page uses a warm ivory background");
   assert.equal(created[0].fills.some(([r, g, b]) => r === 255 && g === 255 && b === 255), false, "certificate no longer paints the page or inset pure white");
   assert.equal(created[0].roundedRectangles.some(([x, y, w, h]) => x === 4 && y === 4 && w > 280 && h > 190), false, "no enclosing blue outline is drawn around the page");
+  assert.ok(created[0].texts.some((text) => text.includes("10ªCEJ")), "turma name uses compact ordinal format");
+  assert.ok(created[0].fills.some(([r, g, b]) => r === 225 && g === 214 && b === 205), "avatar shadow is soft and light");
 });
 
 test("merit endpoint exports only eligible students across assigned 0–20 turmas", async () => {

@@ -89,7 +89,6 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, headerTopMargin + 19);
     }
 
-    pdf.setFont("Rubik", "bold");
     pdf.setTextColor(...darkBlue);
     pdf.setFontSize(19);
     pdf.text(`QUADRO DE MÉRITO / ${trimester} TRIMESTRE`, width / 2, 43, { align: "center" });
@@ -118,7 +117,7 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     pdf.setFontSize(10.5);
     pdf.setTextColor(100, 111, 130);
     pdf.text(`Pelo seu excelente desempenho académico e sentido de responsabilidade demonstrados ao longo do ${trimester} trimestre,`, width / 2, 112, { align: "center", maxWidth: width - 48 });
-    pdf.text(`enquanto aluno(a) da turma ${certificate.turmaName}, é-lhe atribuído o presente Certificado de Mérito.`, width / 2, 117, { align: "center", maxWidth: width - 48 });
+    pdf.text(`enquanto aluno(a) da turma ${formatMeritTurmaName(certificate.turmaName)}, é-lhe atribuído o presente Certificado de Mérito.`, width / 2, 117, { align: "center", maxWidth: width - 48 });
 
     const barsX = margin;
     const barsY = 124;
@@ -139,8 +138,8 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       const row = columns === 1 ? index : Math.floor(index / columns);
       const x = barsX + column * (columnWidth + columnGap);
       const y = barsY + 10 + row * rowHeight;
-      const labelWidth = columns === 1 ? 58 : 43;
-      const valueWidth = 18;
+      const labelWidth = columns === 1 ? 54 : 39;
+      const valueWidth = 22;
       const barStartX = x + labelWidth;
       const barWidth = columnWidth - labelWidth - valueWidth - 3;
       const cardHeight = rowHeight - 0.8;
@@ -152,8 +151,9 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
 
       pdf.setTextColor(...darkBlue);
       pdf.setFont("Rubik", "bold");
-      pdf.setFontSize(columns === 1 ? 7.2 : 6.3);
-      pdf.text(fitText(pdf, subject.disciplina, labelWidth - 4, columns === 1 ? 7.2 : 6.3, 5), x + 2, contentBaseline, { baseline: "middle" });
+      pdf.setFontSize(columns === 1 ? 8.5 : 7.5);
+      const subjectLabel = fitText(pdf, subject.disciplina, labelWidth - 5, columns === 1 ? 8.5 : 7.5, 6.5);
+      pdf.text(subjectLabel, x + 2, contentBaseline, { baseline: "middle" });
 
       pdf.setFillColor(225, 214, 205);
       pdf.roundedRect(barStartX, contentBaseline - 1.8, barWidth, 3.6, 1.2, 1.2, "F");
@@ -166,7 +166,7 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
       const grade = new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(subject.mt));
       pdf.setTextColor(...darkBlue);
       pdf.setFont("Rubik", "bold");
-      pdf.setFontSize(columns === 1 ? 8.5 : 7.2);
+      pdf.setFontSize(columns === 1 ? 10 : 8.5);
       pdf.text(grade, x + columnWidth - 1, contentBaseline, { align: "right", baseline: "middle" });
     });
 
