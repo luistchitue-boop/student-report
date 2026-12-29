@@ -39,6 +39,13 @@ function fitText(pdf: jsPDF, value: string, width: number, preferred: number, mi
   return `${clipped.slice(0, -2)}…`;
 }
 
+function formatMeritTurmaName(value: string) {
+  const match = value.trim().match(/^([0-9]{1,2})\s*(?:[.ºª°]\s*)*(.*)$/u);
+  if (!match) return value.trim();
+  const suffix = match[2].replace(/^\s*[.ºª°]\s*/, "").trim();
+  return suffix ? `${match[1]}ª${suffix}` : `${match[1]}ª`;
+}
+
 export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
   registerRubik(pdf);
@@ -91,8 +98,8 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     pdf.setFillColor(...orange);
     pdf.text(`Ano Lectivo ${input.academicYear}`, width / 2, 52, { align: "center" });
 
-    pdf.setFillColor(...yellow);
-    pdf.circle(width / 2, 75, 20, "F");
+    pdf.setFillColor(210, 205, 194);
+    pdf.circle(width / 2 + 1.2, 76.2, 19.3, "F");
     pdf.setFillColor(...warmPaper);
     pdf.circle(width / 2, 75, 18.8, "F");
     if (certificate.avatar) pdf.addImage(certificate.avatar.data, certificate.avatar.format, width / 2 - 17, 58, 34, 34, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
@@ -108,7 +115,7 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
     const studentName = fitText(pdf, certificate.name.toLocaleUpperCase("pt-AO"), width - 44, 23, 13);
     pdf.text(studentName, width / 2, 105, { align: "center" });
     pdf.setFont("Rubik", "normal");
-    pdf.setFontSize(9.5);
+    pdf.setFontSize(10.5);
     pdf.setTextColor(100, 111, 130);
     pdf.text(`Pelo seu excelente desempenho académico e sentido de responsabilidade demonstrados ao longo do ${trimester} trimestre,`, width / 2, 112, { align: "center", maxWidth: width - 48 });
     pdf.text(`enquanto aluno(a) da turma ${certificate.turmaName}, é-lhe atribuído o presente Certificado de Mérito.`, width / 2, 117, { align: "center", maxWidth: width - 48 });
