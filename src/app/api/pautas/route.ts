@@ -101,7 +101,9 @@ async function findTurma(turmaId: string, userId: string, schoolId: string, acad
 function computePauta(turma: PautaTurma, fase: FaseAvaliacao, trimester: "I" | "II" | "III" = "I", academicYear = DEFAULT_ACADEMIC_YEAR) {
   const matrix = turma.matrizCurricular;
   if (!matrix) return null;
-  const config = mapMatriz(matrix);
+  const activeSubjectNames = new Set(turma.subjects.map((subject) => subject.name.trim().toLocaleLowerCase("pt-AO")));
+  const activeDisciplines = matrix.disciplinas.filter((discipline) => activeSubjectNames.has(discipline.disciplina.trim().toLocaleLowerCase("pt-AO")));
+  const config = mapMatriz({ ...matrix, disciplinas: activeDisciplines });
   const students = turma.students.map((student) => {
     const subjects = matrix.disciplinas.map((subjectConfig) => {
       const grades = student.grades.filter((grade) => grade.subject === subjectConfig.disciplina);

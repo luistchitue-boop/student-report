@@ -143,3 +143,16 @@ test("general education bulletin substitutes AC2 for NPP", async () => {
   assert.ok(!text.includes("15/12/2026"), "December is outside the three-month January–March trimester window");
   await parsed.cleanup();
 });
+
+test("student bulletin excludes disciplines removed from turma subjects", () => {
+  const result = calculateStudentBulletinGrades({
+    grades: [], academicYear: "2026/2027", trimester: "I", classe: 10, educationType: "ENSINO_TECNICO",
+    subjectNames: ["Matemática", "Português"],
+    disciplines: [
+      { disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false },
+      { disciplina: "Física", componente: "CIENTIFICA", temExameFinal: false },
+      { disciplina: "Português", componente: "SOCIOCULTURAL", temExameFinal: false },
+    ],
+  });
+  assert.deepEqual(result.map((item) => item.disciplina), ["Matemática", "Português"]);
+});

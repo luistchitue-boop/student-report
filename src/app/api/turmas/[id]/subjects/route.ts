@@ -145,9 +145,9 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     return NextResponse.json({ error: "O nome da disciplina é obrigatório." }, { status: 400 });
   }
 
-  const subject = await prisma.subject.delete({
+  await prisma.subject.delete({
     where: { turmaId_name: { turmaId: id, name } },
   });
 
-  return NextResponse.json({ success: true, subject });
+  return NextResponse.json({ success: true });
 }

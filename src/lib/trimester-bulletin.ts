@@ -37,9 +37,11 @@ export function calculateStudentBulletinGrades(input: {
   classe: ClassePauta;
   disciplines: Array<{ id?: string; disciplina: string; componente: PautaComponente; temExameFinal: boolean }>;
   savedAssessments?: Array<AvaliacaoTrimestral & { matrizDisciplinaId: string }>;
+  subjectNames?: readonly string[];
 }): BoletimGrade[] {
-  const { grades, academicYear, trimester, educationType, classe, disciplines, savedAssessments } = input;
-  return disciplines.map((discipline) => {
+  const { grades, academicYear, trimester, educationType, classe, disciplines, savedAssessments, subjectNames } = input;
+  const activeNames = subjectNames == null ? null : new Set(subjectNames.map((name) => name.trim().toLocaleLowerCase("pt-AO")));
+  return disciplines.filter((discipline) => activeNames == null || activeNames.has(discipline.disciplina.trim().toLocaleLowerCase("pt-AO"))).map((discipline) => {
     const saved = savedAssessments?.find((assessment) => discipline.id && assessment.matrizDisciplinaId === discipline.id);
     const source = calcularNotasTrimestrais(grades.filter((grade) => grade.subject === discipline.disciplina), academicYear, trimester, educationType, saved);
     const trimesterNumber = trimester === "I" ? "1" : trimester === "II" ? "2" : "3";
