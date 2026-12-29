@@ -13,14 +13,15 @@ export type MeritBoardPdfInput = {
   certificates: MeritCertificate[];
 };
 
-const ink = [44, 71, 107] as const;
-const darkBlue = [33, 67, 112] as const;
-const yellow = [255, 220, 100] as const;
-const orange = [233, 124, 54] as const;
+const navy = [30, 58, 95] as const;
+const deepNavy = [21, 45, 78] as const;
+const gold = [224, 169, 52] as const;
+const brightGold = [248, 205, 92] as const;
+const red = [184, 55, 45] as const;
 const ivory = [255, 250, 241] as const;
-const warmPaper = [250, 237, 220] as const;
-const darkInk = [77, 54, 43] as const;
-const trimesterLabels = { I: "I", II: "II", III: "III" } as const;
+const warmPaper = [247, 238, 218] as const;
+const sand = [235, 221, 188] as const;
+const slate = [91, 104, 122] as const;
 const institutionLabels = {
   ENSINO_GERAL: "Complexo Escolar Privado do Huambo",
   ENSINO_TECNICO: "Instituto Médio Privado Politécnico do Huambo",
@@ -41,134 +42,205 @@ export function generateMeritBoardPdf(input: MeritBoardPdfInput) {
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
-  const margin = 8;
-  const trimester = trimesterLabels[input.trimester];
+  const margin = 10;
 
   input.certificates.forEach((certificate, certificateIndex) => {
     if (certificateIndex) pdf.addPage("a4", "landscape");
+
+    // Warm certificate paper with restrained geometric ornaments.
     pdf.setFillColor(...ivory);
     pdf.rect(0, 0, width, height, "F");
-    pdf.setFillColor(...yellow);
+
+    pdf.setFillColor(...gold);
+    pdf.rect(0, 0, 5.5, height, "F");
+    pdf.setFillColor(...red);
+    pdf.rect(5.5, 0, 2.2, height, "F");
+
+    pdf.setFillColor(...navy);
+    pdf.roundedRect(margin, 7, width - margin * 2, 28, 2.5, 2.5, "F");
+    pdf.setFillColor(...brightGold);
+    pdf.rect(margin, 34.5, width - margin * 2, 1.2, "F");
+
+    // Decorative stamp-like dots in the style of the supplied visual reference.
+    pdf.setFillColor(...brightGold);
     for (let row = 0; row < 3; row += 1) {
-      for (let column = 0; column < 10; column += 1) {
-        pdf.circle(width - 49 + column * 2.2, 5.5 + row * 2.2, 0.22, "F");
+      for (let column = 0; column < 7; column += 1) {
+        pdf.circle(width - 30 + column * 2.15, 10.5 + row * 2.15, 0.25, "F");
       }
     }
-    for (let row = 0; row < 9; row += 1) {
-      for (let column = 0; column < 3; column += 1) {
-        pdf.setFillColor(row % 2 ? 246 : 239, row % 2 ? 166 : 143, row % 2 ? 106 : 82);
-        pdf.circle(5 + column * 2.1, 38 + row * 4.2, 0.24, "F");
-        pdf.circle(width - 5 - column * 2.1, 38 + row * 4.2, 0.24, "F");
-      }
-    }
-    pdf.setFillColor(...orange);
-    pdf.roundedRect(18, 30, width - 36, 1, 0.5, 0.5, "F");
-    pdf.setFillColor(...yellow);
-    pdf.roundedRect(18, height - 15, width - 36, 0.7, 0.3, 0.3, "F");
 
-    if (input.logo) pdf.addImage(input.logo.data, input.logo.format, 16, 7, 21, 21, "school-logo", "FAST");
-    if (input.qrCode) pdf.addImage(input.qrCode.data, input.qrCode.format, width - 25, height - 24, 18, 18, "school-website-qr", "FAST");
+    // Corner motifs.
+    pdf.setFillColor(...gold);
+    pdf.circle(13, height - 13, 7.5, "F");
+    pdf.setFillColor(...red);
+    pdf.circle(13, height - 13, 4.5, "F");
+    pdf.setFillColor(...brightGold);
+    pdf.circle(width - 13, 41, 5.5, "F");
+    pdf.setFillColor(...navy);
+    pdf.circle(width - 13, 41, 3.2, "F");
 
-    const nameX = input.logo ? 42 : margin + 6;
-    pdf.setTextColor(...ink);
+    if (input.logo) pdf.addImage(input.logo.data, input.logo.format, margin + 5, 10.5, 20, 20, `school-logo-${certificateIndex}`, "FAST");
+
+    const nameX = input.logo ? margin + 29 : margin + 7;
+    pdf.setTextColor(255, 255, 255);
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(10.5);
-    pdf.text(fitText(pdf, input.schoolName.toLocaleUpperCase(), width - nameX - 36, 10.5, 7), nameX, 12);
+    pdf.setFontSize(11);
+    pdf.text(fitText(pdf, input.schoolName.toLocaleUpperCase(), width - nameX - 51, 11, 7), nameX, 15);
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(7);
-    pdf.setTextColor(93, 109, 133);
-    if (input.schoolAddress) pdf.text(fitText(pdf, input.schoolAddress, width - nameX - 35, 7, 5.5), nameX, 17);
+    pdf.setTextColor(223, 230, 239);
+    if (input.schoolAddress) pdf.text(fitText(pdf, input.schoolAddress, width - nameX - 51, 7, 5.5), nameX, 21);
+
     const institution = certificate.educationType ? institutionLabels[certificate.educationType] : "";
     if (institution) {
       pdf.setFont("helvetica", "bold");
-      pdf.setTextColor(...orange);
-      pdf.setFontSize(6.7);
-      pdf.text(fitText(pdf, institution, width - nameX - 35, 6.7, 5), nameX, 21);
-    }
-    if (input.schoolWebsite) {
-      pdf.setFont("helvetica", "normal");
-      pdf.setTextColor(93, 109, 133);
-      pdf.setFontSize(6.7);
-      pdf.text(fitText(pdf, input.schoolWebsite, width - nameX - 35, 6.7, 5), nameX, 25);
+      pdf.setTextColor(...brightGold);
+      pdf.setFontSize(6.8);
+      pdf.text(fitText(pdf, institution, width - nameX - 51, 6.8, 5), nameX, 27);
     }
 
+    if (input.qrCode) pdf.addImage(input.qrCode.data, input.qrCode.format, width - 31, 10.5, 17.5, 17.5, `school-website-qr-${certificateIndex}`, "FAST");
+
+    pdf.setTextColor(...navy);
     pdf.setFont("times", "bold");
-    pdf.setTextColor(...darkBlue);
-    pdf.setFontSize(18);
-    pdf.text(`QUADRO DE MÉRITO / ${trimester} TRIMESTRE`, width / 2, 43, { align: "center" });
-    pdf.setFontSize(12.5);
-    pdf.text(`Ano Lectivo ${input.academicYear}`, width / 2, 52, { align: "center" });
+    pdf.setFontSize(20);
+    pdf.text(`QUADRO DE MÉRITO / ${input.trimester} TRIMESTRE`, width / 2, 47, { align: "center" });
 
-    pdf.setFillColor(...yellow);
-    pdf.circle(width / 2, 75, 20, "F");
-    pdf.setFillColor(...warmPaper);
-    pdf.circle(width / 2, 75, 18, "F");
-    if (certificate.avatar) pdf.addImage(certificate.avatar.data, certificate.avatar.format, width / 2 - 17, 58, 34, 34, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
-    else {
-      pdf.setFont("times", "bold");
-      pdf.setFontSize(20);
-      pdf.setTextColor(...orange);
-      pdf.text(certificate.name.trim().charAt(0).toLocaleUpperCase(), width / 2, 82, { align: "center" });
-    }
-    pdf.setFont("times", "bold");
-    pdf.setTextColor(...darkBlue);
-    pdf.setFontSize(22);
-    const studentName = fitText(pdf, certificate.name, width - 44, 22, 12);
-    pdf.text(studentName, width / 2, 105, { align: "center" });
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(7.5);
-    pdf.setTextColor(100, 111, 130);
-    pdf.text(`Pelo seu excelente desempenho académico e sentido de responsabilidade demonstrados ao longo do ${trimester} trimestre,`, width / 2, 112, { align: "center", maxWidth: width - 48 });
-    pdf.text(`enquanto aluno(a) da turma ${certificate.turmaName}, é-lhe atribuído o presente Certificado de Mérito.`, width / 2, 117, { align: "center", maxWidth: width - 48 });
-
-    const tableX = margin;
-    const tableY = 124;
-    const tableWidth = width - margin * 2;
-    const ordinalWidth = 17;
-    const subjectWidth = (tableWidth - ordinalWidth) / certificate.subjects.length;
-    const subjectColumns = ["disciplina", ...certificate.subjects.map(({ disciplina }) => disciplina)];
     pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(7.5);
-    subjectColumns.forEach((subject, index) => {
-      const x = index === 0 ? tableX : tableX + ordinalWidth + (index - 1) * subjectWidth;
-      const cellWidth = index === 0 ? ordinalWidth : subjectWidth;
-      pdf.setFillColor(...darkInk);
-      pdf.setDrawColor(...ivory);
-      pdf.rect(x, tableY, cellWidth, 10, "FD");
-      pdf.setTextColor(255, 255, 255);
-      const label = index === 0 ? "N.º" : subject;
-      pdf.text(fitText(pdf, label.toLocaleUpperCase(), cellWidth - 2, 7.5, 5), x + cellWidth / 2, tableY + 6.5, { align: "center", maxWidth: cellWidth - 2 });
-    });
-    const studentColumns = ["1", ...certificate.subjects.map(({ mt }) => new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(mt)))];
-    studentColumns.forEach((value, index) => {
-      const x = index === 0 ? tableX : tableX + ordinalWidth + (index - 1) * subjectWidth;
-      const cellWidth = index === 0 ? ordinalWidth : subjectWidth;
-      pdf.setFillColor(...warmPaper);
-      pdf.setDrawColor(...ivory);
-      pdf.rect(x, tableY + 10, cellWidth, 13, "FD");
-      pdf.setTextColor(35, 48, 69);
-      pdf.setFont("helvetica", "normal");
-      pdf.setFontSize(8.5);
-      pdf.text(value, x + cellWidth / 2, tableY + 18.5, { align: "center", maxWidth: cellWidth - 2 });
-    });
+    pdf.setFontSize(8);
+    pdf.setTextColor(...red);
+    pdf.text(`Ano Lectivo ${input.academicYear}`, width / 2, 54, { align: "center" });
+
+    pdf.setFillColor(...gold);
+    pdf.rect(width / 2 - 28, 57.5, 56, 0.7, "F");
+
+    // Left award portrait and crest.
+    const portraitX = 28;
+    const portraitY = 65;
+    pdf.setFillColor(...warmPaper);
+    pdf.circle(portraitX + 23, portraitY + 22, 24, "F");
+    pdf.setFillColor(...navy);
+    pdf.circle(portraitX + 23, portraitY + 22, 21.5, "F");
+    pdf.setFillColor(...brightGold);
+    pdf.circle(portraitX + 23, portraitY + 22, 19.5, "F");
+    pdf.setFillColor(...ivory);
+    pdf.circle(portraitX + 23, portraitY + 22, 17.2, "F");
+
+    if (certificate.avatar) {
+      pdf.addImage(certificate.avatar.data, certificate.avatar.format, portraitX + 7, portraitY + 6, 32, 32, `student-avatar-${certificateIndex}-${certificate.id}`, "FAST");
+    } else {
+      pdf.setFont("times", "bold");
+      pdf.setFontSize(24);
+      pdf.setTextColor(...red);
+      pdf.text(certificate.name.trim().charAt(0).toLocaleUpperCase(), portraitX + 23, portraitY + 27, { align: "center" });
+    }
+
+    // Laurel-like side marks and small merit badge.
+    pdf.setDrawColor(...gold);
+    pdf.setLineWidth(0.55);
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 5; i += 1) {
+        const cy = portraitY + 10 + i * 6;
+        const cx = portraitX + 23 + side * (20 + (i % 2) * 2);
+        pdf.circle(cx, cy, 1.15, "S");
+      }
+    }
+
+    pdf.setFillColor(...red);
+    pdf.roundedRect(portraitX + 8, portraitY + 48, 30, 8, 4, 4, "F");
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(6.5);
+    pdf.text("ALUNO DE MÉRITO", portraitX + 23, portraitY + 53.2, { align: "center" });
+
+    // Right certificate copy.
+    const copyX = 82;
+    const copyWidth = width - copyX - margin - 8;
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(...slate);
+    pdf.text("Este certificado é atribuído a", copyX, 68);
+
+    pdf.setFont("times", "bold");
+    pdf.setFontSize(23);
+    pdf.setTextColor(...deepNavy);
+    pdf.text(fitText(pdf, certificate.name, copyWidth - 8, 23, 13), copyX, 80);
+
+    pdf.setDrawColor(...sand);
+    pdf.setLineWidth(0.35);
+    pdf.line(copyX, 84, copyX + copyWidth - 10, 84);
 
     pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(6.5);
-    pdf.setTextColor(100, 111, 130);
-    pdf.text(`Reconhecimento referente às ${certificate.subjects.length} disciplinas da matriz curricular.`, width / 2, 160, { align: "center" });
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(85, 96, 112);
+    pdf.text(`Pelo seu excelente desempenho académico e sentido de responsabilidade demonstrados ao longo do ${input.trimester} trimestre,`, copyX, 93, { align: "left", maxWidth: copyWidth - 10 });
+    pdf.text(`enquanto aluno(a) da turma ${certificate.turmaName}, é-lhe atribuído o presente reconhecimento.`, copyX, 99, { align: "left", maxWidth: copyWidth - 10 });
+
+    // Grade panel: compact, editorial, and easy to scan.
+    const tableX = copyX;
+    const tableY = 108;
+    const tableWidth = copyWidth - 10;
+    const gradeColumnWidth = 22;
+    const columns = certificate.subjects.length > 8 ? 2 : 1;
+    const columnWidth = columns === 1 ? tableWidth : (tableWidth - 4) / 2;
+
+    pdf.setFillColor(...navy);
+    pdf.roundedRect(tableX, tableY, tableWidth, 10, 1.5, 1.5, "F");
+    pdf.setTextColor(255, 255, 255);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(6.8);
+    pdf.text("DESEMPENHO ACADÉMICO", tableX + 4, tableY + 6.5);
+
+    const rowHeight = 7.1;
+    certificate.subjects.forEach((subject, index) => {
+      const column = columns === 1 ? 0 : index % columns;
+      const row = columns === 1 ? index : Math.floor(index / columns);
+      const x = tableX + column * (columnWidth + 4);
+      const y = tableY + 10 + row * rowHeight;
+      const subjectWidth = columnWidth - gradeColumnWidth;
+
+      if (row % 2) pdf.setFillColor(...warmPaper);
+      else pdf.setFillColor(...ivory);
+      pdf.roundedRect(x, y, columnWidth, rowHeight - 0.5, 0.8, 0.8, "F");
+      pdf.setTextColor(...deepNavy);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(6.8);
+      pdf.text(fitText(pdf, subject.disciplina, subjectWidth - 7, 6.8, 5), x + 3.5, y + 4.6);
+
+      pdf.setFillColor(...gold);
+      pdf.roundedRect(x + columnWidth - gradeColumnWidth + 2, y + 1.1, gradeColumnWidth - 4, rowHeight - 2.7, 1.1, 1.1, "F");
+      pdf.setTextColor(...deepNavy);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(7.2);
+      const mt = new Intl.NumberFormat("pt-AO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(subject.mt));
+      pdf.text(mt, x + columnWidth - gradeColumnWidth / 2, y + 4.7, { align: "center" });
+    });
+
+    // Signature and QR footer.
+    const footerY = height - 20;
+    pdf.setDrawColor(...navy);
+    pdf.setLineWidth(0.45);
+    pdf.line(copyX, footerY, copyX + 58, footerY);
 
     const directorName = certificate.educationType ? directorNames[certificate.educationType] : "________________________";
-    pdf.setDrawColor(...orange);
-    pdf.setLineWidth(0.4);
-    pdf.line(width / 2 - 35, 177, width / 2 + 35, 177);
     pdf.setFont("times", "bold");
     pdf.setFontSize(8.5);
-    pdf.setTextColor(...darkBlue);
-    pdf.text(directorName, width / 2, 183, { align: "center" });
+    pdf.setTextColor(...deepNavy);
+    pdf.text(directorName, copyX + 29, footerY + 6, { align: "center" });
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(5.8);
-    pdf.setTextColor(115, 127, 144);
-    pdf.text("DIRECTOR(A) DA ESCOLA", width / 2, 188, { align: "center" });
+    pdf.setTextColor(...slate);
+    pdf.text("DIRECTOR(A) DA ESCOLA", copyX + 29, footerY + 10.5, { align: "center" });
+
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(6);
+    pdf.setTextColor(...slate);
+    pdf.text(`Reconhecimento referente às ${certificate.subjects.length} disciplinas da matriz curricular.`, 82, height - 7);
+
+    if (input.schoolWebsite) {
+      pdf.setFontSize(5.8);
+      pdf.text(fitText(pdf, input.schoolWebsite, 58, 5.8, 4.5), width - margin - 7, height - 7, { align: "right" });
+    }
   });
 
   return pdf.output("arraybuffer");
