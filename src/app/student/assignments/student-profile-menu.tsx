@@ -1,7 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
-import { Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -53,7 +53,7 @@ export function StudentProfileMenu({ name, username, avatarUrl }: Props) {
       <DropdownMenuGroup>
         <DropdownMenuLabel className="flex items-center gap-2 px-2"><UserRound className="size-3.5" /> Aparência</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme} onValueChange={(value) => { if (value === "light" || value === "dark" || value === "system") setTheme(value); }}>
-          {themes.map(({ value, label, Icon }) => <DropdownMenuRadioItem key={value} value={value}><Icon /> {label}{theme === value && <Check className="ml-auto size-4" />}</DropdownMenuRadioItem>)}
+          {themes.map(({ value, label, Icon }) => <DropdownMenuRadioItem key={value} value={value}><Icon /> {label}</DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
