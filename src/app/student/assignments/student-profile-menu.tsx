@@ -41,7 +41,6 @@ export function StudentProfileMenu({ name, username, avatarUrl }: Props) {
         <AvatarFallback className="rounded-lg bg-primary/10 font-semibold text-primary">{initials(name)}</AvatarFallback>
       </Avatar>
       <span className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">@{username}</span></span>
-      <UserRound className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
     </DropdownMenuTrigger>
     <DropdownMenuContent className="min-w-56" side={isMobile ? "bottom" : "right"} align="end" sideOffset={4}>
       <DropdownMenuGroup>
