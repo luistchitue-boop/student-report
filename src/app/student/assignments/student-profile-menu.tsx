@@ -4,7 +4,6 @@ import { signOut } from "next-auth/react";
 import { Check, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 
 type Props = { name: string; username: string; avatarUrl: string | null };
 
@@ -25,21 +25,25 @@ function initials(name: string) {
 
 export function StudentProfileMenu({ name, username, avatarUrl }: Props) {
   const { theme, setTheme } = useTheme();
+  const { isMobile } = useSidebar();
   const themes = [
     { value: "light", label: "Claro", Icon: Sun },
     { value: "dark", label: "Escuro", Icon: Moon },
     { value: "system", label: "Sistema", Icon: Monitor },
   ] as const;
 
-  return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button type="button" variant="ghost" className="h-auto gap-2 rounded-full p-1.5 pr-2.5 hover:bg-accent" aria-label="Abrir menu do aluno" />}>
-      <Avatar className="size-9 ring-2 ring-background">
+  return <SidebarMenu>
+    <SidebarMenuItem>
+      <DropdownMenu>
+    <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className="aria-expanded:bg-muted group-data-[collapsible=icon]:mx-auto! group-data-[collapsible=icon]:justify-center!" aria-label="Abrir menu do aluno" />}>
+      <Avatar className="size-8 rounded-lg">
         <AvatarImage src={avatarUrl ?? undefined} alt={`Fotografia de ${name}`} />
-        <AvatarFallback className="bg-primary/10 font-semibold text-primary">{initials(name)}</AvatarFallback>
+        <AvatarFallback className="rounded-lg bg-primary/10 font-semibold text-primary">{initials(name)}</AvatarFallback>
       </Avatar>
-      <span className="hidden max-w-36 truncate text-sm font-medium sm:block">{name}</span>
+      <span className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden"><span className="truncate font-medium">{name}</span><span className="truncate text-xs text-muted-foreground">@{username}</span></span>
+      <UserRound className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-64">
+    <DropdownMenuContent className="min-w-56" side={isMobile ? "bottom" : "right"} align="end" sideOffset={4}>
       <DropdownMenuGroup>
         <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2">
           <Avatar className="size-10"><AvatarImage src={avatarUrl ?? undefined} alt={`Fotografia de ${name}`} /><AvatarFallback className="bg-primary/10 font-semibold text-primary">{initials(name)}</AvatarFallback></Avatar>
@@ -56,5 +60,7 @@ export function StudentProfileMenu({ name, username, avatarUrl }: Props) {
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => void signOut({ callbackUrl: "/auth/signin" })}><LogOut /> Terminar sessão</DropdownMenuItem>
     </DropdownMenuContent>
-  </DropdownMenu>;
+      </DropdownMenu>
+    </SidebarMenuItem>
+  </SidebarMenu>;
 }

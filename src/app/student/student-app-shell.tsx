@@ -8,6 +8,7 @@ import { StudentProfileMenu } from "./assignments/student-profile-menu";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -26,7 +27,7 @@ const navigation = [
   { label: "Notas", href: "/student/grades", icon: GraduationCap },
 ];
 
-function StudentNavigation({ schoolName }: { schoolName: string }) {
+function StudentNavigation({ schoolName, name, username, avatarUrl }: { schoolName: string; name: string; username: string; avatarUrl: string | null }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -61,6 +62,9 @@ function StudentNavigation({ schoolName }: { schoolName: string }) {
           </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="p-2">
+        <StudentProfileMenu name={name} username={username} avatarUrl={avatarUrl} />
+      </SidebarFooter>
     </Sidebar>
   );
 }
@@ -77,12 +81,11 @@ export function StudentAppShell({ children, name, username, avatarUrl, schoolNam
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "16rem", "--sidebar-width-icon": "3.25rem", "--header-height": "3.75rem" } as React.CSSProperties}>
-      <StudentNavigation schoolName={schoolName} />
+      <StudentNavigation schoolName={schoolName} name={name} username={username} avatarUrl={avatarUrl} />
       <SidebarInset className="min-h-svh bg-muted/30">
         <header className="sticky top-0 z-30 flex h-15 items-center gap-3 border-b bg-background/85 px-4 shadow-sm backdrop-blur-xl supports-backdrop-filter:bg-background/70 sm:px-6">
           <SidebarTrigger aria-label="Abrir ou fechar navegação" />
           <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{title}</p><p className="truncate text-xs text-muted-foreground">{schoolName}</p></div>
-          <StudentProfileMenu name={name} username={username} avatarUrl={avatarUrl} />
         </header>
         {children}
       </SidebarInset>
