@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpenText, CircleHelp, ExternalLink, GraduationCap, LoaderCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Assignment = {
   id: string;
@@ -21,6 +22,7 @@ type Assignment = {
 
 export function StudentLearningClient({ mode }: { mode: "explanation" | "grades" }) {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [selectedSubject, setSelectedSubject] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -39,6 +41,10 @@ export function StudentLearningClient({ mode }: { mode: "explanation" | "grades"
   }, []);
 
   const explanations = assignments.filter((assignment) => assignment.lessonPlan || assignment.instructions.trim());
+  const disciplines = [...new Set(explanations.map((assignment) => assignment.subject).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt"));
+  const visibleExplanations = selectedSubject === "all"
+    ? explanations
+    : explanations.filter((assignment) => assignment.subject === selectedSubject);
   const graded = assignments.filter((assignment) => assignment.submittedAt && assignment.score !== null);
   const percentageAverage = graded.length
     ? graded.reduce((sum, assignment) => sum + (assignment.maxScore > 0 ? (assignment.score! / assignment.maxScore) * 100 : 0), 0) / graded.length
@@ -46,13 +52,21 @@ export function StudentLearningClient({ mode }: { mode: "explanation" | "grades"
 
   return <div className="mx-auto grid w-full max-w-[1440px] gap-5 px-4 py-6 sm:px-6 lg:gap-6 lg:px-8 lg:py-8">
     {mode === "explanation" ? <>
-      <div><div className="flex items-center gap-2 text-primary"><BookOpenText className="size-5" /><h1 className="text-2xl font-bold tracking-tight">Explicação</h1></div><p className="mt-2 text-sm text-muted-foreground">Reveja instruções, objectivos e materiais de apoio associados aos trabalhos da tua turma.</p></div>
-      {loading ? <LoadingCard /> : error ? <ErrorCard error={error} /> : explanations.length ? explanations.map((assignment) => <Card key={assignment.id} className="shadow-sm"><CardHeader><div className="flex flex-wrap gap-2"><Badge variant="outline">{assignment.subject}</Badge><Badge variant="secondary">{assignment.turmaName}</Badge></div><CardTitle>{assignment.lessonPlan?.title ?? assignment.title}</CardTitle><CardDescription>{assignment.level}</CardDescription></CardHeader><CardContent className="grid gap-4">
+      <div><div className="flex items-center gap-2 text-primary"><BookOpenText className="size-5" /><h1 className="text-2xl font-bold tracking-tight">Aulas</h1></div><p className="mt-2 text-sm text-muted-foreground">Reveja instruções, objectivos e materiais de apoio associados aos trabalhos da tua turma, filtrando por disciplina.</p></div>
+      {loading ? <LoadingCard /> : error ? <ErrorCard error={error} /> : explanations.length ? <>
+        <Tabs value={selectedSubject} onValueChange={(value) => { if (value) setSelectedSubject(value); }} className="min-w-0">
+          <TabsList aria-label="Filtrar aulas por disciplina" className="h-auto max-w-full justify-start gap-1 overflow-x-auto bg-muted/60 p-1">
+            <TabsTrigger value="all" className="shrink-0">Todas <Badge variant="secondary" className="ml-1">{explanations.length}</Badge></TabsTrigger>
+            {disciplines.map((subject) => <TabsTrigger key={subject} value={subject} className="shrink-0">{subject}<Badge variant="secondary" className="ml-1">{explanations.filter((assignment) => assignment.subject === subject).length}</Badge></TabsTrigger>)}
+          </TabsList>
+        </Tabs>
+        {visibleExplanations.map((assignment) => <Card key={assignment.id} className="shadow-sm"><CardHeader><div className="flex flex-wrap gap-2"><Badge variant="outline">{assignment.subject}</Badge><Badge variant="secondary">{assignment.turmaName}</Badge></div><CardTitle>{assignment.lessonPlan?.title ?? assignment.title}</CardTitle><CardDescription>{assignment.level}</CardDescription></CardHeader><CardContent className="grid gap-4">
         {assignment.instructions && <section className="grid gap-1"><h2 className="text-sm font-semibold">Instruções do professor</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{assignment.instructions}</p></section>}
         {assignment.lessonPlan?.objectives && <section className="grid gap-1"><h2 className="text-sm font-semibold">Objectivos de aprendizagem</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{assignment.lessonPlan.objectives}</p></section>}
         {assignment.lessonPlan?.lessonDetails && <section className="grid gap-1"><h2 className="text-sm font-semibold">Explicação da aula</h2><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{assignment.lessonPlan.lessonDetails}</p></section>}
         {assignment.lessonPlan && (assignment.lessonPlan.files.length > 0 || assignment.lessonPlan.resourceUrls.length > 0) && <section className="grid gap-2 border-t pt-3"><h2 className="text-sm font-semibold">Materiais de apoio</h2>{assignment.lessonPlan.files.map((file) => <a key={`${file.url}-${file.name}`} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm text-primary hover:bg-muted/50"><span className="truncate">{file.name}</span><span className="inline-flex shrink-0 items-center gap-1 text-xs">{Math.max(1, Math.round(file.size / 1024))} KB <ExternalLink className="size-3" /></span></a>)}{assignment.lessonPlan.resourceUrls.map((url) => <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 truncate rounded-lg border px-3 py-2 text-sm text-primary hover:bg-muted/50">{url}<ExternalLink className="size-3 shrink-0" /></a>)}</section>}
-      </CardContent></Card>) : <EmptyCard icon="explanation" text="Ainda não há explicações ou materiais associados aos teus trabalhos." />}
+      </CardContent></Card>)}
+      </> : <EmptyCard icon="explanation" text="Ainda não há explicações ou materiais associados aos teus trabalhos." />}
     </> : <>
       <div><div className="flex items-center gap-2 text-primary"><GraduationCap className="size-5" /><h1 className="text-2xl font-bold tracking-tight">Notas</h1></div><p className="mt-2 text-sm text-muted-foreground">Classificações e comentários disponíveis para os trabalhos já corrigidos.</p></div>
       {loading ? <LoadingCard /> : error ? <ErrorCard error={error} /> : <>
