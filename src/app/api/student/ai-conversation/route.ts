@@ -61,18 +61,23 @@ export async function POST() {
       return Response.json({ error: "Não foi possível iniciar a sessão de vídeo agora. Tente novamente mais tarde." }, { status: 502 });
     }
 
-    const result = await response.json() as { conversation_id?: unknown; room_url?: unknown; meeting_token?: unknown };
-    if (typeof result.room_url !== "string") {
-      console.error("Tavus response did not contain a room URL");
+    const result = await response.json() as { conversation_id?: unknown; conversation_url?: unknown; meeting_token?: unknown };
+    if (typeof result.conversation_url !== "string") {
+      console.error("Tavus response did not contain a conversation URL");
       return Response.json({ error: "O serviço de vídeo não devolveu uma sala válida." }, { status: 502 });
     }
-    let roomUrl: URL;
-    try { roomUrl = new URL(result.room_url); }
+    let conversationUrl: URL;
+    try { conversationUrl = new URL(result.conversation_url); }
     catch { return Response.json({ error: "O serviço de vídeo devolveu um endereço inválido." }, { status: 502 }); }
-    if (roomUrl.protocol !== "https:") return Response.json({ error: "O serviço de vídeo devolveu um endereço inválido." }, { status: 502 });
-    if (typeof result.meeting_token === "string" && result.meeting_token) roomUrl.searchParams.set("t", result.meeting_token);
+    if (conversationUrl.protocol !== "https:" || conversationUrl.hostname !== "tavus.daily.co") {
+      return Response.json({ error: "O serviço de vídeo devolveu um endereço inválido." }, { status: 502 });
+    }
 
-    return Response.json({ conversationId: typeof result.conversation_id === "string" ? result.conversation_id : null, roomUrl: roomUrl.toString() }, {
+    return Response.json({
+      conversationId: typeof result.conversation_id === "string" ? result.conversation_id : null,
+      conversationUrl: conversationUrl.toString(),
+      meetingToken: typeof result.meeting_token === "string" ? result.meeting_token : null,
+    }, {
       headers: { "Cache-Control": "private, no-store, max-age=0" },
     });
   } catch (error) {

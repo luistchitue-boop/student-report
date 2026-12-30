@@ -55,7 +55,7 @@ test("student Tavus endpoint creates a private unrecorded room without exposing 
   globalThis.fetch = async (url, options) => {
     assert.equal(url, "https://tavusapi.com/v2/conversations");
     requestOptions = options;
-    return Response.json({ conversation_id: "conversation-a", room_url: "https://maker.tavus.io/room/conversation-a", meeting_token: "short-token" });
+    return Response.json({ conversation_id: "conversation-a", conversation_url: "https://tavus.daily.co/conversation-a", meeting_token: "short-token" });
   };
   try {
     const response = await POST();
@@ -67,7 +67,8 @@ test("student Tavus endpoint creates a private unrecorded room without exposing 
     assert.equal(body.require_auth, true);
     assert.equal(body.properties.enable_recording, false);
     assert.equal(body.properties.max_call_duration, 900);
-    assert.match(result.roomUrl, /maker\.tavus\.io\/room\/conversation-a\?t=short-token/);
+    assert.equal(result.conversationUrl, "https://tavus.daily.co/conversation-a");
+    assert.equal(result.meetingToken, "short-token");
     assert.equal(JSON.stringify(result).includes("server-secret-test-key"), false);
     assert.match(response.headers.get("cache-control"), /no-store/);
   } finally {
