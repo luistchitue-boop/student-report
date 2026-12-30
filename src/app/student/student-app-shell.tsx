@@ -24,7 +24,7 @@ import {
 
 const navigation = [
   { label: "Tarefas", href: "/student/assignments", icon: ClipboardList },
-  { label: "Explicação", href: "/student/explanation", icon: BookOpenText },
+  { label: "Aulas", href: "/student/explanation", icon: BookOpenText },
   { label: "Notas", href: "/student/grades", icon: GraduationCap },
 ];
 
