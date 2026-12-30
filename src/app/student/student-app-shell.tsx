@@ -1,0 +1,91 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { BookOpenText, ClipboardList, GraduationCap, School } from "lucide-react";
+import { StudentProfileMenu } from "./assignments/student-profile-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
+
+const navigation = [
+  { label: "Tarefas", href: "/student/assignments", icon: ClipboardList },
+  { label: "Explicação", href: "/student/explanation", icon: BookOpenText },
+  { label: "Notas", href: "/student/grades", icon: GraduationCap },
+];
+
+function StudentNavigation({ schoolName }: { schoolName: string }) {
+  const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader className="px-3 pb-3 pt-4">
+        <div className="flex min-w-0 items-center gap-3 px-1">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><School className="size-5" /></span>
+          <span className="grid min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">Área do aluno</span>
+            <span className="truncate text-xs text-muted-foreground" title={schoolName}>{schoolName}</span>
+          </span>
+        </div>
+      </SidebarHeader>
+      <SidebarContent className="px-2">
+        <SidebarGroup>
+          <SidebarGroupLabel>Aprendizagem</SidebarGroupLabel>
+          <SidebarMenu>
+            {navigation.map(({ label, href, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(`${href}/`);
+              return <SidebarMenuItem key={href}>
+                <SidebarMenuButton
+                  render={<Link href={href} onClick={() => { if (isMobile) setOpenMobile(false); }} />}
+                  isActive={active}
+                  tooltip={label}
+                  className="group-data-[collapsible=icon]:mx-auto! group-data-[collapsible=icon]:justify-center!"
+                >
+                  <Icon /><span className="group-data-[collapsible=icon]:hidden">{label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>;
+            })}
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
+  );
+}
+
+export function StudentAppShell({ children, name, username, avatarUrl, schoolName }: {
+  children: ReactNode;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+  schoolName: string;
+}) {
+  const pathname = usePathname();
+  const title = navigation.find(({ href }) => href === pathname)?.label ?? "Área do aluno";
+
+  return (
+    <SidebarProvider style={{ "--sidebar-width": "16rem", "--sidebar-width-icon": "3.25rem", "--header-height": "3.75rem" } as React.CSSProperties}>
+      <StudentNavigation schoolName={schoolName} />
+      <SidebarInset className="min-h-svh bg-muted/30">
+        <header className="sticky top-0 z-30 flex h-15 items-center gap-3 border-b bg-background/85 px-4 shadow-sm backdrop-blur-xl supports-backdrop-filter:bg-background/70 sm:px-6">
+          <SidebarTrigger aria-label="Abrir ou fechar navegação" />
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{title}</p><p className="truncate text-xs text-muted-foreground">{schoolName}</p></div>
+          <StudentProfileMenu name={name} username={username} avatarUrl={avatarUrl} />
+        </header>
+        {children}
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
