@@ -23,6 +23,7 @@ const sectionTitles = {
   logs: "Registo de atividade",
   internships: "Relatórios de estágio",
   presentations: "Apresentações",
+  planificacao: "Planificação quinzenal",
   root: "Administração global",
 } as const;
 

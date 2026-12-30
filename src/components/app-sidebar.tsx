@@ -20,6 +20,7 @@ import {
   Settings,
   ShieldCheck,
   ChevronRight,
+  CalendarDays,
   Plus,
   Presentation,
   type LucideIcon,
@@ -105,12 +106,16 @@ export function AppSidebar({
 
   if (appRole === "COORDENADOR") {
     coordinationItems.push(
+      { label: "Planificação", href: "/planificacao", icon: CalendarDays },
       { label: "Biométrico", href: "/biometrico", icon: Fingerprint },
       { label: "Estágios", href: "/internship-reports", icon: BookOpenCheck },
     );
     if (canUsePresentations) coordinationItems.push({ label: "Área Pedagógica", href: "/presentations", icon: Presentation });
   }
-  if (appRole === "PROFESSOR" && canUsePresentations) coordinationItems.push({ label: "Área Pedagógica", href: "/presentations", icon: Presentation });
+  if (appRole === "PROFESSOR") {
+    coordinationItems.push({ label: "Planificação", href: "/planificacao", icon: CalendarDays });
+    if (canUsePresentations) coordinationItems.push({ label: "Área Pedagógica", href: "/presentations", icon: Presentation });
+  }
   if (appRole === "ADMIN") {
     coordinationItems.push({ label: "Controlo", href: "/controlo", icon: ClipboardCheck });
     managementItems.push(

@@ -58,6 +58,7 @@ model User {
   academicYearsClosed       AcademicYearClosure[]
   schoolMemberships         SchoolMembership[]
   lessonPlans               LessonPlan[]
+  fortnightPlans            FortnightPlan[]
   assessments               Assessment[]
   assessmentAssignments     AssessmentAssignment[]
   presentationResources     PresentationResource[]
@@ -83,6 +84,7 @@ model School {
   closedWeeklyPeriods    ClosedWeeklyPeriod[]
   creationCodeRedemption SchoolCreationCodeRedemption?
   lessonPlans            LessonPlan[]
+  fortnightPlans         FortnightPlan[]
   assessments            Assessment[]
   assessmentAssignments  AssessmentAssignment[]
   presentationResources  PresentationResource[]
@@ -216,6 +218,33 @@ model LessonPlan {
   turma  Turma?           @relation(fields: [turmaId], references: [id], onDelete: SetNull)
   files  LessonPlanFile[]
   assessments Assessment[]
+
+  @@index([schoolId, userId, updatedAt])
+  @@index([turmaId])
+}
+
+model FortnightPlan {
+  id                 String   @id @default(cuid())
+  schoolId           String
+  userId             String
+  turmaId            String
+  subject            String
+  nextPlanningDate   DateTime?
+  analysisItems      String[] @default([])
+  week1Summary       String   @db.Text
+  week1Objective     String   @db.Text
+  week1Methodology   String   @db.Text
+  week1Homework      String   @default("") @db.Text
+  week2Summary       String   @db.Text
+  week2Objective     String   @db.Text
+  week2Methodology   String   @db.Text
+  week2Homework      String   @default("") @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turma  Turma  @relation(fields: [turmaId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, userId, updatedAt])
   @@index([turmaId])
@@ -440,6 +469,7 @@ model Turma {
   closedMonthlyPeriods  ClosedTurmaMonthlyPeriod[]
   gradePeriodClosures   GradePeriodClosure[]
   lessonPlans           LessonPlan[]
+  fortnightPlans        FortnightPlan[]
   assessmentAssignments AssessmentAssignment[]
   assessments           Assessment[]
   matrizCurricular      MatrizCurricular?
