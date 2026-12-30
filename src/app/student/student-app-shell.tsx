@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { BookOpenText, ClipboardList, GraduationCap, School } from "lucide-react";
+import { BookOpenText, ClipboardList, GraduationCap, School, Sparkles } from "lucide-react";
 import { StudentProfileMenu } from "./assignments/student-profile-menu";
 import {
   Sidebar,
@@ -26,6 +26,7 @@ const navigation = [
   { label: "Tarefas", href: "/student/assignments", icon: ClipboardList },
   { label: "Aulas", href: "/student/explanation", icon: BookOpenText },
   { label: "Notas", href: "/student/grades", icon: GraduationCap },
+  { label: "IA", href: "/student/ai", icon: Sparkles },
 ];
 
 function StudentNavigation({ schoolName, schoolLogoUrl, name, username, avatarUrl }: { schoolName: string; schoolLogoUrl: string | null; name: string; username: string; avatarUrl: string | null }) {
