@@ -16,11 +16,12 @@ export default async function StudentLayout({ children }: Readonly<{ children: R
     select: {
       username: true,
       name: true,
+      school: { select: { name: true, logoUrl: true } },
       students: {
         where: { active: true, turma: { academicYear: DEFAULT_ACADEMIC_YEAR } },
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { avatarUrl: true, turma: { select: { name: true, school: { select: { name: true } } } } },
+        select: { avatarUrl: true },
       },
     },
   });
@@ -32,7 +33,8 @@ export default async function StudentLayout({ children }: Readonly<{ children: R
       name={identity.name || session.user.name || "Aluno"}
       username={identity.username}
       avatarUrl={currentStudent?.avatarUrl ?? null}
-      schoolName={currentStudent?.turma.school.name ?? "Plataforma escolar"}
+      schoolName={identity.school.name}
+      schoolLogoUrl={identity.school.logoUrl}
     >
       {children}
     </StudentAppShell>
