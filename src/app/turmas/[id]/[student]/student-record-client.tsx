@@ -567,12 +567,12 @@ export function StudentRecordClient({ turma, student, school, academicYear, next
     { label: "Falta de material", count: absences.filter((absence) => absence.faultType === "FALTA_DE_MATERIAL").length },
   ];
   const gradeBands = [
-    { label: "0-9", count: ac1Grades.filter((grade) => Number(grade.value) < 10).length },
-    { label: "10-13", count: ac1Grades.filter((grade) => Number(grade.value) >= 10 && Number(grade.value) < 14).length },
-    { label: "14-17", count: ac1Grades.filter((grade) => Number(grade.value) >= 14 && Number(grade.value) < 18).length },
-    { label: "18-20", count: ac1Grades.filter((grade) => Number(grade.value) >= 18).length },
+    { label: `0–<${turma.gradeScale * 0.5}`, count: ac1Grades.filter((grade) => Number(grade.value) < turma.gradeScale * 0.5).length },
+    { label: `${turma.gradeScale * 0.5}–<${turma.gradeScale * 0.7}`, count: ac1Grades.filter((grade) => Number(grade.value) >= turma.gradeScale * 0.5 && Number(grade.value) < turma.gradeScale * 0.7).length },
+    { label: `${turma.gradeScale * 0.7}–<${turma.gradeScale * 0.9}`, count: ac1Grades.filter((grade) => Number(grade.value) >= turma.gradeScale * 0.7 && Number(grade.value) < turma.gradeScale * 0.9).length },
+    { label: `${turma.gradeScale * 0.9}–${turma.gradeScale}`, count: ac1Grades.filter((grade) => Number(grade.value) >= turma.gradeScale * 0.9).length },
   ];
-  const maxSubjectAverage = Math.max(20, ...subjectAverages.map((item) => item.average));
+  const maxSubjectAverage = Math.max(turma.gradeScale, ...subjectAverages.map((item) => item.average));
   const maxFaultCount = Math.max(1, ...faultTypeCounts.map((item) => item.count));
   const maxGradeBandCount = Math.max(1, ...gradeBands.map((item) => item.count));
   const shortStudentName = getShortStudentName(studentName);

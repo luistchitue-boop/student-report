@@ -143,11 +143,12 @@ export async function generateTrimestralStatisticsPdf(input: StatisticsPdfData) 
   const metricWidth = (contentWidth - metricGap * 3) / 4;
   header("visão geral");
   const least = input.leastPerformingSubject;
+  const passMark = input.gradeScale / 2;
   const topPositive = Math.max(0, ...input.subjects.map(({ positiveCount }) => positiveCount));
   const kpis = [
     ["Média da turma", formatNumber(input.classAverage), `${input.assessedMarkCount} MT calculáveis`],
     ["Alunos avaliados", `${input.assessedStudentCount} / ${input.activeStudentCount}`, "com pelo menos uma MT"],
-    ["Positivas · Negativas", `${input.positiveCount} · ${input.negativeCount}`, "MT ≥ 10 · MT < 10"],
+    ["Positivas · Negativas", `${input.positiveCount} · ${input.negativeCount}`, `MT ≥ ${passMark} · MT < ${passMark}`],
     ["Menor média", least ? formatNumber(least.average) : "—", least?.subject ?? "sem MT disponível"],
   ] as const;
   kpis.forEach(([label, value, detail], index) => card(margin + index * (metricWidth + metricGap), 49, metricWidth, label, value, detail));

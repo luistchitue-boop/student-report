@@ -78,6 +78,13 @@ test("PDF export omits the QR image when no website is configured", async () => 
   assert.equal(doc.images.length, 0);
 });
 
+test("statistics PDF displays a pass cutoff matching a 0–10 turma scale", async () => {
+  const before = generated.length;
+  await generateTrimestralStatisticsPdf({ ...stats, gradeScale: 10, paperSize: "a4" });
+  const doc = generated[before];
+  assert.ok(doc.textItems.flat().includes("MT ≥ 5 · MT < 5"));
+});
+
 test("statistics dashboard offers A4/A3/A2 and triggers the branded PDF generator", () => {
   const client = fs.readFileSync(path.resolve(__dirname, "../src/app/estatisticas/trimestre-client.tsx"), "utf8");
   assert.match(client, /SelectItem value="a4">A4/);

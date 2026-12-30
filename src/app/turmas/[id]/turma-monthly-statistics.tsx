@@ -98,8 +98,10 @@ function formatSubjectAverage(subject: SubjectAverage) {
   return `${subject.subject} (${subject.average.toFixed(1)})`;
 }
 
-function GeneralStatisticCard({ card, statistics, threshold, onOpen }: { card: typeof generalStatisticCards[number]; statistics: GeneralStatistics; threshold: number; onOpen: () => void }) {
+function GeneralStatisticCard({ card, statistics, gradeScale, onOpen }: { card: typeof generalStatisticCards[number]; statistics: GeneralStatistics; gradeScale: number; onOpen: () => void }) {
   const students = getGeneralStatisticStudents(statistics, card.key);
+  const negativeThreshold = gradeScale / 2;
+  const highAverageThreshold = gradeScale * 0.7;
   return (
     <Card className="relative border-border/70 bg-muted/20 shadow-none">
       <Button type="button" variant="ghost" size="icon" className="absolute top-2 right-2 size-8 text-muted-foreground hover:text-foreground" onClick={onOpen} aria-label={`Ver alunos: ${card.title}`} title="Ver alunos">
@@ -108,7 +110,7 @@ function GeneralStatisticCard({ card, statistics, threshold, onOpen }: { card: t
       <CardContent className="space-y-1 pt-4 pr-12">
         <p className="text-sm font-medium text-muted-foreground">{card.title}</p>
         <p className="text-3xl font-semibold tabular-nums tracking-tight">{students.length}</p>
-        <p className="text-xs text-muted-foreground">{card.key === "high" ? `Acima de ${threshold} em todas as disciplinas avaliadas` : `Abaixo de ${threshold / 2}`}</p>
+        <p className="text-xs text-muted-foreground">{card.key === "high" ? `Acima de ${highAverageThreshold} em todas as disciplinas avaliadas` : `Abaixo de ${negativeThreshold}`}</p>
       </CardContent>
     </Card>
   );
@@ -383,7 +385,7 @@ export function TurmaMonthlyStatistics({ turmaId }: { turmaId: string }) {
 
             {classification === "general" ? <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                {generalStatisticCards.map((card) => <GeneralStatisticCard key={card.key} card={card} statistics={statistics.generalStatistics} threshold={statistics.gradeScale === 20 ? 14 : 7} onOpen={() => setSelectedGeneralStatistic(card.key)} />)}
+                {generalStatisticCards.map((card) => <GeneralStatisticCard key={card.key} card={card} statistics={statistics.generalStatistics} gradeScale={statistics.gradeScale} onOpen={() => setSelectedGeneralStatistic(card.key)} />)}
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <SubjectPerformanceCard title="Disciplina com melhor desempenho" performance={statistics.generalStatistics.subjectPerformance.highest} gradeScale={statistics.gradeScale} />

@@ -39,6 +39,19 @@ test("trimestral statistics count MT 10 as positive and exclude missing marks fr
   assert.equal(result.classAverage, 7.5);
 });
 
+test("0–10 trimestral statistics use 5 as the positive cutoff", () => {
+  const result = aggregateTrimesterStatistics([
+    { id: "ana", name: "Ana", subjects: [{ disciplina: "Matemática", mt: 5 }] },
+    { id: "bruno", name: "Bruno", subjects: [{ disciplina: "Matemática", mt: 4.99 }] },
+    { id: "carla", name: "Carla", subjects: [{ disciplina: "Matemática", mt: 10 }] },
+  ], 10);
+  assert.equal(result.positiveCount, 2);
+  assert.equal(result.negativeCount, 1);
+  assert.equal(result.subjects[0].positiveCount, 2);
+  assert.equal(result.subjects[0].negativeCount, 1);
+  assert.ok(Math.abs(result.subjects[0].passRate - 200 / 3) < 1e-10);
+});
+
 test("least-performing subject and top five students use MT means and deterministic ties", () => {
   const students = [
     { id: "z", name: "Zeca", subjects: [{ disciplina: "História", mt: 11 }, { disciplina: "Matemática", mt: 15 }] },
@@ -54,7 +67,7 @@ test("least-performing subject and top five students use MT means and determinis
 
 test("trimestral statistics API enforces role, school, year and turma assignments", async () => {
   const turmaFixture = {
-    id: "turma-a", name: "11 A", educationType: "ENSINO_GERAL", gradeScale: 20, academicYear: "2026/2027",
+    id: "turma-a", name: "11 A", educationType: "ENSINO_GERAL", gradeScale: 10, academicYear: "2026/2027",
     matrizCurricular: { classe: 11, disciplinas: [{ id: "math-id", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] },
     students: [
       { id: "student-a", name: "Ana", avatarUrl: null, grades: [], avaliacoesPauta: [] },
@@ -62,6 +75,7 @@ test("trimestral statistics API enforces role, school, year and turma assignment
   };
   let role = "COORDENADOR";
   let assigned = true;
+  let receivedGradeScale;
   const queries = [];
   const prisma = { turma: { findFirst: async (query) => { queries.push(query); return assigned ? turmaFixture : null; } } };
   const routeMocks = {
@@ -69,8 +83,8 @@ test("trimestral statistics API enforces role, school, year and turma assignment
     "@/auth": { auth: async () => ({ user: { id: "teacher-user" } }) },
     "@/lib/school-context": { getSchoolContext: async () => ({ schoolId: "school-a", role, academicYear: "2026/2027", closedAcademicYears: [] }) },
     "@/lib/academic-years": { DEFAULT_ACADEMIC_YEAR: "2026/2027" },
-    "@/lib/trimester-bulletin": { calculateStudentBulletinGrades: ({ trimester, disciplines }) => [{ disciplina: disciplines[0].disciplina, mt: trimester === "I" ? 10 : null }] },
-    "@/lib/trimestral-statistics": { aggregateTrimesterStatistics: (students) => ({ totalStudents: students.length, positiveCount: students.flatMap(({ subjects }) => subjects).filter(({ mt }) => mt !== null && mt >= 10).length }) },
+    "@/lib/trimester-bulletin": { calculateStudentBulletinGrades: ({ trimester, disciplines }) => [{ disciplina: disciplines[0].disciplina, mt: trimester === "I" ? 5 : null }] },
+    "@/lib/trimestral-statistics": { aggregateTrimesterStatistics: (students, gradeScale) => { receivedGradeScale = gradeScale; return { totalStudents: students.length, positiveCount: students.flatMap(({ subjects }) => subjects).filter(({ mt }) => mt !== null && mt >= gradeScale / 2).length }; } },
   };
   const originalPrisma = globalThis.trimesterStatisticsPrisma;
   delete globalThis.trimesterStatisticsPrisma;
@@ -87,6 +101,7 @@ test("trimestral statistics API enforces role, school, year and turma assignment
   const result = await valid.json();
   assert.equal(result.turma.trimester, "I");
   assert.equal(result.statistics.positiveCount, 1);
+  assert.equal(receivedGradeScale, 10);
   assert.equal(queries[0].where.teacherAssignments.some.teacher.userId, "teacher-user");
   assert.equal(queries[0].where.schoolId, "school-a");
   assert.equal(queries[0].where.academicYear, "2026/2027");

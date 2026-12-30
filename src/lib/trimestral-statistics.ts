@@ -14,7 +14,8 @@ export type TrimesterSubjectStatistic = {
   passRate: number | null;
 };
 
-export function aggregateTrimesterStatistics(students: readonly TrimesterStudentMarks[]) {
+export function aggregateTrimesterStatistics(students: readonly TrimesterStudentMarks[], gradeScale = 20) {
+  const passMark = gradeScale / 2;
   const active = students;
   const subjectNames = [...new Set(active.flatMap((student) => student.subjects.map(({ disciplina }) => disciplina)))].sort((a, b) => a.localeCompare(b, "pt"));
   const subjects: TrimesterSubjectStatistic[] = subjectNames.map((subject) => {
@@ -22,8 +23,8 @@ export function aggregateTrimesterStatistics(students: readonly TrimesterStudent
       const mt = student.subjects.find((entry) => entry.disciplina === subject)?.mt;
       return typeof mt === "number" && Number.isFinite(mt) ? [mt] : [];
     });
-    const positiveCount = marks.filter((mt) => mt >= 10).length;
-    const negativeCount = marks.filter((mt) => mt < 10).length;
+    const positiveCount = marks.filter((mt) => mt >= passMark).length;
+    const negativeCount = marks.filter((mt) => mt < passMark).length;
     return {
       subject,
       positiveCount,
@@ -45,8 +46,8 @@ export function aggregateTrimesterStatistics(students: readonly TrimesterStudent
     assessedStudentCount: new Set(active.filter((student) => student.subjects.some(({ mt }) => typeof mt === "number" && Number.isFinite(mt))).map(({ id }) => id)).size,
     assessedMarkCount: allMarks.length,
     classAverage: allMarks.length ? allMarks.reduce((sum, mt) => sum + mt, 0) / allMarks.length : null,
-    positiveCount: allMarks.filter((mt) => mt >= 10).length,
-    negativeCount: allMarks.filter((mt) => mt < 10).length,
+    positiveCount: allMarks.filter((mt) => mt >= passMark).length,
+    negativeCount: allMarks.filter((mt) => mt < passMark).length,
     leastPerformingSubject,
     subjects,
     topStudents: rankedStudents,

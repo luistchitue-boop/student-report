@@ -78,6 +78,6 @@ export async function GET(request: Request) {
 
   return Response.json({
     turma: { id: turma.id, name: turma.name, academicYear: turma.academicYear, trimester, gradeScale: turma.gradeScale, classe: turma.matrizCurricular.classe },
-    statistics: aggregateTrimesterStatistics(students),
+    statistics: aggregateTrimesterStatistics(students, turma.gradeScale),
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
