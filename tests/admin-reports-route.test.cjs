@@ -47,7 +47,7 @@ function setup(observations, includeSibling = false) {
     grades: [{ subject: "Matemática", value: 18, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") }],
     absences: [],
   };
-  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professora Coordenadora" }, teacherAssignments: [] };
+  const turma = { id: "turma", name: "10 A", gradeScale: 20, educationType: "ENSINO_TECNICO", subjects: [{ name: "Matemática" }], matrizCurricular: { curso: "Informática", classe: 10, disciplinas: [{ id: "math", disciplina: "Matemática", componente: "CIENTIFICA", temExameFinal: false }] }, coordinator: { name: "Professora Coordenadora" }, teacherAssignments: [] };
   const prisma = {
     turma: { findMany: async (query) => {
       state.queries.push(query);
@@ -448,6 +448,49 @@ test("bulk bulletin skips students with any uncalculable MT while sending comple
     assert.match(result.skippedStudents[0].reason, /Complete as classificações necessárias/);
     assert.deepEqual(state.emails.map((email) => email.to), ["jose@escola.ao"]);
     assert.equal(state.emails[0].attachments.length, 1);
+  } finally {
+    if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
+    if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;
+  }
+});
+
+test("admin trimester bulletins exclude matrix disciplines removed from the turma, like pauta exports", async () => {
+  const { state, post, student, turma } = setup([]);
+  turma.educationType = "ENSINO_GERAL";
+  turma.subjects = [{ name: "Matemática" }];
+  turma.matrizCurricular.disciplinas.push({ id: "physics", disciplina: "Física", componente: "CIENTIFICA", temExameFinal: false });
+  student.absences = [];
+  student.grades = [
+    { subject: "Matemática", value: 12, term: "Semanal:2025-09-01:2025-09-05", assessmentType: null, trimester: null, createdAt: new Date("2025-09-06T00:00:00Z") },
+    { subject: "Matemática", value: 14, term: "Trimestral:I", assessmentType: "AC2", trimester: "I", createdAt: new Date("2025-11-01T00:00:00Z") },
+    { subject: "Matemática", value: 16, term: "Trimestral:I", assessmentType: "NPT", trimester: "I", createdAt: new Date("2025-11-02T00:00:00Z") },
+  ];
+
+  const previewResponse = await post(new Request("http://localhost/api/admin/reports", {
+    method: "POST",
+    body: JSON.stringify({ preview: true, reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], studentIds: ["student"] }),
+  }));
+  assert.equal(previewResponse.status, 200);
+  const previewText = Buffer.from(await previewResponse.arrayBuffer()).toString();
+  assert.match(previewText, /Matemática/);
+  assert.doesNotMatch(previewText, /Física/);
+
+  const oldKey = process.env.RESEND_API_KEY;
+  const oldFrom = process.env.RESEND_FROM_EMAIL;
+  process.env.RESEND_API_KEY = "mock-key";
+  process.env.RESEND_FROM_EMAIL = "reports@escola.ao";
+  try {
+    const sendResponse = await post(new Request("http://localhost/api/admin/reports", {
+      method: "POST",
+      body: JSON.stringify({ reportType: "TRIMESTER_BULLETIN", periodKey: "2025-12-01|2025-12-31", turmaIds: ["turma"], channel: "EMAIL" }),
+    }));
+    assert.equal(sendResponse.status, 200);
+    const result = await sendResponse.json();
+    assert.equal(result.sent, 1);
+    assert.equal(result.skippedStudents.length, 0);
+    const sentPdf = state.emails[0].attachments[0].content.toString();
+    assert.match(sentPdf, /Matemática/);
+    assert.doesNotMatch(sentPdf, /Física/);
   } finally {
     if (oldKey === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldKey;
     if (oldFrom === undefined) delete process.env.RESEND_FROM_EMAIL; else process.env.RESEND_FROM_EMAIL = oldFrom;

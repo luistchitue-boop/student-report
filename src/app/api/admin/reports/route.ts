@@ -825,6 +825,7 @@ export async function POST(request: Request) {
       where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear },
       include: {
         matrizCurricular: { select: { curso: true, classe: true, signatureStampUrl: true, disciplinas: { orderBy: { disciplina: "asc" }, select: { id: true, disciplina: true, componente: true, temExameFinal: true } } } },
+        subjects: { orderBy: { name: "asc" }, select: { name: true } },
         coordinator: { select: { name: true } },
         teacherAssignments: {
           where: { isMain: true, teacher: { user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "COORDENADOR" } } } } },
@@ -970,7 +971,7 @@ export async function POST(request: Request) {
           continue;
         }
         const bulletinGrades = reportType === ReportDeliveryType.TRIMESTER_BULLETIN && bulletinTrimester && turma.matrizCurricular
-          ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas })
+          ? calculateStudentBulletinGrades({ grades: student.grades, savedAssessments: student.avaliacoesPauta, academicYear: schoolContext.academicYear ?? "2026/2027", trimester: bulletinTrimester, educationType: turma.educationType, classe: turma.matrizCurricular.classe as 10 | 11 | 12, disciplines: turma.matrizCurricular.disciplinas, subjectNames: turma.subjects.map(({ name }) => name) })
           : null;
         const councilNote = councilNotesByTurma.get(turma.id)?.get(student.id);
         if (!preview && reportType === ReportDeliveryType.TRIMESTER_BULLETIN && !individualEmailSend && bulletinGrades) {
