@@ -47,9 +47,11 @@ test("0–10 trimestral statistics use 5 as the positive cutoff", () => {
   ], 10);
   assert.equal(result.positiveCount, 2);
   assert.equal(result.negativeCount, 1);
+  assert.ok(Math.abs(result.negativeRate - 100 / 3) < 1e-10);
   assert.equal(result.subjects[0].positiveCount, 2);
   assert.equal(result.subjects[0].negativeCount, 1);
   assert.ok(Math.abs(result.subjects[0].passRate - 200 / 3) < 1e-10);
+  assert.ok(Math.abs(result.subjects[0].negativeRate - 100 / 3) < 1e-10);
 });
 
 test("least-performing subject and top five students use MT means and deterministic ties", () => {
@@ -76,15 +78,17 @@ test("trimestral statistics API enforces role, school, year and turma assignment
   let role = "COORDENADOR";
   let assigned = true;
   let receivedGradeScale;
+  let aggregationCalls = 0;
+  const secondTurmaFixture = { ...turmaFixture, id: "turma-b", name: "11 B", gradeScale: 10 };
   const queries = [];
-  const prisma = { turma: { findFirst: async (query) => { queries.push(query); return assigned ? turmaFixture : null; } } };
+  const prisma = { turma: { findMany: async (query) => { queries.push(query); return assigned ? query.where.id.in.map((id) => [turmaFixture, secondTurmaFixture].find((turma) => turma.id === id)).filter(Boolean) : []; } } };
   const routeMocks = {
     "@prisma/client": { PrismaClient: class { constructor() { return prisma; } } },
     "@/auth": { auth: async () => ({ user: { id: "teacher-user" } }) },
     "@/lib/school-context": { getSchoolContext: async () => ({ schoolId: "school-a", role, academicYear: "2026/2027", closedAcademicYears: [] }) },
     "@/lib/academic-years": { DEFAULT_ACADEMIC_YEAR: "2026/2027" },
     "@/lib/trimester-bulletin": { calculateStudentBulletinGrades: ({ trimester, disciplines }) => [{ disciplina: disciplines[0].disciplina, mt: trimester === "I" ? 5 : null }] },
-    "@/lib/trimestral-statistics": { aggregateTrimesterStatistics: (students, gradeScale) => { receivedGradeScale = gradeScale; return { totalStudents: students.length, positiveCount: students.flatMap(({ subjects }) => subjects).filter(({ mt }) => mt !== null && mt >= gradeScale / 2).length }; } },
+    "@/lib/trimestral-statistics": { aggregateTrimesterStatistics: (students, gradeScale) => { aggregationCalls++; receivedGradeScale = gradeScale; return { totalStudents: students.length, positiveCount: students.flatMap(({ subjects }) => subjects).filter(({ mt }) => mt !== null && mt >= gradeScale / 2).length }; } },
   };
   const originalPrisma = globalThis.trimesterStatisticsPrisma;
   delete globalThis.trimesterStatisticsPrisma;
@@ -94,7 +98,7 @@ test("trimestral statistics API enforces role, school, year and turma assignment
     if (originalPrisma === undefined) delete globalThis.trimesterStatisticsPrisma;
     else globalThis.trimesterStatisticsPrisma = originalPrisma;
   }
-  const get = (turmaId = "turma-a", trimester = "I") => GET(new Request(`http://localhost/api/estatisticas/trimestrais?turmaId=${turmaId}&trimester=${trimester}`));
+  const get = (turmaId = "turma-a", trimester = "I") => GET(new Request(`http://localhost/api/estatisticas/trimestrais?turmaIds=${turmaId}&trimester=${trimester}`));
 
   const valid = await get();
   assert.equal(valid.status, 200);
@@ -105,6 +109,21 @@ test("trimestral statistics API enforces role, school, year and turma assignment
   assert.equal(queries[0].where.teacherAssignments.some.teacher.userId, "teacher-user");
   assert.equal(queries[0].where.schoolId, "school-a");
   assert.equal(queries[0].where.academicYear, "2026/2027");
+  assert.deepEqual(queries[0].where.id.in, ["turma-a"]);
+
+  const collective = await GET(new Request("http://localhost/api/estatisticas/trimestrais?turmaIds=turma-a%2Cturma-b&trimester=I"));
+  assert.equal(collective.status, 200);
+  const collectiveResult = await collective.json();
+  assert.equal(collectiveResult.turma.count, 2);
+  assert.equal(collectiveResult.turma.gradeScale, 10);
+  assert.equal(collectiveResult.statistics.totalStudents, 2);
+
+  secondTurmaFixture.gradeScale = 20;
+  const aggregationCountBeforeMixedScales = aggregationCalls;
+  const mixedScales = await GET(new Request("http://localhost/api/estatisticas/trimestrais?turmaIds=turma-a%2Cturma-b&trimester=I"));
+  assert.equal(mixedScales.status, 409);
+  assert.deepEqual((await mixedScales.json()).gradeScales, [10, 20]);
+  assert.equal(aggregationCalls, aggregationCountBeforeMixedScales);
 
   assigned = false;
   assert.equal((await get()).status, 404);

@@ -32,7 +32,7 @@ export default async function TrimesterStatisticsPage() {
       ...(context.role === "COORDENADOR" ? { teacherAssignments: { some: { teacher: { userId: session.user.id } } } } : {}),
     },
     orderBy: { name: "asc" },
-    select: { id: true, name: true },
+    select: { id: true, name: true, gradeScale: true },
   }), loadTurmaDocumentLogo(context.school)]);
 
   return <AppShell active="estatisticas">

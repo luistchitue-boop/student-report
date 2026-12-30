@@ -10,7 +10,7 @@ export type StatisticsPdfData = {
   turmaName: string;
   academicYear: string;
   trimester: string;
-  classe: number;
+  classe: number | null;
   gradeScale: number;
   activeStudentCount: number;
   assessedStudentCount: number;
@@ -18,6 +18,7 @@ export type StatisticsPdfData = {
   classAverage: number | null;
   positiveCount: number;
   negativeCount: number;
+  negativeRate?: number | null;
   leastPerformingSubject: TrimesterSubjectStatistic | null;
   subjects: TrimesterSubjectStatistic[];
   topStudents: Array<{ id: string; name: string; average: number; assessedCount: number }>;
@@ -82,7 +83,7 @@ export async function generateTrimestralStatisticsPdf(input: StatisticsPdfData) 
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(7.5);
     pdf.setTextColor(...muted);
-    pdf.text(`${input.turmaName} · ${input.classe}.ª classe · ${input.academicYear}`, titleX, 19);
+    pdf.text(`${input.turmaName} · ${input.classe ? `${input.classe}.ª classe` : "classes variadas"} · ${input.academicYear}`, titleX, 19);
     pdf.setFont("helvetica", "bold");
     pdf.setTextColor(...ink);
     pdf.setFontSize(14);
@@ -144,11 +145,12 @@ export async function generateTrimestralStatisticsPdf(input: StatisticsPdfData) 
   header("visão geral");
   const least = input.leastPerformingSubject;
   const passMark = input.gradeScale / 2;
+  const negativeRate = input.negativeRate ?? (input.assessedMarkCount ? input.negativeCount / input.assessedMarkCount * 100 : null);
   const topPositive = Math.max(0, ...input.subjects.map(({ positiveCount }) => positiveCount));
   const kpis = [
     ["Média da turma", formatNumber(input.classAverage), `${input.assessedMarkCount} MT calculáveis`],
     ["Alunos avaliados", `${input.assessedStudentCount} / ${input.activeStudentCount}`, "com pelo menos uma MT"],
-    ["Positivas · Negativas", `${input.positiveCount} · ${input.negativeCount}`, `MT ≥ ${passMark} · MT < ${passMark}`],
+    ["Positivas · Negativas", `${input.positiveCount} · ${input.negativeCount}`, `MT ≥ ${passMark} · MT < ${passMark}${negativeRate === null ? "" : ` · ${negativeRate.toFixed(1)}% negativas`}`],
     ["Menor média", least ? formatNumber(least.average) : "—", least?.subject ?? "sem MT disponível"],
   ] as const;
   kpis.forEach(([label, value, detail], index) => card(margin + index * (metricWidth + metricGap), 49, metricWidth, label, value, detail));

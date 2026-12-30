@@ -12,6 +12,7 @@ export type TrimesterSubjectStatistic = {
   assessedCount: number;
   average: number | null;
   passRate: number | null;
+  negativeRate: number | null;
 };
 
 export function aggregateTrimesterStatistics(students: readonly TrimesterStudentMarks[], gradeScale = 20) {
@@ -32,6 +33,7 @@ export function aggregateTrimesterStatistics(students: readonly TrimesterStudent
       assessedCount: marks.length,
       average: marks.length ? marks.reduce((sum, mt) => sum + mt, 0) / marks.length : null,
       passRate: marks.length ? positiveCount / marks.length * 100 : null,
+      negativeRate: marks.length ? negativeCount / marks.length * 100 : null,
     };
   });
   const rankedStudents = active.flatMap((student) => {
@@ -48,6 +50,7 @@ export function aggregateTrimesterStatistics(students: readonly TrimesterStudent
     classAverage: allMarks.length ? allMarks.reduce((sum, mt) => sum + mt, 0) / allMarks.length : null,
     positiveCount: allMarks.filter((mt) => mt >= passMark).length,
     negativeCount: allMarks.filter((mt) => mt < passMark).length,
+    negativeRate: allMarks.length ? allMarks.filter((mt) => mt < passMark).length / allMarks.length * 100 : null,
     leastPerformingSubject,
     subjects,
     topStudents: rankedStudents,

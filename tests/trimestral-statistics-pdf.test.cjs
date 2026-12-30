@@ -67,6 +67,7 @@ test("statistics PDF supports A4, A3, A2, logo and website QR with orange dotted
     assert.ok(doc.circles > 0);
     assert.ok(doc.textItems.flat().includes("ESTATÍSTICAS TRIMESTRAIS"));
     assert.ok(doc.textItems.flat().includes("Positivas e negativas por disciplina"));
+    assert.ok(doc.textItems.flat().includes("MT ≥ 10 · MT < 10 · 33.3% negativas"));
     assert.ok(doc.textItems.flat().includes("Top 5 alunos"));
   }
 });
@@ -82,7 +83,7 @@ test("statistics PDF displays a pass cutoff matching a 0–10 turma scale", asyn
   const before = generated.length;
   await generateTrimestralStatisticsPdf({ ...stats, gradeScale: 10, paperSize: "a4" });
   const doc = generated[before];
-  assert.ok(doc.textItems.flat().includes("MT ≥ 5 · MT < 5"));
+  assert.ok(doc.textItems.flat().includes("MT ≥ 5 · MT < 5 · 33.3% negativas"));
 });
 
 test("statistics dashboard offers A4/A3/A2 and triggers the branded PDF generator", () => {

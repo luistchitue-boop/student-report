@@ -20,17 +20,17 @@ export async function GET(request: Request) {
   if (!context || !["ADMIN", "DIRECCAO", "COORDENADOR"].includes(context.role)) return Response.json({ error: "Acesso reservado à Administração, Direção e Coordenação." }, { status: 403 });
 
   const search = new URL(request.url).searchParams;
-  const turmaId = search.get("turmaId")?.trim() ?? "";
+  const turmaIds = [...new Set((search.get("turmaIds") ?? search.get("turmaId") ?? "").split(",").map((id) => id.trim()).filter(Boolean))];
   const trimester = search.get("trimester") ?? "";
-  if (!turmaId || !validTrimesters.includes(trimester as (typeof validTrimesters)[number])) return Response.json({ error: "Selecione uma turma e um trimestre válido." }, { status: 400 });
+  if (!turmaIds.length || turmaIds.length > 20 || !validTrimesters.includes(trimester as (typeof validTrimesters)[number])) return Response.json({ error: "Selecione até 20 turmas e um trimestre válido." }, { status: 400 });
 
   const academicYear = context.role === "ADMIN" || context.role === "DIRECCAO"
     ? context.academicYear ?? DEFAULT_ACADEMIC_YEAR
     : DEFAULT_ACADEMIC_YEAR;
   if (context.role === "COORDENADOR" && context.closedAcademicYears.includes(academicYear)) return Response.json({ error: "O ano letivo está fechado para esta conta." }, { status: 423 });
-  const turma = await prisma.turma.findFirst({
+  const turmas = await prisma.turma.findMany({
     where: {
-      id: turmaId,
+      id: { in: turmaIds },
       schoolId: context.schoolId,
       academicYear,
       ...(context.role === "DIRECCAO" ? { direccaoAssignments: { some: { teacher: { userId: session.user.id } } } } : {}),
@@ -56,13 +56,15 @@ export async function GET(request: Request) {
       },
     },
   });
-  if (!turma) return Response.json({ error: "A turma não existe ou não pertence às turmas autorizadas da sua conta." }, { status: 404 });
-  if (!turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe)) {
-    return Response.json({ error: "A turma não tem uma matriz curricular trimestral configurada para as classes 10.ª, 11.ª ou 12.ª." }, { status: 409 });
+  if (turmas.length !== turmaIds.length) return Response.json({ error: "Uma ou mais turmas não existem ou não pertencem às turmas autorizadas da sua conta." }, { status: 404 });
+  if (turmas.some((turma) => !turma.matrizCurricular || ![10, 11, 12].includes(turma.matrizCurricular.classe))) {
+    return Response.json({ error: "Uma ou mais turmas não têm uma matriz curricular trimestral configurada para as classes 10.ª, 11.ª ou 12.ª." }, { status: 409 });
   }
+  const gradeScales = [...new Set(turmas.map(({ gradeScale }) => gradeScale))];
+  if (gradeScales.length > 1) return Response.json({ error: "Não é possível calcular estatísticas colectivas para turmas com escalas de notas diferentes.", gradeScales }, { status: 409 });
 
-  const students = turma.students.map((student) => ({
-    id: student.id,
+  const students = turmas.flatMap((turma) => turma.students.map((student) => ({
+    id: `${turma.id}:${student.id}`,
     name: student.name,
     avatarUrl: student.avatarUrl,
     subjects: calculateStudentBulletinGrades({
@@ -74,10 +76,13 @@ export async function GET(request: Request) {
       disciplines: turma.matrizCurricular!.disciplinas,
       savedAssessments: student.avaliacoesPauta.map((assessment) => ({ ...assessment, mac1: assessment.mac1, mac2: assessment.mac2, mac3: assessment.mac3, npt1: assessment.npt1, npt2: assessment.npt2, npt3: assessment.npt3 })),
     }).map(({ disciplina, mt }) => ({ disciplina, mt })),
-  }));
+  })));
+
+  const classes = [...new Set(turmas.map(({ matrizCurricular }) => matrizCurricular!.classe))].sort((a, b) => a - b);
+  const turmaLabel = turmas.map(({ name }) => name).join(" + ");
 
   return Response.json({
-    turma: { id: turma.id, name: turma.name, academicYear: turma.academicYear, trimester, gradeScale: turma.gradeScale, classe: turma.matrizCurricular.classe },
-    statistics: aggregateTrimesterStatistics(students, turma.gradeScale),
+    turma: { id: turmaIds.join(","), name: turmaLabel, academicYear, trimester, gradeScale: gradeScales[0], classe: classes.length === 1 ? classes[0] : null, classes, count: turmas.length },
+    statistics: aggregateTrimesterStatistics(students, gradeScales[0]),
   }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
 }
