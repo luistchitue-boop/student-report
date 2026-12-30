@@ -35,7 +35,7 @@ function StudentNavigation({ schoolName, schoolLogoUrl, name, username, avatarUr
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader className="px-3 pb-3 pt-4">
-        <div className="flex min-w-0 items-center gap-3 px-1">
+        <div className="flex w-full min-w-0 items-center gap-3 px-1 group-data-[collapsible=icon]:justify-center! group-data-[collapsible=icon]:px-0!">
           <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background p-1.5">
             {schoolLogoUrl ? <Image src={schoolLogoUrl} alt={`Logótipo de ${schoolName}`} width={36} height={36} unoptimized className="size-full object-contain" /> : <School className="size-5 text-primary" />}
           </span>
