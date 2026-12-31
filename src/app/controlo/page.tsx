@@ -43,8 +43,17 @@ export default async function ControloPage({
   const [planningTeachers, fortnightPlans] = await Promise.all([
     prisma.teacher.findMany({
       where: {
-        user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { in: ["PROFESSOR", "COORDENADOR"] } } } },
-        ...(role === "DIRECCAO" ? { turmaAssignments: { some: { turmaId: { in: visibleTurmaIds } } } } : {}),
+        OR: [
+          { user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { in: ["PROFESSOR", "COORDENADOR"] } } } } },
+          {
+            user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: "DIRECCAO" } } },
+            subjectAssignments: {
+              some: {
+                subject: { turma: { schoolId: schoolContext.schoolId, academicYear, ...(role === "DIRECCAO" ? { id: { in: visibleTurmaIds } } : {}) } },
+              },
+            },
+          },
+        ],
       },
       orderBy: { name: "asc" },
       select: {

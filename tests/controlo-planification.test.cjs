@@ -12,7 +12,9 @@ test("Controlo remains restricted to Admin and Direccao and scopes plan data", (
   assert.match(page, /role !== "ADMIN" && role !== "DIRECCAO"/);
   assert.match(page, /schoolId: schoolContext\.schoolId,[\s\S]*?turma: \{ academicYear/);
   assert.match(page, /role === "DIRECCAO" \? \{ id: \{ in: visibleTurmaIds \} \} : \{\}/);
-  assert.match(page, /role === "DIRECCAO" \? \{ turmaAssignments: \{ some: \{ turmaId: \{ in: visibleTurmaIds \} \} \} \} : \{\}/);
+  assert.match(page, /role: \{ in: \["PROFESSOR", "COORDENADOR"\] \}/);
+  assert.match(page, /role: "DIRECCAO"/);
+  assert.match(page, /subjectAssignments: \{\s+some: \{\s+subject: \{ turma: \{ schoolId: schoolContext\.schoolId, academicYear/);
 });
 
 test("Controlo offers coordination and planning tabs and distinguishes registered teachers", () => {
