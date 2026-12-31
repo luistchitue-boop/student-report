@@ -154,13 +154,13 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, examT
                   <span className="text-sm font-medium">Filtrar docentes</span>
                   <span className="text-xs text-muted-foreground">Escolha quem tem ou ainda não tem planificação registada.</span>
                 </div>
-                <div role="group" aria-label="Filtrar docentes por planificação quinzenal" className="flex flex-wrap gap-1 rounded-xl border bg-muted/40 p-1">
+                <div role="group" aria-label="Filtrar docentes por planificação quinzenal" className="flex w-fit max-w-full flex-wrap gap-2 rounded-2xl border bg-card p-3 shadow-sm">
                   {([
                     ["ALL", `Todos (${teachers.length})`],
                     ["WITH_PLAN", `Com planificação (${registeredTeachers})`],
                     ["WITHOUT_PLAN", `Sem planificação (${teachers.length - registeredTeachers})`],
                   ] as const).map(([filter, label]) => (
-                    <button key={filter} type="button" aria-pressed={planningFilter === filter} onClick={() => changePlanningFilter(filter)} className={`min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${planningFilter === filter ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    <button key={filter} type="button" aria-pressed={planningFilter === filter} onClick={() => changePlanningFilter(filter)} className={`inline-flex min-h-10 items-center rounded-xl border px-3.5 text-sm font-medium transition-colors ${planningFilter === filter ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
                       {label}
                     </button>
                   ))}
@@ -227,13 +227,13 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, examT
                   <span className="text-sm font-medium">Filtrar docentes</span>
                   <span className="text-xs text-muted-foreground">O indicador mostra disciplinas com avaliação publicada sobre disciplinas atribuídas.</span>
                 </div>
-                <div role="group" aria-label="Filtrar docentes por avaliação publicada" className="flex flex-wrap gap-1 rounded-xl border bg-muted/40 p-1">
+                <div role="group" aria-label="Filtrar docentes por avaliação publicada" className="flex w-fit max-w-full flex-wrap gap-2 rounded-2xl border bg-card p-3 shadow-sm">
                   {([
                     ["ALL", `Todos (${assessmentTeachers.length})`],
                     ["WITH_PLAN", `Com avaliações (${teachersWithAssessments})`],
                     ["WITHOUT_PLAN", `Sem avaliações (${assessmentTeachers.length - teachersWithAssessments})`],
                   ] as const).map(([filter, label]) => (
-                    <button key={filter} type="button" aria-pressed={assessmentFilter === filter} onClick={() => changeAssessmentFilter(filter)} className={`min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${assessmentFilter === filter ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    <button key={filter} type="button" aria-pressed={assessmentFilter === filter} onClick={() => changeAssessmentFilter(filter)} className={`inline-flex min-h-10 items-center rounded-xl border px-3.5 text-sm font-medium transition-colors ${assessmentFilter === filter ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
                       {label}
                     </button>
                   ))}
