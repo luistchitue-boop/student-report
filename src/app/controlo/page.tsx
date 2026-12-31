@@ -47,7 +47,13 @@ export default async function ControloPage({
         ...(role === "DIRECCAO" ? { turmaAssignments: { some: { turmaId: { in: visibleTurmaIds } } } } : {}),
       },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, userId: true, user: { select: { email: true } } },
+      select: {
+        id: true, name: true, userId: true, user: { select: { email: true } },
+        subjectAssignments: {
+          where: { subject: { turma: { schoolId: schoolContext.schoolId, academicYear, ...(role === "DIRECCAO" ? { id: { in: visibleTurmaIds } } : {}) } } },
+          select: { subjectId: true, subject: { select: { name: true, turmaId: true } } },
+        },
+      },
     }),
     prisma.fortnightPlan.findMany({
       where: {
@@ -93,6 +99,55 @@ export default async function ControloPage({
       updatedAt: plan.updatedAt.toISOString(),
     })),
   }));
+  const publishedAssessments = await prisma.assessmentAssignment.findMany({
+    where: {
+      schoolId: schoolContext.schoolId,
+      userId: { in: planningTeachers.map((teacher) => teacher.userId) },
+      turmaId: { in: visibleTurmaIds },
+    },
+    orderBy: [{ createdAt: "desc" }, { assessment: { subject: "asc" } }],
+    select: {
+      userId: true,
+      turmaId: true,
+      createdAt: true,
+      assessment: { select: { title: true, subject: true } },
+      turma: { select: { name: true } },
+      grades: { select: { score: true } },
+    },
+  });
+  const assessmentTeacherData = planningTeachers.map((teacher) => {
+    const assignedSubjects = new Map(teacher.subjectAssignments.map((assignment) => [
+      `${assignment.subject.turmaId}:${assignment.subject.name}`,
+      assignment.subjectId,
+    ]));
+    const teacherAssessments = publishedAssessments
+      .filter((assignment) => assignment.userId === teacher.userId && assignedSubjects.has(`${assignment.turmaId}:${assignment.assessment.subject}`))
+      .map((assignment) => ({
+        subjectId: assignedSubjects.get(`${assignment.turmaId}:${assignment.assessment.subject}`)!,
+        subject: assignment.assessment.subject,
+        title: assignment.assessment.title,
+        turma: assignment.turma.name,
+        correctedCount: assignment.grades.filter((grade) => grade.score !== null).length,
+        studentCount: assignment.grades.length,
+        publishedAt: assignment.createdAt.toISOString(),
+      }));
+    const publishedSubjectIds = new Set(teacherAssessments.map((assessment) => assessment.subjectId));
+    return {
+      id: teacher.id,
+      name: teacher.name,
+      email: teacher.user.email,
+      subjectCount: assignedSubjects.size,
+      publishedSubjectCount: publishedSubjectIds.size,
+      assessments: teacherAssessments.map((assessment) => ({
+        subject: assessment.subject,
+        title: assessment.title,
+        turma: assessment.turma,
+        correctedCount: assessment.correctedCount,
+        studentCount: assessment.studentCount,
+        publishedAt: assessment.publishedAt,
+      })),
+    };
+  });
   const params = searchParams ? await searchParams : {};
   const requestedTurmaId = params.turmaId;
   const requestedMonth = params.month ?? "";
@@ -135,7 +190,7 @@ export default async function ControloPage({
     <AppShell active="controlo">
       <main className="main-content flex flex-col gap-6">
         <PageHeaderCard badge={`Acompanhamento / ${academicYear}`} title="Controlo" description="Consulte os registos de coordenação e a planificação quinzenal dos docentes." icon={ClipboardCheck} />
-        <ControloTabs teachers={planningTeacherData} academicYear={academicYear} coordination={<Card className="w-full max-w-none gap-0 overflow-visible py-0">
+        <ControloTabs teachers={planningTeacherData} assessmentTeachers={assessmentTeacherData} academicYear={academicYear} coordination={<Card className="w-full max-w-none gap-0 overflow-visible py-0">
           <CardHeader className="border-b px-5 py-5 sm:px-6">
             <p className="text-xs font-semibold tracking-widest text-muted-foreground">BIOMÉTRICO</p>
             <CardTitle className="text-lg">Verificação da coordenação semanal</CardTitle>

@@ -51,3 +51,20 @@ test("planification teacher search provides suggestions and matches name or emai
   assert.match(tabs, /`\$\{teacher\.name\} \$\{teacher\.email\}`\.toLocaleLowerCase/);
   assert.match(tabs, /setTeacherSearch\(event\.target\.value\); setTeacherPage\(1\)/);
 });
+
+test("Avaliações tab reports published coverage against assigned subjects", () => {
+  assert.match(tabs, /> Avaliações/);
+  assert.match(page, /prisma\.assessmentAssignment\.findMany/);
+  assert.match(page, /subjectCount: assignedSubjects\.size/);
+  assert.match(page, /publishedSubjectCount: publishedSubjectIds\.size/);
+  assert.match(page, /correctedCount: assignment\.grades\.filter\(\(grade\) => grade\.score !== null\)\.length/);
+  assert.match(tabs, /\{teacher\.publishedSubjectCount\}\/\{teacher\.subjectCount\} disciplinas com avaliação/);
+  assert.match(tabs, /Filtrar docentes por avaliação publicada/);
+});
+
+test("assessment teacher modal shows published subjects and corrections completed", () => {
+  assert.match(tabs, /DialogTitle>Avaliações publicadas/);
+  assert.match(tabs, /selectedAssessmentTeacher\.assessments\.map\(\(assessment/);
+  assert.match(tabs, /Correcções concluídas/);
+  assert.match(tabs, /\{assessment\.correctedCount\}\/\{assessment\.studentCount\}/);
+});

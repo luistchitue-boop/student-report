@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Eye, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, ClipboardList, Eye, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -32,7 +32,9 @@ type Plan = {
   updatedAt: string;
 };
 type Teacher = { id: string; name: string; email: string; plans: Plan[] };
-type Props = { coordination: ReactNode; teachers: Teacher[]; academicYear: string };
+type PublishedAssessment = { subject: string; title: string; turma: string; correctedCount: number; studentCount: number; publishedAt: string };
+type AssessmentTeacher = { id: string; name: string; email: string; subjectCount: number; publishedSubjectCount: number; assessments: PublishedAssessment[] };
+type Props = { coordination: ReactNode; teachers: Teacher[]; assessmentTeachers: AssessmentTeacher[]; academicYear: string };
 type PlanningFilter = "ALL" | "WITH_PLAN" | "WITHOUT_PLAN";
 const TEACHERS_PER_PAGE = 10;
 
@@ -61,12 +63,16 @@ function PlanSection({ title, summary, objective, methodology, homework }: { tit
   );
 }
 
-export function ControloTabs({ coordination, teachers, academicYear }: Props) {
-  const [activeTab, setActiveTab] = useState<"coordination" | "planning">("coordination");
+export function ControloTabs({ coordination, teachers, assessmentTeachers, academicYear }: Props) {
+  const [activeTab, setActiveTab] = useState<"coordination" | "planning" | "assessments">("coordination");
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [selectedAssessmentTeacher, setSelectedAssessmentTeacher] = useState<AssessmentTeacher | null>(null);
   const [planningFilter, setPlanningFilter] = useState<PlanningFilter>("ALL");
   const [teacherSearch, setTeacherSearch] = useState("");
   const [teacherPage, setTeacherPage] = useState(1);
+  const [assessmentFilter, setAssessmentFilter] = useState<PlanningFilter>("ALL");
+  const [assessmentSearch, setAssessmentSearch] = useState("");
+  const [assessmentPage, setAssessmentPage] = useState(1);
   const registeredTeachers = teachers.filter((teacher) => teacher.plans.length > 0).length;
   const normalizedSearch = teacherSearch.trim().toLocaleLowerCase("pt-AO");
   const filteredTeachers = teachers.filter((teacher) => {
@@ -77,10 +83,26 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
   const totalTeacherPages = Math.max(1, Math.ceil(filteredTeachers.length / TEACHERS_PER_PAGE));
   const currentTeacherPage = Math.min(teacherPage, totalTeacherPages);
   const visibleTeachers = filteredTeachers.slice((currentTeacherPage - 1) * TEACHERS_PER_PAGE, currentTeacherPage * TEACHERS_PER_PAGE);
+  const teachersWithAssessments = assessmentTeachers.filter((teacher) => teacher.publishedSubjectCount > 0).length;
+  const normalizedAssessmentSearch = assessmentSearch.trim().toLocaleLowerCase("pt-AO");
+  const filteredAssessmentTeachers = assessmentTeachers.filter((teacher) => {
+    const hasPublished = teacher.publishedSubjectCount > 0;
+    const matchesStatus = assessmentFilter === "ALL" || (assessmentFilter === "WITH_PLAN" ? hasPublished : !hasPublished);
+    const matchesSearch = !normalizedAssessmentSearch || `${teacher.name} ${teacher.email}`.toLocaleLowerCase("pt-AO").includes(normalizedAssessmentSearch);
+    return matchesStatus && matchesSearch;
+  });
+  const totalAssessmentPages = Math.max(1, Math.ceil(filteredAssessmentTeachers.length / TEACHERS_PER_PAGE));
+  const currentAssessmentPage = Math.min(assessmentPage, totalAssessmentPages);
+  const visibleAssessmentTeachers = filteredAssessmentTeachers.slice((currentAssessmentPage - 1) * TEACHERS_PER_PAGE, currentAssessmentPage * TEACHERS_PER_PAGE);
 
   function changePlanningFilter(filter: PlanningFilter) {
     setPlanningFilter(filter);
     setTeacherPage(1);
+  }
+
+  function changeAssessmentFilter(filter: PlanningFilter) {
+    setAssessmentFilter(filter);
+    setAssessmentPage(1);
   }
 
   return (
@@ -92,9 +114,12 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
         <button type="button" role="tab" aria-selected={activeTab === "planning"} onClick={() => setActiveTab("planning")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "planning" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
           <CalendarDays className="size-4" /> Planificação
         </button>
+        <button type="button" role="tab" aria-selected={activeTab === "assessments"} onClick={() => setActiveTab("assessments")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "assessments" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+          <ClipboardList className="size-4" /> Avaliações
+        </button>
       </div>
 
-      {activeTab === "coordination" ? <div role="tabpanel">{coordination}</div> : (
+      {activeTab === "coordination" ? <div role="tabpanel">{coordination}</div> : activeTab === "planning" ? (
         <div role="tabpanel" className="grid gap-4">
           <Card className="shadow-sm">
             <CardHeader>
@@ -167,6 +192,61 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
             </CardContent>
           </Card>
         </div>
+      ) : (
+        <div role="tabpanel" className="grid gap-4">
+          <Card className="shadow-sm">
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><CardTitle>Avaliações publicadas pelos docentes</CardTitle><CardDescription className="mt-1">Acompanhe as disciplinas com avaliação atribuída às turmas e o progresso das correcções no ano lectivo {academicYear}.</CardDescription></div>
+                <Badge variant="secondary">{teachersWithAssessments} de {assessmentTeachers.length} com avaliações</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="grid gap-1">
+                  <span className="text-sm font-medium">Filtrar docentes</span>
+                  <span className="text-xs text-muted-foreground">O indicador mostra disciplinas com avaliação publicada sobre disciplinas atribuídas.</span>
+                </div>
+                <div role="group" aria-label="Filtrar docentes por avaliação publicada" className="flex flex-wrap gap-1 rounded-xl border bg-muted/40 p-1">
+                  {([
+                    ["ALL", `Todos (${assessmentTeachers.length})`],
+                    ["WITH_PLAN", `Com avaliações (${teachersWithAssessments})`],
+                    ["WITHOUT_PLAN", `Sem avaliações (${assessmentTeachers.length - teachersWithAssessments})`],
+                  ] as const).map(([filter, label]) => (
+                    <button key={filter} type="button" aria-pressed={assessmentFilter === filter} onClick={() => changeAssessmentFilter(filter)} className={`min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${assessmentFilter === filter ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <label htmlFor="controlo-assessment-teacher-search" className="text-sm font-medium">Pesquisar docente</label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input id="controlo-assessment-teacher-search" type="search" list="controlo-assessment-teacher-suggestions" autoComplete="off" value={assessmentSearch} onChange={(event) => { setAssessmentSearch(event.target.value); setAssessmentPage(1); }} placeholder="Nome ou e-mail do docente..." className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" />
+                  <datalist id="controlo-assessment-teacher-suggestions">{assessmentTeachers.map((teacher) => <option key={teacher.id} value={teacher.name} label={teacher.email} />)}</datalist>
+                </div>
+              </div>
+              {visibleAssessmentTeachers.length ? <div className="grid gap-2">{visibleAssessmentTeachers.map((teacher) => {
+                const hasAssessments = teacher.publishedSubjectCount > 0;
+                return (
+                  <button key={teacher.id} type="button" onClick={() => setSelectedAssessmentTeacher(teacher)} className="flex w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="grid min-w-0 gap-1"><strong className="truncate text-sm font-semibold">{teacher.name}</strong><span className="truncate text-xs text-muted-foreground">{teacher.email}</span></div>
+                    <div className="flex flex-wrap items-center gap-2"><Badge variant={hasAssessments ? "secondary" : "outline"}>{teacher.publishedSubjectCount}/{teacher.subjectCount} disciplinas com avaliação</Badge><span className="inline-flex items-center gap-2 text-sm font-medium text-primary"><Eye /> Ver detalhes</span></div>
+                  </button>
+                );
+              })}</div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{assessmentTeachers.length ? "Não há docentes que correspondam a este filtro." : "Não existem docentes com disciplinas atribuídas neste âmbito de controlo."}</p>}
+              {filteredAssessmentTeachers.length > 0 && <nav aria-label="Paginação dos docentes de avaliações" className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <span className="text-sm text-muted-foreground">A mostrar {(currentAssessmentPage - 1) * TEACHERS_PER_PAGE + 1}–{Math.min(currentAssessmentPage * TEACHERS_PER_PAGE, filteredAssessmentTeachers.length)} de {filteredAssessmentTeachers.length}</span>
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label="Página anterior de avaliações" onClick={() => setAssessmentPage((page) => Math.max(1, page - 1))} disabled={currentAssessmentPage === 1} className="inline-flex size-9 items-center justify-center rounded-lg border transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"><ArrowLeft className="size-4" /></button>
+                  <span aria-live="polite" className="min-w-20 text-center text-sm font-medium">Página {currentAssessmentPage} de {totalAssessmentPages}</span>
+                  <button type="button" aria-label="Próxima página de avaliações" onClick={() => setAssessmentPage((page) => Math.min(totalAssessmentPages, page + 1))} disabled={currentAssessmentPage === totalAssessmentPages} className="inline-flex size-9 items-center justify-center rounded-lg border transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"><ArrowRight className="size-4" /></button>
+                </div>
+              </nav>}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       <Dialog open={Boolean(selectedTeacher)} onOpenChange={(open) => { if (!open) setSelectedTeacher(null); }}>
@@ -190,6 +270,27 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
               </article>
             ))}
           </div>}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(selectedAssessmentTeacher)} onOpenChange={(open) => { if (!open) setSelectedAssessmentTeacher(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] gap-4 overflow-y-auto p-4 sm:max-w-3xl sm:p-6">
+          <DialogCloseButton aria-label="Fechar" />
+          <DialogHeader className="pr-8">
+            <DialogTitle>Avaliações publicadas</DialogTitle>
+            <DialogDescription>{selectedAssessmentTeacher ? `${selectedAssessmentTeacher.name} · ${selectedAssessmentTeacher.publishedSubjectCount}/${selectedAssessmentTeacher.subjectCount} disciplinas com avaliação publicada` : "Detalhes das avaliações"}</DialogDescription>
+          </DialogHeader>
+          {selectedAssessmentTeacher && (selectedAssessmentTeacher.assessments.length ? <div className="grid gap-3">
+            {selectedAssessmentTeacher.assessments.map((assessment, index) => (
+              <article key={`${assessment.subject}-${assessment.turma}-${assessment.title}-${index}`} className="grid gap-3 rounded-xl border bg-muted/20 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="grid gap-1"><h2 className="font-semibold">{assessment.subject}</h2><p className="text-sm text-muted-foreground">{assessment.title} · {assessment.turma}</p></div>
+                  <Badge variant="outline">Publicada em {formatDate(assessment.publishedAt)}</Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-background px-3 py-2"><ClipboardCheck className="size-4 text-primary" /><span className="text-sm">Correcções concluídas</span><strong className="ml-auto tabular-nums">{assessment.correctedCount}/{assessment.studentCount}</strong></div>
+              </article>
+            ))}
+          </div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Este docente ainda não publicou avaliações para as disciplinas atribuídas.</p>)}
         </DialogContent>
       </Dialog>
     </div>
