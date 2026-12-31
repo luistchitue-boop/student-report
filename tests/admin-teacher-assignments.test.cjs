@@ -55,11 +55,12 @@ test("allows a subject without another teacher assignment", async () => {
   assert.equal(result.status, 200);
 });
 
-test("subject picker lets a current owner unassign a duplicate but blocks new conflicting assignments", () => {
+test("subject picker lets administrators toggle duplicate assignments for reconfiguration", () => {
   const client = fs.readFileSync(path.resolve(__dirname, "../src/app/admin/admin-client.tsx"), "utf8");
+  const route = fs.readFileSync(path.resolve(__dirname, "../src/app/api/admin/teachers/route.ts"), "utf8");
   assert.match(client, /assignedTeachers\.map\(\(teacher\) => teacher\.name\)/);
   assert.match(client, /checked=\{assignedToSelectedTeacher\}/);
-  assert.match(client, /blockedByAnotherTeacher = assignedToAnotherTeacher && !assignedToSelectedTeacher/);
-  assert.match(client, /disabled=\{blockedByAnotherTeacher\}/);
   assert.match(client, /onCheckedChange=\{\(\) => toggleSubject\(subject\.id\)\}/);
+  assert.doesNotMatch(client, /<Checkbox[^>]*disabled=\{/);
+  assert.match(route, /conflictingAssignments\.length[\s\S]*?status: 409/);
 });
