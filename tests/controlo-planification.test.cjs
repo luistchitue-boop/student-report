@@ -1,0 +1,32 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Read source files for UI integration assertions. */
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const page = fs.readFileSync(path.resolve(root, "src/app/controlo/page.tsx"), "utf8");
+const tabs = fs.readFileSync(path.resolve(root, "src/app/controlo/controlo-tabs.tsx"), "utf8");
+
+test("Controlo remains restricted to Admin and Direccao and scopes plan data", () => {
+  assert.match(page, /role !== "ADMIN" && role !== "DIRECCAO"/);
+  assert.match(page, /schoolId: schoolContext\.schoolId,[\s\S]*?turma: \{ academicYear/);
+  assert.match(page, /role === "DIRECCAO" \? \{ id: \{ in: visibleTurmaIds \} \} : \{\}/);
+  assert.match(page, /role === "DIRECCAO" \? \{ turmaAssignments: \{ some: \{ turmaId: \{ in: visibleTurmaIds \} \} \} \} : \{\}/);
+});
+
+test("Controlo offers coordination and planning tabs and distinguishes registered teachers", () => {
+  assert.match(tabs, /> Coordenação/);
+  assert.match(tabs, /> Planificação/);
+  assert.match(tabs, /Sem planificação registada/);
+  assert.match(tabs, /planificação\(ões\) registada\(s\)/);
+  assert.match(tabs, /onClick=\{\(\) => setSelectedTeacher\(teacher\)\}/);
+  assert.match(tabs, /selectedTeacher\.plans\.map\(\(plan\)/);
+});
+
+test("teacher detail dialog renders the fortnight plan fields", () => {
+  for (const field of ["analysisItems", "week1Summary", "week1Objective", "week1Methodology", "week1Homework", "week2Summary", "week2Objective", "week2Methodology", "week2Homework", "nextPlanningDate", "updatedAt"]) {
+    assert.ok(tabs.includes(field), `expected plan detail field ${field}`);
+  }
+  assert.match(tabs, /Dialog open=\{Boolean\(selectedTeacher\)\}/);
+});

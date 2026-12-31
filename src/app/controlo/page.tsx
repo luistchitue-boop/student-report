@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatPeriodDate, getWeeklyCoordinationPeriods } from "@/lib/weekly-coordination";
 import { getCurrentPage, getPaginationItems } from "@/lib/pagination";
 import { ControloExportButton } from "./controlo-export-button";
+import { ControloTabs } from "./controlo-tabs";
 import { getSchoolContext } from "@/lib/school-context";
 import { DEFAULT_ACADEMIC_YEAR } from "@/lib/academic-years";
 
@@ -38,6 +39,60 @@ export default async function ControloPage({
     orderBy: { name: "asc" },
     select: { id: true, name: true, teacherAssignments: { select: { isMain: true, teacher: { select: { id: true, name: true, userId: true, user: { select: { schoolMemberships: { where: { schoolId: schoolContext.schoolId }, select: { role: true } } } } } } } } },
   });
+  const visibleTurmaIds = turmas.map((turma) => turma.id);
+  const [planningTeachers, fortnightPlans] = await Promise.all([
+    prisma.teacher.findMany({
+      where: {
+        user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { in: ["PROFESSOR", "COORDENADOR"] } } } },
+        ...(role === "DIRECCAO" ? { turmaAssignments: { some: { turmaId: { in: visibleTurmaIds } } } } : {}),
+      },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, userId: true, user: { select: { email: true } } },
+    }),
+    prisma.fortnightPlan.findMany({
+      where: {
+        schoolId: schoolContext.schoolId,
+        turma: { academicYear, ...(role === "DIRECCAO" ? { id: { in: visibleTurmaIds } } : {}) },
+      },
+      orderBy: [{ updatedAt: "desc" }, { subject: "asc" }],
+      select: {
+        id: true, userId: true, subject: true, nextPlanningDate: true, analysisItems: true,
+        week1Summary: true, week1Objective: true, week1Methodology: true, week1Homework: true,
+        week2Summary: true, week2Objective: true, week2Methodology: true, week2Homework: true,
+        createdAt: true, updatedAt: true,
+        turma: { select: { name: true, matrizCurricular: { select: { classe: true } } } },
+      },
+    }),
+  ]);
+  const plansByUser = new Map<string, typeof fortnightPlans>();
+  for (const plan of fortnightPlans) {
+    const userPlans = plansByUser.get(plan.userId) ?? [];
+    userPlans.push(plan);
+    plansByUser.set(plan.userId, userPlans);
+  }
+  const planningTeacherData = planningTeachers.map((teacher) => ({
+    id: teacher.id,
+    name: teacher.name,
+    email: teacher.user.email,
+    plans: (plansByUser.get(teacher.userId) ?? []).map((plan) => ({
+      id: plan.id,
+      subject: plan.subject,
+      turma: plan.turma.name,
+      classe: plan.turma.matrizCurricular?.classe ?? null,
+      nextPlanningDate: plan.nextPlanningDate?.toISOString() ?? null,
+      analysisItems: plan.analysisItems,
+      week1Summary: plan.week1Summary,
+      week1Objective: plan.week1Objective,
+      week1Methodology: plan.week1Methodology,
+      week1Homework: plan.week1Homework,
+      week2Summary: plan.week2Summary,
+      week2Objective: plan.week2Objective,
+      week2Methodology: plan.week2Methodology,
+      week2Homework: plan.week2Homework,
+      createdAt: plan.createdAt.toISOString(),
+      updatedAt: plan.updatedAt.toISOString(),
+    })),
+  }));
   const params = searchParams ? await searchParams : {};
   const requestedTurmaId = params.turmaId;
   const requestedMonth = params.month ?? "";
@@ -79,8 +134,8 @@ export default async function ControloPage({
   return (
     <AppShell active="controlo">
       <main className="main-content flex flex-col gap-6">
-        <PageHeaderCard badge={`Acompanhamento / ${academicYear}`} title="Controlo" description="Verifique os registos de coordenação semanal por turma e período." icon={ClipboardCheck} />
-        <Card className="w-full max-w-none gap-0 overflow-visible py-0">
+        <PageHeaderCard badge={`Acompanhamento / ${academicYear}`} title="Controlo" description="Consulte os registos de coordenação e a planificação quinzenal dos docentes." icon={ClipboardCheck} />
+        <ControloTabs teachers={planningTeacherData} academicYear={academicYear} coordination={<Card className="w-full max-w-none gap-0 overflow-visible py-0">
           <CardHeader className="border-b px-5 py-5 sm:px-6">
             <p className="text-xs font-semibold tracking-widest text-muted-foreground">BIOMÉTRICO</p>
             <CardTitle className="text-lg">Verificação da coordenação semanal</CardTitle>
@@ -185,7 +240,7 @@ export default async function ControloPage({
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Não existem turmas disponíveis para controlo.</p>
           )}
           </CardContent>
-        </Card>
+        </Card>} />
       </main>
     </AppShell>
   );
