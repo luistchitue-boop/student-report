@@ -34,7 +34,10 @@ type Plan = {
 type Teacher = { id: string; name: string; email: string; plans: Plan[] };
 type PublishedAssessment = { subject: string; title: string; turma: string; correctedCount: number; studentCount: number; publishedAt: string };
 type AssessmentTeacher = { id: string; name: string; email: string; subjectCount: number; publishedSubjectCount: number; assessments: PublishedAssessment[] };
-type Props = { coordination: ReactNode; teachers: Teacher[]; assessmentTeachers: AssessmentTeacher[]; academicYear: string };
+type ExamType = "AC2" | "NPP" | "NPT";
+type ExamSubject = { id: string; name: string; turmaId: string; turma: string; educationType: string | null; studentCount: number; recordedCounts: Record<string, number> };
+type ExamTeacher = { id: string; name: string; email: string; subjects: ExamSubject[] };
+type Props = { coordination: ReactNode; teachers: Teacher[]; assessmentTeachers: AssessmentTeacher[]; examTeachers: ExamTeacher[]; academicYear: string };
 type PlanningFilter = "ALL" | "WITH_PLAN" | "WITHOUT_PLAN";
 const TEACHERS_PER_PAGE = 10;
 
@@ -63,8 +66,8 @@ function PlanSection({ title, summary, objective, methodology, homework }: { tit
   );
 }
 
-export function ControloTabs({ coordination, teachers, assessmentTeachers, academicYear }: Props) {
-  const [activeTab, setActiveTab] = useState<"coordination" | "planning" | "assessments">("coordination");
+export function ControloTabs({ coordination, teachers, assessmentTeachers, examTeachers, academicYear }: Props) {
+  const [activeTab, setActiveTab] = useState<"coordination" | "planning" | "assessments" | "exams">("coordination");
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
   const [selectedAssessmentTeacher, setSelectedAssessmentTeacher] = useState<AssessmentTeacher | null>(null);
   const [planningFilter, setPlanningFilter] = useState<PlanningFilter>("ALL");
@@ -73,6 +76,10 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
   const [assessmentFilter, setAssessmentFilter] = useState<PlanningFilter>("ALL");
   const [assessmentSearch, setAssessmentSearch] = useState("");
   const [assessmentPage, setAssessmentPage] = useState(1);
+  const [examType, setExamType] = useState<ExamType>("AC2");
+  const [examTrimester, setExamTrimester] = useState<"I" | "II" | "III">("I");
+  const [examSearch, setExamSearch] = useState("");
+  const [selectedExamTeacher, setSelectedExamTeacher] = useState<ExamTeacher | null>(null);
   const registeredTeachers = teachers.filter((teacher) => teacher.plans.length > 0).length;
   const normalizedSearch = teacherSearch.trim().toLocaleLowerCase("pt-AO");
   const filteredTeachers = teachers.filter((teacher) => {
@@ -94,6 +101,16 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
   const totalAssessmentPages = Math.max(1, Math.ceil(filteredAssessmentTeachers.length / TEACHERS_PER_PAGE));
   const currentAssessmentPage = Math.min(assessmentPage, totalAssessmentPages);
   const visibleAssessmentTeachers = filteredAssessmentTeachers.slice((currentAssessmentPage - 1) * TEACHERS_PER_PAGE, currentAssessmentPage * TEACHERS_PER_PAGE);
+  const applicableExamTeachers = examTeachers.map((teacher) => ({
+    ...teacher,
+    subjects: teacher.subjects.filter((subject) => examType === "NPT" || (examType === "AC2" && subject.educationType === "ENSINO_GERAL") || (examType === "NPP" && subject.educationType === "ENSINO_TECNICO")),
+  })).filter((teacher) => teacher.subjects.length > 0);
+  const normalizedExamSearch = examSearch.trim().toLocaleLowerCase("pt-AO");
+  const visibleExamTeachers = applicableExamTeachers.filter((teacher) => `${teacher.name} ${teacher.email}`.toLocaleLowerCase("pt-AO").includes(normalizedExamSearch));
+
+  function getExamCount(subject: ExamSubject) {
+    return subject.recordedCounts[`${examType}:${examTrimester}`] ?? 0;
+  }
 
   function changePlanningFilter(filter: PlanningFilter) {
     setPlanningFilter(filter);
@@ -116,6 +133,9 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
         </button>
         <button type="button" role="tab" aria-selected={activeTab === "assessments"} onClick={() => setActiveTab("assessments")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "assessments" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
           <ClipboardList className="size-4" /> Avaliações
+        </button>
+        <button type="button" role="tab" aria-selected={activeTab === "exams"} onClick={() => setActiveTab("exams")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "exams" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+          <ClipboardCheck className="size-4" /> Provas
         </button>
       </div>
 
@@ -192,7 +212,7 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
             </CardContent>
           </Card>
         </div>
-      ) : (
+      ) : activeTab === "assessments" ? (
         <div role="tabpanel" className="grid gap-4">
           <Card className="shadow-sm">
             <CardHeader>
@@ -247,6 +267,50 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
             </CardContent>
           </Card>
         </div>
+      ) : (
+        <div role="tabpanel" className="grid gap-4">
+          <Card className="shadow-sm">
+            <CardHeader>
+              <CardTitle>Registo de notas das provas</CardTitle>
+              <CardDescription>Seleccione o tipo de prova e o trimestre para verificar em que disciplinas os docentes já registaram notas no ano lectivo {academicYear}.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-2 text-sm font-medium" htmlFor="controlo-exam-type">Tipo de prova
+                  <select id="controlo-exam-type" value={examType} onChange={(event) => setExamType(event.target.value as ExamType)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <option value="AC2">AC2 · Ensino Geral</option>
+                    <option value="NPP">NPP · Ensino Técnico</option>
+                    <option value="NPT">NPT · Todos os ensinos</option>
+                  </select>
+                </label>
+                <label className="grid gap-2 text-sm font-medium" htmlFor="controlo-exam-trimester">Trimestre
+                  <select id="controlo-exam-trimester" value={examTrimester} onChange={(event) => setExamTrimester(event.target.value as "I" | "II" | "III")} className="h-10 rounded-lg border border-input bg-background px-3 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <option value="I">I Trimestre</option>
+                    <option value="II">II Trimestre</option>
+                    <option value="III">III Trimestre</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid gap-2">
+                <label htmlFor="controlo-exam-teacher-search" className="text-sm font-medium">Pesquisar docente</label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input id="controlo-exam-teacher-search" type="search" list="controlo-exam-teacher-suggestions" autoComplete="off" value={examSearch} onChange={(event) => setExamSearch(event.target.value)} placeholder="Nome ou e-mail do docente..." className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" />
+                  <datalist id="controlo-exam-teacher-suggestions">{applicableExamTeachers.map((teacher) => <option key={teacher.id} value={teacher.name} label={teacher.email} />)}</datalist>
+                </div>
+              </div>
+              {visibleExamTeachers.length ? <div className="grid gap-2">{visibleExamTeachers.map((teacher) => {
+                const recordedCount = teacher.subjects.filter((subject) => getExamCount(subject) > 0).length;
+                return (
+                  <button key={teacher.id} type="button" onClick={() => setSelectedExamTeacher(teacher)} className="flex w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="grid min-w-0 gap-1"><strong className="truncate text-sm font-semibold">{teacher.name}</strong><span className="truncate text-xs text-muted-foreground">{teacher.email}</span></div>
+                    <div className="flex flex-wrap items-center gap-2"><Badge variant={recordedCount ? "secondary" : "outline"}>{recordedCount}/{teacher.subjects.length} disciplinas com notas registadas</Badge><span className="inline-flex items-center gap-2 text-sm font-medium text-primary"><Eye /> Ver disciplinas</span></div>
+                  </button>
+                );
+              })}</div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Não existem docentes com disciplinas atribuídas para este tipo de prova neste âmbito.</p>}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       <Dialog open={Boolean(selectedTeacher)} onOpenChange={(open) => { if (!open) setSelectedTeacher(null); }}>
@@ -291,6 +355,26 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, acade
               </article>
             ))}
           </div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Este docente ainda não publicou avaliações para as disciplinas atribuídas.</p>)}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(selectedExamTeacher)} onOpenChange={(open) => { if (!open) setSelectedExamTeacher(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-1rem)] gap-4 overflow-y-auto p-4 sm:max-w-2xl sm:p-6">
+          <DialogCloseButton aria-label="Fechar" />
+          <DialogHeader className="pr-8">
+            <DialogTitle>Registo das notas de prova</DialogTitle>
+            <DialogDescription>{selectedExamTeacher ? `${selectedExamTeacher.name} · ${examType} · ${examTrimester} Trimestre` : "Detalhes das notas"}</DialogDescription>
+          </DialogHeader>
+          {selectedExamTeacher && <div className="grid gap-2">
+            {selectedExamTeacher.subjects.map((subject) => {
+              const count = getExamCount(subject);
+              const recorded = count > 0;
+              return <article key={subject.id} className="flex flex-col gap-2 rounded-xl border bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="grid gap-1"><strong className="text-sm">{subject.name}</strong><span className="text-xs text-muted-foreground">{subject.turma}</span></div>
+                <div className="flex flex-wrap items-center gap-2"><Badge variant={recorded ? "secondary" : "outline"}>{recorded ? "Notas registadas" : "Sem notas registadas"}</Badge><span className="text-sm tabular-nums text-muted-foreground">{count}/{subject.studentCount} alunos</span></div>
+              </article>;
+            })}
+          </div>}
         </DialogContent>
       </Dialog>
     </div>

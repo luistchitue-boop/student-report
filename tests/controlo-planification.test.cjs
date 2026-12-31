@@ -68,3 +68,24 @@ test("assessment teacher modal shows published subjects and corrections complete
   assert.match(tabs, /Correcções concluídas/);
   assert.match(tabs, /\{assessment\.correctedCount\}\/\{assessment\.studentCount\}/);
 });
+
+test("Provas status is based on assigned subjects and grade records for selected type and trimester", () => {
+  assert.match(tabs, /> Provas/);
+  assert.match(page, /prisma\.grade\.findMany/);
+  assert.match(page, /assessmentType: \{ in: \["AC2", "NPP", "NPT"\] \}/);
+  assert.match(page, /trimester: \{ in: \["I", "II", "III"\] \}/);
+  assert.match(page, /educationType: assignment\.subject\.turma\.educationType/);
+  assert.match(tabs, /value="AC2">AC2 · Ensino Geral/);
+  assert.match(tabs, /value="NPP">NPP · Ensino Técnico/);
+  assert.match(tabs, /value="NPT">NPT · Todos os ensinos/);
+  assert.match(tabs, /controlo-exam-trimester/);
+  assert.match(tabs, /\{recordedCount\}\/\{teacher\.subjects\.length\} disciplinas com notas registadas/);
+});
+
+test("Provas modal shows registered status and student coverage by subject", () => {
+  assert.match(tabs, /DialogTitle>Registo das notas de prova/);
+  assert.match(tabs, /selectedExamTeacher\.subjects\.map\(\(subject\)/);
+  assert.match(tabs, /Notas registadas/);
+  assert.match(tabs, /Sem notas registadas/);
+  assert.match(tabs, /\{count\}\/\{subject\.studentCount\} alunos/);
+});

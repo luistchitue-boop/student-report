@@ -51,7 +51,7 @@ export default async function ControloPage({
         id: true, name: true, userId: true, user: { select: { email: true } },
         subjectAssignments: {
           where: { subject: { turma: { schoolId: schoolContext.schoolId, academicYear, ...(role === "DIRECCAO" ? { id: { in: visibleTurmaIds } } : {}) } } },
-          select: { subjectId: true, subject: { select: { name: true, turmaId: true } } },
+          select: { subjectId: true, subject: { select: { name: true, turmaId: true, turma: { select: { name: true, educationType: true, students: { where: { active: true }, select: { id: true } } } } } } },
         },
       },
     }),
@@ -97,6 +97,40 @@ export default async function ControloPage({
       week2Homework: plan.week2Homework,
       createdAt: plan.createdAt.toISOString(),
       updatedAt: plan.updatedAt.toISOString(),
+    })),
+  }));
+  const gradeRecords = await prisma.grade.findMany({
+    where: {
+      assessmentType: { in: ["AC2", "NPP", "NPT"] },
+      trimester: { in: ["I", "II", "III"] },
+      student: {
+        active: true,
+        turma: { schoolId: schoolContext.schoolId, academicYear, ...(role === "DIRECCAO" ? { id: { in: visibleTurmaIds } } : {}) },
+      },
+    },
+    select: { subject: true, assessmentType: true, trimester: true, student: { select: { turmaId: true } } },
+  });
+  const assessmentGradeCount = new Map<string, number>();
+  for (const grade of gradeRecords) {
+    if (!grade.assessmentType || !grade.trimester) continue;
+    const key = `${grade.student.turmaId}:${grade.subject}:${grade.assessmentType}:${grade.trimester}`;
+    assessmentGradeCount.set(key, (assessmentGradeCount.get(key) ?? 0) + 1);
+  }
+  const examTeacherData = planningTeachers.map((teacher) => ({
+    id: teacher.id,
+    name: teacher.name,
+    email: teacher.user.email,
+    subjects: teacher.subjectAssignments.map((assignment) => ({
+      id: assignment.subjectId,
+      name: assignment.subject.name,
+      turmaId: assignment.subject.turmaId,
+      turma: assignment.subject.turma.name,
+      educationType: assignment.subject.turma.educationType,
+      studentCount: assignment.subject.turma.students.length,
+      recordedCounts: Object.fromEntries(["AC2", "NPP", "NPT"].flatMap((assessmentType) => ["I", "II", "III"].map((trimester) => [
+        `${assessmentType}:${trimester}`,
+        assessmentGradeCount.get(`${assignment.subject.turmaId}:${assignment.subject.name}:${assessmentType}:${trimester}`) ?? 0,
+      ]))),
     })),
   }));
   const publishedAssessments = await prisma.assessmentAssignment.findMany({
@@ -190,7 +224,7 @@ export default async function ControloPage({
     <AppShell active="controlo">
       <main className="main-content flex flex-col gap-6">
         <PageHeaderCard badge={`Acompanhamento / ${academicYear}`} title="Controlo" description="Consulte os registos de coordenação e a planificação quinzenal dos docentes." icon={ClipboardCheck} />
-        <ControloTabs teachers={planningTeacherData} assessmentTeachers={assessmentTeacherData} academicYear={academicYear} coordination={<Card className="w-full max-w-none gap-0 overflow-visible py-0">
+        <ControloTabs teachers={planningTeacherData} assessmentTeachers={assessmentTeacherData} examTeachers={examTeacherData} academicYear={academicYear} coordination={<Card className="w-full max-w-none gap-0 overflow-visible py-0">
           <CardHeader className="border-b px-5 py-5 sm:px-6">
             <p className="text-xs font-semibold tracking-widest text-muted-foreground">BIOMÉTRICO</p>
             <CardTitle className="text-lg">Verificação da coordenação semanal</CardTitle>
