@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Eye } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Eye, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -65,9 +65,15 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
   const [activeTab, setActiveTab] = useState<"coordination" | "planning">("coordination");
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
   const [planningFilter, setPlanningFilter] = useState<PlanningFilter>("ALL");
+  const [teacherSearch, setTeacherSearch] = useState("");
   const [teacherPage, setTeacherPage] = useState(1);
   const registeredTeachers = teachers.filter((teacher) => teacher.plans.length > 0).length;
-  const filteredTeachers = teachers.filter((teacher) => planningFilter === "ALL" || (planningFilter === "WITH_PLAN" ? teacher.plans.length > 0 : teacher.plans.length === 0));
+  const normalizedSearch = teacherSearch.trim().toLocaleLowerCase("pt-AO");
+  const filteredTeachers = teachers.filter((teacher) => {
+    const matchesStatus = planningFilter === "ALL" || (planningFilter === "WITH_PLAN" ? teacher.plans.length > 0 : teacher.plans.length === 0);
+    const matchesSearch = !normalizedSearch || `${teacher.name} ${teacher.email}`.toLocaleLowerCase("pt-AO").includes(normalizedSearch);
+    return matchesStatus && matchesSearch;
+  });
   const totalTeacherPages = Math.max(1, Math.ceil(filteredTeachers.length / TEACHERS_PER_PAGE));
   const currentTeacherPage = Math.min(teacherPage, totalTeacherPages);
   const visibleTeachers = filteredTeachers.slice((currentTeacherPage - 1) * TEACHERS_PER_PAGE, currentTeacherPage * TEACHERS_PER_PAGE);
@@ -114,6 +120,26 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="grid gap-2">
+                <label htmlFor="controlo-teacher-search" className="text-sm font-medium">Pesquisar docente</label>
+                <div className="relative">
+                  <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    id="controlo-teacher-search"
+                    type="search"
+                    list="controlo-teacher-suggestions"
+                    autoComplete="off"
+                    value={teacherSearch}
+                    onChange={(event) => { setTeacherSearch(event.target.value); setTeacherPage(1); }}
+                    placeholder="Comece a escrever o nome ou e-mail..."
+                    className="h-10 w-full rounded-lg border border-input bg-background pl-9 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                  <datalist id="controlo-teacher-suggestions">
+                    {teachers.map((teacher) => <option key={teacher.id} value={teacher.name} label={teacher.email} />)}
+                  </datalist>
+                </div>
+                <p className="text-xs text-muted-foreground">As sugestões aparecem enquanto escreve; também pode pesquisar pelo e-mail.</p>
               </div>
               {visibleTeachers.length ? <div className="grid gap-2">{visibleTeachers.map((teacher) => {
                 const hasPlans = teacher.plans.length > 0;

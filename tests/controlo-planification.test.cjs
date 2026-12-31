@@ -42,3 +42,12 @@ test("planification list filters by registration status and paginates results", 
   assert.match(tabs, /Próxima página/);
   assert.match(tabs, /setTeacherPage\(1\)/);
 });
+
+test("planification teacher search provides suggestions and matches name or email", () => {
+  assert.match(tabs, /type="search"/);
+  assert.match(tabs, /list="controlo-teacher-suggestions"/);
+  assert.match(tabs, /<datalist id="controlo-teacher-suggestions">/);
+  assert.match(tabs, /value=\{teacher\.name\} label=\{teacher\.email\}/);
+  assert.match(tabs, /`\$\{teacher\.name\} \$\{teacher\.email\}`\.toLocaleLowerCase/);
+  assert.match(tabs, /setTeacherSearch\(event\.target\.value\); setTeacherPage\(1\)/);
+});
