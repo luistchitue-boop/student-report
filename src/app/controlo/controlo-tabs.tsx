@@ -124,17 +124,17 @@ export function ControloTabs({ coordination, teachers, assessmentTeachers, examT
 
   return (
     <div className="grid gap-5">
-      <div role="tablist" aria-label="Secções do controlo" className="flex w-fit max-w-full gap-1 rounded-xl border bg-muted/40 p-1">
-        <button type="button" role="tab" aria-selected={activeTab === "coordination"} onClick={() => setActiveTab("coordination")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "coordination" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+      <div role="tablist" aria-label="Secções do controlo" className="flex w-fit max-w-full flex-wrap gap-2 rounded-2xl border bg-card p-3 shadow-sm">
+        <button type="button" role="tab" aria-selected={activeTab === "coordination"} onClick={() => setActiveTab("coordination")} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors ${activeTab === "coordination" ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
           <ClipboardCheck className="size-4" /> Coordenação
         </button>
-        <button type="button" role="tab" aria-selected={activeTab === "planning"} onClick={() => setActiveTab("planning")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "planning" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+        <button type="button" role="tab" aria-selected={activeTab === "planning"} onClick={() => setActiveTab("planning")} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors ${activeTab === "planning" ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
           <CalendarDays className="size-4" /> Planificação
         </button>
-        <button type="button" role="tab" aria-selected={activeTab === "assessments"} onClick={() => setActiveTab("assessments")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "assessments" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+        <button type="button" role="tab" aria-selected={activeTab === "assessments"} onClick={() => setActiveTab("assessments")} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors ${activeTab === "assessments" ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
           <ClipboardList className="size-4" /> Avaliações
         </button>
-        <button type="button" role="tab" aria-selected={activeTab === "exams"} onClick={() => setActiveTab("exams")} className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${activeTab === "exams" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+        <button type="button" role="tab" aria-selected={activeTab === "exams"} onClick={() => setActiveTab("exams")} className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-medium transition-colors ${activeTab === "exams" ? "border-border bg-muted/70 text-foreground shadow-sm" : "border-border/70 bg-background text-foreground hover:bg-muted/40"}`}>
           <ClipboardCheck className="size-4" /> Provas
         </button>
       </div>
