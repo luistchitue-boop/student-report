@@ -342,8 +342,10 @@ export function AdminClient({
                     {turma.subjects.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{turma.subjects.map((subject) => {
                       const checkboxId = `teacher-${selectedTeacher.id}-subject-${subject.id}`;
                       const assignedTeachers = existingTeachers.filter((teacher) => teacher.subjectAssignments.some((assignment) => assignment.subjectId === subject.id));
+                      const assignedToAnotherTeacher = assignedTeachers.some((teacher) => teacher.id !== selectedTeacher.id);
                       const assignedToSelectedTeacher = (subjectAssignmentState[selectedTeacher.id] ?? []).includes(subject.id);
-                      return <div key={subject.id} className="flex items-start gap-2 rounded-md bg-muted/30 px-3 py-2"><Checkbox id={checkboxId} checked={assignedToSelectedTeacher} onCheckedChange={() => toggleSubject(subject.id)} /><Label htmlFor={checkboxId} className="min-w-0 cursor-pointer text-sm"><span className="block">{subject.name}</span>{assignedTeachers.length > 0 && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Atribuída a: {assignedTeachers.map((teacher) => teacher.name).join(", ")}</span>}</Label></div>;
+                      const blockedForSelectedTeacher = assignedToAnotherTeacher && !assignedToSelectedTeacher;
+                      return <div key={subject.id} className="flex items-start gap-2 rounded-md bg-muted/30 px-3 py-2"><Checkbox id={checkboxId} checked={assignedToSelectedTeacher || assignedToAnotherTeacher} disabled={blockedForSelectedTeacher} onCheckedChange={() => toggleSubject(subject.id)} /><Label htmlFor={checkboxId} className={`min-w-0 text-sm ${blockedForSelectedTeacher ? "cursor-not-allowed" : "cursor-pointer"}`}><span className="block">{subject.name}</span>{assignedTeachers.length > 0 && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Atribuída a: {assignedTeachers.map((teacher) => teacher.name).join(", ")}</span>}</Label></div>;
                     })}</div> : <p className="text-sm text-muted-foreground">Esta turma ainda não tem disciplinas cadastradas.</p>}
                   </fieldset>;
                 }) : <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Atribua primeiro uma turma para seleccionar disciplinas.</p>}
