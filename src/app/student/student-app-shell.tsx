@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BookOpenText, ClipboardList, GraduationCap, School, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { StudentProfileMenu } from "./assignments/student-profile-menu";
 import {
   Sidebar,
@@ -26,7 +27,7 @@ const navigation = [
   { label: "Tarefas", href: "/student/assignments", icon: ClipboardList },
   { label: "Aulas", href: "/student/explanation", icon: BookOpenText },
   { label: "Notas", href: "/student/grades", icon: GraduationCap },
-  { label: "IA", href: "/student/ai", icon: Sparkles },
+  { label: "IA", href: "/student/ai", icon: Sparkles, comingSoon: true },
 ];
 
 function StudentNavigation({ schoolName, schoolLogoUrl, name, username, avatarUrl }: { schoolName: string; schoolLogoUrl: string | null; name: string; username: string; avatarUrl: string | null }) {
@@ -50,16 +51,16 @@ function StudentNavigation({ schoolName, schoolLogoUrl, name, username, avatarUr
         <SidebarGroup>
           <SidebarGroupLabel>Aprendizagem</SidebarGroupLabel>
           <SidebarMenu>
-            {navigation.map(({ label, href, icon: Icon }) => {
+            {navigation.map(({ label, href, icon: Icon, comingSoon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return <SidebarMenuItem key={href}>
                 <SidebarMenuButton
-                  render={<Link href={href} onClick={() => { if (isMobile) setOpenMobile(false); }} />}
-                  isActive={active}
-                  tooltip={label}
+                  {...(comingSoon ? { disabled: true } : { render: <Link href={href} onClick={() => { if (isMobile) setOpenMobile(false); }} /> })}
+                  isActive={!comingSoon && active}
+                  tooltip={comingSoon ? `${label} · Em breve` : label}
                   className="group-data-[collapsible=icon]:mx-auto! group-data-[collapsible=icon]:justify-center!"
                 >
-                  <Icon /><span className="group-data-[collapsible=icon]:hidden">{label}</span>
+                  <Icon /><span className="group-data-[collapsible=icon]:hidden">{label}</span>{comingSoon && <Badge variant="secondary" className="ml-auto h-5 px-1.5 text-[10px] group-data-[collapsible=icon]:hidden">Em breve</Badge>}
                 </SidebarMenuButton>
               </SidebarMenuItem>;
             })}

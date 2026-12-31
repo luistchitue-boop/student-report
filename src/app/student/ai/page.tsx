@@ -1,5 +1,5 @@
-import { StudentAiClient } from "../student-ai-client";
+import { redirect } from "next/navigation";
 
 export default function StudentAiPage() {
-  return <StudentAiClient />;
+  redirect("/student/assignments");
 }
