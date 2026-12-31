@@ -97,6 +97,18 @@ export async function PATCH(request: Request) {
 
     const validTurmas = await prisma.turma.findMany({ where: { id: { in: turmaIds }, schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear }, select: { id: true } });
     if (validTurmas.length !== turmaIds.length) return NextResponse.json({ error: "Uma ou mais turmas não foram encontradas" }, { status: 400 });
+    const conflictingAssignments = hasSubjectAssignments && requestedSubjectIds.length ? await prisma.teacherSubjectAssignment.findMany({
+      where: {
+        subjectId: { in: requestedSubjectIds },
+        teacherId: { not: teacher.id },
+        subject: { turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } },
+      },
+      select: { teacher: { select: { name: true } }, subject: { select: { name: true } } },
+    }) : [];
+    if (conflictingAssignments.length) {
+      const conflicts = conflictingAssignments.map(({ subject, teacher: assignedTeacher }) => `${subject.name} (${assignedTeacher.name})`).join(", ");
+      return NextResponse.json({ error: `Estas disciplinas já estão atribuídas a outro docente: ${conflicts}.` }, { status: 409 });
+    }
     const validSubjects = hasSubjectAssignments ? await prisma.subject.findMany({ where: { id: { in: requestedSubjectIds }, turmaId: { in: turmaIds }, turma: { schoolId: schoolContext.schoolId, academicYear: schoolContext.academicYear } }, select: { id: true } }) : [];
     if (hasSubjectAssignments && validSubjects.length !== requestedSubjectIds.length) return NextResponse.json({ error: "Uma ou mais disciplinas não pertencem às turmas atribuídas nesta escola e ano lectivo." }, { status: 400 });
     if (requestedMainTurmaIds?.some((turmaId) => !turmaIds.includes(turmaId)) || (requestedMainTurmaIds?.length && requestedRole !== "COORDENADOR")) return NextResponse.json({ error: "Os coordenadores principais devem estar atribuídos às turmas" }, { status: 400 });
