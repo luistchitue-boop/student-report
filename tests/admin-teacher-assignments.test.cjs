@@ -55,9 +55,11 @@ test("allows a subject without another teacher assignment", async () => {
   assert.equal(result.status, 200);
 });
 
-test("subject picker shows existing owners and locks their disciplines", () => {
+test("subject picker lets a current owner unassign a duplicate but blocks new conflicting assignments", () => {
   const client = fs.readFileSync(path.resolve(__dirname, "../src/app/admin/admin-client.tsx"), "utf8");
   assert.match(client, /assignedTeachers\.map\(\(teacher\) => teacher\.name\)/);
-  assert.match(client, /checked=\{assignedToAnotherTeacher \|\| assignedToSelectedTeacher\}/);
-  assert.match(client, /disabled=\{assignedToAnotherTeacher\}/);
+  assert.match(client, /checked=\{assignedToSelectedTeacher\}/);
+  assert.match(client, /blockedByAnotherTeacher = assignedToAnotherTeacher && !assignedToSelectedTeacher/);
+  assert.match(client, /disabled=\{blockedByAnotherTeacher\}/);
+  assert.match(client, /onCheckedChange=\{\(\) => toggleSubject\(subject\.id\)\}/);
 });
