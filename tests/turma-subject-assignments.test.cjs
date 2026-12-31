@@ -8,6 +8,8 @@ const ts = require("typescript");
 
 const filename = path.resolve(__dirname, "../src/app/api/turmas/[id]/subjects/route.ts");
 const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+const pageClient = fs.readFileSync(path.resolve(__dirname, "../src/app/turmas/[id]/disciplinas-client.tsx"), "utf8");
+const turmaPage = fs.readFileSync(path.resolve(__dirname, "../src/app/turmas/[id]/page.tsx"), "utf8");
 
 function setup({ collision = false, role = "ADMIN" } = {}) {
   delete globalThis.prisma;
@@ -74,4 +76,18 @@ test("only school admins may change subject teacher assignments", async () => {
   const { handlers } = setup({ role: "DIRECCAO" });
   const result = await patch(handlers, { subjectId: "subject-a", teacherId: "teacher-a", assigned: true });
   assert.equal(result.status, 403);
+});
+
+test("turma detail links to a standalone disciplines page", () => {
+  assert.match(turmaPage, /href=\{`\/turmas\/\$\{turma\.id\}\/disciplinas`\}/);
+  assert.doesNotMatch(turmaPage, /TurmaDisciplinasClient/);
+});
+
+test("disciplines page uses a responsive grid and assigned checkmark opens searchable teacher modal", () => {
+  assert.match(pageClient, /grid gap-4 sm:grid-cols-2 lg:grid-cols-3/);
+  assert.match(pageClient, /CircleCheck/);
+  assert.match(pageClient, /onClick=\{\(\) => \{ setSelectedSubject\(subject\)/);
+  assert.match(pageClient, /Dialog open=\{Boolean\(selectedSubject\)\}/);
+  assert.match(pageClient, /aria-label="Pesquisar docentes"/);
+  assert.match(pageClient, /filteredTeachers\.map\(\(teacher\)/);
 });

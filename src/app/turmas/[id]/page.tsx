@@ -7,7 +7,6 @@ import { getCoordinatorTurmas } from "@/lib/teacher-data";
 import { StudentCardClient } from "./student-card-client";
 import { StudentImportClient } from "./student-import-client";
 import { GradeScaleClient } from "./grade-scale-client";
-import { TurmaDisciplinasClient } from "./disciplinas-client";
 import { TurmaMonthlyStatistics } from "./turma-monthly-statistics";
 import { getSchoolContext } from "@/lib/school-context";
 import { getCurrentPage, getPaginationItems } from "@/lib/pagination";
@@ -94,7 +93,7 @@ export default async function TurmaDetailPage({
               </>
             )}
             {(role === "ADMIN" || role === "DIRECCAO") && <Button variant="outline" render={<Link href={`/pautas?turmaId=${encodeURIComponent(turma.id)}&reportType=TRIMESTRAL`} />}><BookOpenCheck /> Boletim trimestral</Button>}
-            <TurmaDisciplinasClient turmaId={turma.id} initialSubjects={turma.subjects} isAdmin={role === "ADMIN"} />
+            <Button variant="outline" render={<Link href={`/turmas/${turma.id}/disciplinas`} />}><BookOpenCheck /> Disciplinas <Badge variant="secondary" className="ml-1">{turma.subjects.length}</Badge></Button>
             {role === "ADMIN" && <StudentImportClient turmaId={turma.id} />}
             <Button className="ml-auto" render={<Link href={`/turmas/${turma.id}/novo_aluno`} />}><UserPlus /> Novo aluno</Button>
             {role === "ADMIN" && <GradeScaleClient turmaId={turma.id} initialScale={turma.gradeScale} initialEducationType={turma.educationType} initialIsExamClass={turma.isExamClass} />}
