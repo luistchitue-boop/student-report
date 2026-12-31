@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -61,6 +62,39 @@ export async function PATCH(request: Request) {
   try {
     const body = await request.json();
     const teacherId = typeof body.teacherId === "string" ? body.teacherId : "";
+
+    if (body.action === "generatePasswordResetLink") {
+      const teacher = await prisma.teacher.findFirst({
+        where: { id: teacherId, user: { schoolMemberships: { some: { schoolId: schoolContext.schoolId, role: { not: "ADMIN" } } } } },
+        select: { id: true, name: true, userId: true, user: { select: { email: true } } },
+      });
+      if (!teacher) return NextResponse.json({ error: "Conta não encontrada nesta escola." }, { status: 404 });
+      if (teacher.userId === session.user.id) return NextResponse.json({ error: "Não pode gerar uma ligação para redefinir a sua própria palavra-passe." }, { status: 400 });
+
+      const token = randomBytes(32).toString("base64url");
+      const tokenHash = createHash("sha256").update(token).digest("hex");
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await prisma.$transaction(async (transaction) => {
+        await transaction.staffPasswordResetToken.updateMany({ where: { userId: teacher.userId, usedAt: null }, data: { usedAt: new Date() } });
+        await transaction.staffPasswordResetToken.create({
+          data: { userId: teacher.userId, schoolId: schoolContext.schoolId, createdById: session.user.id, tokenHash, expiresAt },
+        });
+        await transaction.user.update({ where: { id: teacher.userId }, data: { password: null } });
+      });
+      try {
+        await createActivityLog({
+          actorId: session.user.id,
+          actorName: describeActorName(session.user),
+          action: "Gerou uma ligação de redefinição de palavra-passe",
+          entity: "Teacher",
+          entityId: teacher.id,
+          details: { userId: teacher.userId, email: teacher.user.email, expiresAt: expiresAt.toISOString() },
+        });
+      } catch (error) {
+        console.error("Staff password-reset audit log error:", error);
+      }
+      return NextResponse.json({ email: teacher.user.email, name: teacher.name, resetUrl: `/auth/staff/reset-password?token=${encodeURIComponent(token)}`, expiresAt: expiresAt.toISOString() }, { headers: { "Cache-Control": "no-store" } });
+    }
 
     if (body.action === "resetPassword") {
       const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Save, Star, Trash2, UserRound, X } from "lucide-react";
+import { ClipboardCopy, KeyRound, Plus, Save, Star, Trash2, UserRound, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +40,8 @@ export function AdminClient({
   const [assignmentState, setAssignmentState] = useState<Record<string, string[]>>({});
   const [subjectAssignmentState, setSubjectAssignmentState] = useState<Record<string, string[]>>({});
   const [assignmentMessage, setAssignmentMessage] = useState("");
-  const [resetPassword, setResetPassword] = useState("");
+  const [passwordResetLink, setPasswordResetLink] = useState("");
+  const [generatingPasswordResetLink, setGeneratingPasswordResetLink] = useState(false);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [selectedRole, setSelectedRole] = useState<"PROFESSOR" | "COORDENADOR" | "DIRECCAO" | "ADMIN">("PROFESSOR");
   const [turmaToAdd, setTurmaToAdd] = useState("");
@@ -139,22 +140,35 @@ export function AdminClient({
     if (response.ok) loadAssignments();
   }
 
-  async function resetUserPassword(teacherId: string) {
-    if (resetPassword.length < 6) {
-      setAssignmentMessage("A palavra-passe deve ter pelo menos 6 caracteres.");
-      return;
-    }
-    if (!window.confirm("Redefinir a palavra-passe desta conta?")) return;
-
+  async function generatePasswordResetLink(teacherId: string) {
+    if (!window.confirm("Será gerada uma ligação de utilização única válida por 24 horas. Ao utilizá-la, o docente definirá uma nova palavra-passe para a conta de e-mail (que poderá ser partilhada entre escolas). Continuar?")) return;
     setAssignmentMessage("");
-    const response = await fetch("/api/admin/teachers", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ teacherId, action: "resetPassword", newPassword: resetPassword }),
-    });
-    const data = await response.json();
-    setAssignmentMessage(response.ok ? "Palavra-passe redefinida com sucesso." : data.error ?? "Não foi possível redefinir a palavra-passe.");
-    if (response.ok) setResetPassword("");
+    setPasswordResetLink("");
+    setGeneratingPasswordResetLink(true);
+    try {
+      const response = await fetch("/api/admin/teachers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacherId, action: "generatePasswordResetLink" }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Não foi possível gerar a ligação.");
+      setPasswordResetLink(`${window.location.origin}${data.resetUrl}`);
+      setAssignmentMessage(`Ligação gerada para ${data.email}. Expira em 24 horas.`);
+    } catch (error) {
+      setAssignmentMessage(error instanceof Error ? error.message : "Não foi possível gerar a ligação.");
+    } finally {
+      setGeneratingPasswordResetLink(false);
+    }
+  }
+
+  async function copyPasswordResetLink() {
+    try {
+      await navigator.clipboard.writeText(passwordResetLink);
+      setAssignmentMessage("Ligação de redefinição copiada.");
+    } catch {
+      setAssignmentMessage("Não foi possível copiar a ligação. Seleccione-a e copie manualmente.");
+    }
   }
 
   const selectedTeacher = existingTeachers.find((teacher) => teacher.id === selectedTeacherId);
@@ -274,7 +288,7 @@ export function AdminClient({
                     setTeacherPhone(teacher?.phone ?? "");
                     setMainTurmaIds(teacher?.turmaAssignments.filter((assignment) => assignment.isMain).map((assignment) => assignment.turmaId) ?? []);
                     setTurmaToAdd("");
-                    setResetPassword("");
+                    setPasswordResetLink("");
                   }}>
                     <SelectTrigger id="admin-account-select" className="h-10 w-full data-[size=default]:h-10"><SelectValue placeholder="Selecione uma conta" /></SelectTrigger>
                     <SelectContent alignItemWithTrigger={false}>{existingTeachers.map((teacher) => <SelectItem key={teacher.id} value={teacher.id}>{teacher.name} · {teacher.user.email}</SelectItem>)}</SelectContent>
@@ -352,11 +366,12 @@ export function AdminClient({
               </div>
 
               <Card className="border-border/70 bg-muted/20 shadow-none">
-                <CardHeader className="pb-3"><CardTitle className="text-base">Segurança da conta</CardTitle><CardDescription>Redefina a palavra-passe ou remova a conta selecionada.</CardDescription></CardHeader>
+                <CardHeader className="pb-3"><CardTitle className="text-base">Segurança da conta</CardTitle><CardDescription>Gere uma ligação segura para o utilizador definir uma nova palavra-passe ou remova a conta selecionada.</CardDescription></CardHeader>
                 <CardContent className="grid gap-4 px-4 pb-4 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
-                  <div className="grid gap-2"><Label htmlFor="admin-reset-password">Nova palavra-passe temporária</Label><Input id="admin-reset-password" type="password" value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} minLength={6} placeholder="Mínimo de 6 caracteres" className="h-10" /></div>
-                  <Button type="button" variant="outline" onClick={() => resetUserPassword(selectedTeacher.id)} disabled={resetPassword.length < 6}>Redefinir palavra-passe</Button>
+                  <div className="grid gap-2"><Label htmlFor="admin-reset-email">Nome de utilizador</Label><Input id="admin-reset-email" readOnly value={selectedTeacher.user.email} className="h-10" /></div>
+                  <Button type="button" variant="outline" onClick={() => void generatePasswordResetLink(selectedTeacher.id)} disabled={generatingPasswordResetLink}>{generatingPasswordResetLink ? "A gerar…" : <><KeyRound /> Gerar ligação</>}</Button>
                   <Button type="button" variant="destructive" onClick={() => removeUser(selectedTeacher.id)}><Trash2 /> Remover conta</Button>
+                  {passwordResetLink && <div className="grid gap-2 md:col-span-3"><Label htmlFor="admin-reset-link">Ligação de redefinição (utilização única, válida por 24 horas)</Label><div className="flex gap-2"><Input id="admin-reset-link" readOnly value={passwordResetLink} className="min-w-0" /><Button type="button" variant="outline" size="icon" aria-label="Copiar ligação de redefinição" onClick={() => void copyPasswordResetLink()}><ClipboardCopy /></Button></div><p className="text-xs text-muted-foreground">A ligação permite definir uma palavra-passe para este e-mail. A palavra-passe é da conta global e pode afectar o acesso noutras escolas.</p></div>}
                 </CardContent>
               </Card>
             </>
