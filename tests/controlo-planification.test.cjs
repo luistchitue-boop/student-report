@@ -30,3 +30,15 @@ test("teacher detail dialog renders the fortnight plan fields", () => {
   }
   assert.match(tabs, /Dialog open=\{Boolean\(selectedTeacher\)\}/);
 });
+
+test("planification list filters by registration status and paginates results", () => {
+  assert.match(tabs, /WITH_PLAN/);
+  assert.match(tabs, /WITHOUT_PLAN/);
+  assert.match(tabs, /aria-label="Filtrar docentes por planificação quinzenal"/);
+  assert.match(tabs, /TEACHERS_PER_PAGE = 10/);
+  assert.match(tabs, /filteredTeachers\.slice\(/);
+  assert.match(tabs, /aria-label="Paginação dos docentes"/);
+  assert.match(tabs, /Página anterior/);
+  assert.match(tabs, /Próxima página/);
+  assert.match(tabs, /setTeacherPage\(1\)/);
+});

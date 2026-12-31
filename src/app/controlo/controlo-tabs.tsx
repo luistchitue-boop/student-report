@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CalendarDays, ClipboardCheck, Eye } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck, Eye } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -33,6 +33,8 @@ type Plan = {
 };
 type Teacher = { id: string; name: string; email: string; plans: Plan[] };
 type Props = { coordination: ReactNode; teachers: Teacher[]; academicYear: string };
+type PlanningFilter = "ALL" | "WITH_PLAN" | "WITHOUT_PLAN";
+const TEACHERS_PER_PAGE = 10;
 
 const analysisLabels: Record<string, string> = {
   RENDIMENTO_GERAL: "Nível de rendimento geral da turma",
@@ -62,6 +64,18 @@ function PlanSection({ title, summary, objective, methodology, homework }: { tit
 export function ControloTabs({ coordination, teachers, academicYear }: Props) {
   const [activeTab, setActiveTab] = useState<"coordination" | "planning">("coordination");
   const [selectedTeacher, setSelectedTeacher] = useState<Teacher | null>(null);
+  const [planningFilter, setPlanningFilter] = useState<PlanningFilter>("ALL");
+  const [teacherPage, setTeacherPage] = useState(1);
+  const registeredTeachers = teachers.filter((teacher) => teacher.plans.length > 0).length;
+  const filteredTeachers = teachers.filter((teacher) => planningFilter === "ALL" || (planningFilter === "WITH_PLAN" ? teacher.plans.length > 0 : teacher.plans.length === 0));
+  const totalTeacherPages = Math.max(1, Math.ceil(filteredTeachers.length / TEACHERS_PER_PAGE));
+  const currentTeacherPage = Math.min(teacherPage, totalTeacherPages);
+  const visibleTeachers = filteredTeachers.slice((currentTeacherPage - 1) * TEACHERS_PER_PAGE, currentTeacherPage * TEACHERS_PER_PAGE);
+
+  function changePlanningFilter(filter: PlanningFilter) {
+    setPlanningFilter(filter);
+    setTeacherPage(1);
+  }
 
   return (
     <div className="grid gap-5">
@@ -80,11 +94,28 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><CardTitle>Planificação quinzenal dos docentes</CardTitle><CardDescription className="mt-1">Consulte quem registou a planificação no ano lectivo {academicYear} e abra os registos para ver o conteúdo.</CardDescription></div>
-                <Badge variant="secondary">{teachers.filter((teacher) => teacher.plans.length > 0).length} de {teachers.length} com registo</Badge>
+                <Badge variant="secondary">{registeredTeachers} de {teachers.length} com registo</Badge>
               </div>
             </CardHeader>
-            <CardContent className="grid gap-2">
-              {teachers.length ? teachers.map((teacher) => {
+            <CardContent className="grid gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="grid gap-1">
+                  <span className="text-sm font-medium">Filtrar docentes</span>
+                  <span className="text-xs text-muted-foreground">Escolha quem tem ou ainda não tem planificação registada.</span>
+                </div>
+                <div role="group" aria-label="Filtrar docentes por planificação quinzenal" className="flex flex-wrap gap-1 rounded-xl border bg-muted/40 p-1">
+                  {([
+                    ["ALL", `Todos (${teachers.length})`],
+                    ["WITH_PLAN", `Com planificação (${registeredTeachers})`],
+                    ["WITHOUT_PLAN", `Sem planificação (${teachers.length - registeredTeachers})`],
+                  ] as const).map(([filter, label]) => (
+                    <button key={filter} type="button" aria-pressed={planningFilter === filter} onClick={() => changePlanningFilter(filter)} className={`min-h-9 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${planningFilter === filter ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {visibleTeachers.length ? <div className="grid gap-2">{visibleTeachers.map((teacher) => {
                 const hasPlans = teacher.plans.length > 0;
                 return (
                   <button key={teacher.id} type="button" disabled={!hasPlans} onClick={() => setSelectedTeacher(teacher)} className="flex w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors enabled:hover:border-primary/40 enabled:hover:bg-muted/30 disabled:cursor-default sm:flex-row sm:items-center sm:justify-between">
@@ -98,7 +129,15 @@ export function ControloTabs({ coordination, teachers, academicYear }: Props) {
                     </div>
                   </button>
                 );
-              }) : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Não existem docentes disponíveis para este âmbito de controlo.</p>}
+              })}</div> : <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{teachers.length ? "Não há docentes que correspondam a este filtro." : "Não existem docentes disponíveis para este âmbito de controlo."}</p>}
+              {filteredTeachers.length > 0 && <nav aria-label="Paginação dos docentes" className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <span className="text-sm text-muted-foreground">A mostrar {(currentTeacherPage - 1) * TEACHERS_PER_PAGE + 1}–{Math.min(currentTeacherPage * TEACHERS_PER_PAGE, filteredTeachers.length)} de {filteredTeachers.length}</span>
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label="Página anterior" onClick={() => setTeacherPage((page) => Math.max(1, page - 1))} disabled={currentTeacherPage === 1} className="inline-flex size-9 items-center justify-center rounded-lg border transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"><ArrowLeft className="size-4" /></button>
+                  <span aria-live="polite" className="min-w-20 text-center text-sm font-medium">Página {currentTeacherPage} de {totalTeacherPages}</span>
+                  <button type="button" aria-label="Próxima página" onClick={() => setTeacherPage((page) => Math.min(totalTeacherPages, page + 1))} disabled={currentTeacherPage === totalTeacherPages} className="inline-flex size-9 items-center justify-center rounded-lg border transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40"><ArrowRight className="size-4" /></button>
+                </div>
+              </nav>}
             </CardContent>
           </Card>
         </div>
